@@ -1,0 +1,538 @@
+// Engine tests on concrete musical cases. Run: node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseNote, noteName, pc, midiName } from '../web/engine/pitch.js';
+import { parseChord, chordSymbol, chordTones } from '../web/engine/chords.js';
+import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey } from '../web/engine/keys.js';
+import { brightness, brightnessToZ, colourScore, colourTerm, positionScore, wInterval, W_CONSTRAINTS, BRIGHTNESS_W } from '../web/engine/brightness.js';
+import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/tension.js';
+import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
+import { phraseState } from '../web/engine/phrase.js';
+import { suggest, suggestReplace } from '../web/engine/suggest.js';
+import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord } from '../web/engine/song.js';
+import { getGenre } from '../web/engine/genres.js';
+import { parseRoman } from '../web/engine/idioms.js';
+
+const C = s => parseChord(s);
+const K = s => parseKey(s);
+const names = list => list.map(c => chordSymbol(c, c.q, { ascii: true }));
+
+// ---------------------------------------------------------------- spelling
+test('scales are spelled by letter, flats in flat keys', () => {
+  assert.deepEqual(scale(K('Eb')).map(n => noteName(n, { ascii: true })), ['Eb', 'F', 'G', 'Ab', 'Bb', 'C', 'D']);
+  assert.deepEqual(scale(K('Db')).map(n => noteName(n, { ascii: true })), ['Db', 'Eb', 'F', 'Gb', 'Ab', 'Bb', 'C']);
+  assert.deepEqual(scale(K('Fm')).map(n => noteName(n, { ascii: true })), ['F', 'G', 'Ab', 'Bb', 'C', 'Db', 'Eb']);
+  assert.deepEqual(scale(K('F#')).map(n => noteName(n, { ascii: true })), ['F#', 'G#', 'A#', 'B', 'C#', 'D#', 'E#']);
+});
+
+test('chord tones spelled from the root: Bb7 has Ab, Gb has Cb, Ebm7b5 has Bbb', () => {
+  assert.deepEqual(chordTones(C('Bb7')).map(n => noteName(n, { ascii: true })), ['Bb', 'D', 'F', 'Ab']);
+  assert.deepEqual(chordTones(C('Cb')).map(n => noteName(n, { ascii: true })), ['Cb', 'Eb', 'Gb']);
+  assert.deepEqual(chordTones(C('Ebm7b5')).map(n => noteName(n, { ascii: true })), ['Eb', 'Gb', 'Bbb', 'Db']);
+});
+
+test('diatonic chords in flat keys: bVI in C is Ab, not G#; ii in Ab is Bbm', () => {
+  assert.equal(chordSymbol(diatonicChord(K('Cm'), 5), undefined, { ascii: true }), 'Ab');
+  assert.equal(chordSymbol(diatonicChord(K('Ab'), 1), undefined, { ascii: true }), 'Bbm');
+  assert.equal(chordSymbol(diatonicChord(K('Bb'), 4, { seventh: true }), undefined, { ascii: true }), 'F7');
+  assert.equal(midiName(56, new Map([[8, parseNote('Ab')]])), 'A♭3');
+});
+
+test('transposition keeps degree spelling (C → Eb: Am → Cm, G7 → Bb7)', () => {
+  assert.equal(chordSymbol(transposeChord(C('Am'), K('C'), K('Eb')), undefined, { ascii: true }), 'Cm');
+  assert.equal(chordSymbol(transposeChord(C('G7'), K('C'), K('Eb')), undefined, { ascii: true }), 'Bb7');
+});
+
+// ---------------------------------------------------------------- ii–V–I
+test('ii–V–I in several keys: analysis and voice leading with anchors', () => {
+  for (const [k, ii, v, i] of [['C', 'Dm7', 'G7', 'Cmaj7'], ['Bb', 'Cm7', 'F7', 'Bbmaj7'], ['Eb', 'Fm7', 'Bb7', 'Ebmaj7'], ['E', 'F#m7', 'B7', 'Emaj7']]) {
+    const key = K(k);
+    const chords = [C(ii), C(v), C(i)];
+    assert.deepEqual(chords.map(c => analyze(c, key).label), ['ii7', 'V7', 'Imaj7'], k);
+    const vs = voiceSequence(chords.map(c => ({ chord: c, tex: 1 })));
+    // ii7 → V7 keeps the 7th of ii as... at least one common tone each step, small motion.
+    assert.ok(vs[1].held.length >= 1, `${k}: ii→V keeps a tone`);
+    assert.ok(vs[2].held.length >= 1, `${k}: V→I keeps a tone`);
+    for (let s = 1; s < 3; s++) {
+      const moved = vs[s].pairs.reduce((a, [f, t]) => a + Math.abs(t - f), 0);
+      assert.ok(moved <= 8, `${k}: step ${s} moves ${moved} semitones`);
+    }
+    // The tritone of V7 resolves: the leading tone and the 7th move by step.
+    const I = diatonicChord(key, 0);
+    assert.ok(attraction(C(v), I, key) > attraction(C(ii), C(v), key), `${k}: V7→I attracts more than ii→V`);
+  }
+});
+
+// ---------------------------------------------------------------- brightness
+test('brightness ranking in C: Am < C, Fm clearly < Dm, Fm < Abmaj7 < C', () => {
+  const k = K('C'), b = s => brightness(C(s), k);
+  assert.ok(b('Am') < b('C'));
+  assert.ok(b('Dm') - b('Fm') >= 0.15);
+  assert.ok(b('Fm') < b('Abmaj7') && b('Abmaj7') < b('C'));
+  // Fm deep in the dark in C major, D bright in A minor.
+  assert.ok(b('Fm') < -0.3);
+  assert.ok(brightness(C('D'), K('Am')) > brightness(C('Am'), K('Am')) + 0.4);
+});
+
+test('scales of both components', () => {
+  assert.equal(colourScore('maj'), 0.5);
+  assert.equal(colourScore('min'), -0.5);
+  assert.equal(colourScore('sus4'), 0);
+  assert.equal(colourScore('dim'), -1);
+  assert.equal(colourScore('maj7'), 0.75);
+  assert.ok(Math.abs(positionScore(C('C'), K('C')) - 5 / 12) < 1e-9);
+  assert.ok(Math.abs(positionScore(C('Fm'), K('C')) + 5 / 12) < 1e-9);
+});
+
+test('the interval of w follows from the ranking constraints and BRIGHTNESS_W lies inside it', () => {
+  const k = K('C');
+  // The colour term includes the dissonance penalty, so the bounds are computed with it.
+  const val = s => ({ c: colourTerm(C(s).q), p: positionScore(C(s), k) });
+  const rows = W_CONSTRAINTS.map(r => ({ ...r, darker: val(r.darker), brighter: val(r.brighter) }));
+  const { lo, hi } = wInterval(rows);
+  // Am < C       ⇔ w > (pAm − pC) / ((cC − cAm) + (pAm − pC)) = (1/6) / (1 + 1/6) = 1/7 without the penalty;
+  //               the minor triad is a little rougher than the major one, so the bound moves to ≈ 0.142.
+  assert.ok(Math.abs(lo - 1 / 7) < 0.005, 'lower bound ≈ 1/7, got ' + lo);
+  // Fm ≪ Dm (margin 0.15) ⇔ w < 0.8.
+  assert.ok(Math.abs(hi - 0.8) < 1e-9, 'upper bound 0.8, got ' + hi);
+  assert.ok(BRIGHTNESS_W > lo && BRIGHTNESS_W < hi);
+  // And the facts break just outside the interval.
+  assert.ok(brightness(C('Am'), k, { w: lo - 0.02 }) > brightness(C('C'), k, { w: lo - 0.02 }));
+  assert.ok(brightness(C('Dm'), k, { w: hi + 0.02 }) - brightness(C('Fm'), k, { w: hi + 0.02 }) < 0.15);
+});
+
+// ---------------------------------------------------------------- tension
+test('tension: tonic on the floor, G7 and B° high, IV and vi low', () => {
+  const k = K('C'), t = s => tension(C(s), k);
+  assert.equal(t('C'), 0);
+  assert.equal(tension(C('Am'), K('Am')), 0);
+  for (const hi of ['G7', 'Bdim']) for (const lo of ['F', 'Am', 'Em', 'Dm', 'G']) assert.ok(t(hi) > t(lo), `${hi} > ${lo}`);
+  assert.ok(t('G7') >= 0.6 && t('Bdim') >= 0.6);
+  assert.ok(t('C/E') > 0 && t('C/E') < 0.2, 'inversion lifts the tonic slightly');
+  assert.ok(tension(C('E7'), K('Am')) > 0.7, 'E7 in A minor is high');
+  assert.ok(isDramatic(C('G7'), k) && isDramatic(C('Bdim'), k) && !isDramatic(C('F'), k));
+});
+
+test('Lerdahl TPS distances in C major match the published values', () => {
+  const k = K('C'), d = s => tpsDistance(C('C'), C(s), k).delta;
+  assert.deepEqual(['G', 'F', 'Am', 'Em', 'Dm', 'Bdim'].map(d), [5, 5, 7, 7, 8, 8]);
+});
+
+// ---------------------------------------------------------------- voice leading
+test('C → Am9: different voice counts, common tones held, every voice accounted for', () => {
+  const vs = voiceSequence([{ chord: C('C'), tex: 1 }, { chord: C('Am9'), tex: 2 }]);
+  const [a, b] = vs;
+  assert.ok(b.held.length >= 2, 'keeps at least 2 of C, E, G');
+  const fromSet = new Set(b.pairs.map(p => p[0])), toSet = new Set(b.pairs.map(p => p[1]));
+  assert.deepEqual([...fromSet].sort(), [...a.upper].sort());
+  assert.deepEqual([...toSet].sort(), [...b.upper].sort());
+  const pcs = new Set([b.bass, ...b.upper].map(m => m % 12));
+  for (const p of [9, 0, 4, 11]) assert.ok(pcs.has(p), 'Am9 has A C E B (G optional)');
+});
+
+test('alignment covers both sides with minimal motion', () => {
+  const r = alignVoices([60, 64, 67], [60, 64, 67, 71]);
+  assert.equal(r.cost, 4);
+});
+
+test('no close intervals below E3, no parallel outer fifths/octaves in a long progression', () => {
+  const prog = ['Am', 'F', 'C', 'G', 'Dm', 'Am', 'Bb', 'E7', 'Am', 'Dm7', 'G7', 'Cmaj7', 'Fmaj7', 'Bm7b5', 'E7', 'Am'];
+  for (const tex of [0, 1, 2]) {
+    const vs = voiceSequence(prog.map(s => ({ chord: C(s), tex })));
+    vs.forEach((v, i) => assert.deepEqual(muddyPairs(v), [], `tex ${tex}, ${prog[i]}: ${v.notes}`));
+    for (let i = 1; i < vs.length; i++) {
+      const A = { bass: vs[i - 1].bass, up: vs[i - 1].upper }, B = { bass: vs[i].bass, up: vs[i].upper };
+      assert.ok(!hasParallelOuter(A, B), `tex ${tex}: parallel outer voices ${prog[i - 1]} → ${prog[i]}`);
+    }
+    assert.ok(vs.every(v => v.upper[0] >= 48 && v.bass >= 28), 'ranges');
+  }
+});
+
+test('soprano stays singable: mostly steps', () => {
+  const vs = voiceSequence(['C', 'Am', 'F', 'G', 'C'].map(s => ({ chord: C(s), tex: 1 })));
+  const leaps = vs.slice(1).map((v, i) => Math.abs(v.upper.at(-1) - vs[i].upper.at(-1)));
+  assert.ok(leaps.every(l => l <= 4), 'top voice moves by ≤ a major third: ' + leaps);
+});
+
+// ---------------------------------------------------------------- phrase states
+test('phrase states: resolved, loop, question (half cadence), drift', () => {
+  const k = K('C');
+  const ph = list => list.map(C);
+  assert.equal(phraseState(ph(['C', 'F', 'G', 'C']), k, { chord: C('Am'), kind: 'next' }).state, 'resolved');
+  assert.equal(phraseState(ph(['C', 'Am', 'F', 'G']), k, { chord: C('C'), kind: 'repeat' }).state, 'loop');
+  assert.equal(phraseState(ph(['C', 'Am', 'F', 'G7']), k, { chord: C('C'), kind: 'next' }).state, 'question');
+  assert.equal(phraseState(ph(['C', 'F', 'C', 'G']), k, { chord: C('Am'), kind: 'next' }).state, 'question', 'half cadence');
+  assert.equal(phraseState(ph(['C', 'Am', 'Em', 'Am']), k, { chord: C('F'), kind: 'next' }).state, 'drift');
+  assert.equal(phraseState(ph(['Am', 'F', 'C', 'G']), K('Am'), { chord: C('Am'), kind: 'repeat' }).state, 'loop', 'bVII → i loops');
+});
+
+test('two verses instead of second endings: the first loops back, the second leads on', () => {
+  const s = demoSong();
+  assert.deepEqual(s.sections.map(x => x.kind), ['intro', 'verse', 'verse', 'prechorus', 'chorus', 'bridge']);
+  // Verse 1 ends on G and is followed by verse 2 (back to Am); verse 2 ends on E7 into the pre-chorus.
+  assert.equal(sectionExits(s, 2).at(-1).state, 'question');
+  const tl = timeline(s, { mode: 'section', sectionIdx: 1 }).events;
+  assert.ok(tl.every(e => e.part === 'body') && tl.length === s.sections[1].chords.length);
+});
+
+test('moving a chord within a section', () => {
+  const s = makeSection('verse', K('C'), ['C', 'Am', 'F', 'G'].map(C));
+  moveChord(s, 0, 2);
+  assert.deepEqual(names(s.chords), ['Am', 'F', 'C', 'G']);
+  moveChord(s, 3, 0);
+  assert.deepEqual(names(s.chords), ['G', 'Am', 'F', 'C']);
+});
+
+test('state depends on what comes next: the same ending is a loop alone and a question before another section', () => {
+  const k = K('C');
+  const s = { ...emptySong(), sections: [makeSection('verse', k, ['C', 'Am', 'F', 'G7'].map(C), { repeats: 2 }), makeSection('chorus', k, ['F', 'G', 'C'].map(C))] };
+  const ex = sectionExits(s, 0);
+  assert.deepEqual(ex.map(e => e.state), ['loop', 'question']);
+});
+
+// ---------------------------------------------------------------- suggestions
+test('suggestions: after G7 in C the tonic comes first; 3–5 distinct options with reasons', () => {
+  const key = K('C');
+  const prof = getGenre('pop.modern').profile;
+  const prev = C('G7');
+  const pv = voiceSequence([{ chord: prev, tex: 1 }])[0];
+  const r = suggest({ key, profile: prof, sectionTex: 1, prev, prevVoicing: pv });
+  assert.ok(r.length >= 3 && r.length <= 5);
+  assert.equal(r[0].eff.root.l, 0);
+  assert.ok(r.every(x => x.reason.key.startsWith('reason.')));
+  assert.equal(new Set(r.map(x => chordSymbol(x.eff))).size, r.length);
+});
+
+test('replacement is rated against both neighbours', () => {
+  const key = K('C'), prof = getGenre('pop.modern').profile;
+  const vs = voiceSequence(['C', 'Am', 'G'].map(s => ({ chord: C(s), tex: 1 })));
+  const r = suggestReplace({ key, profile: prof, sectionTex: 1, prev: C('C'), prevVoicing: vs[0], next: C('G'), nextVoicing: vs[2] });
+  const top = r.slice(0, 5).map(x => analyze(x.eff, key).key);
+  assert.ok(top.some(x => ['ii', 'IV', 'vi'].includes(x)), 'a predominant fits between I and V: ' + top);
+});
+
+// ---------------------------------------------------------------- modulations
+test('platform lift = changed scale notes', () => {
+  assert.equal(keyLift(K('C'), K('G')), 1);
+  assert.equal(keyLift(K('C'), K('Cm')), 3);
+  assert.equal(keyLift(K('C'), K('E')), 4);
+  assert.equal(keyLift(K('C'), K('Am')), 0);
+  assert.equal(targetKeys(K('C'))[0].key.tonic.l, 5, 'closest target is A minor (relative)');
+});
+
+test('modulation paths C → G, Ab, E, Am, Cm', () => {
+  const lv = voiceSequence([{ chord: C('C'), tex: 1 }])[0];
+  const get = (to, id) => modulationPaths({ from: K('C'), to: K(to), lastVoicing: lv }).find(p => p.id === id);
+  // C → G: pivot Am (vi = ii), ii–V = Am7 D7.
+  assert.deepEqual(names(get('G', 'pivot').bridge), ['Am', 'D7']);
+  assert.deepEqual(names(get('G', 'iiV').bridge), ['Am7', 'D7']);
+  assert.equal(get('G', 'mediant').available, false);
+  // C → Ab (Larsen): ii–V = Bbm7 Eb7, mixture through Fm, chromatic mediant through Eb.
+  assert.deepEqual(names(get('Ab', 'iiV').bridge), ['Bbm7', 'Eb7']);
+  assert.deepEqual(names(get('Ab', 'mixture').bridge), ['Fm', 'Eb7']);
+  assert.deepEqual(names(get('Ab', 'mediant').bridge), ['Eb']);
+  assert.equal(get('Ab', 'pivot').available, false);
+  // C → E: mediant C → A → E; dominant B7.
+  assert.deepEqual(names(get('E', 'mediant').bridge), ['A']);
+  assert.deepEqual(names(get('E', 'dominant').bridge), ['B7']);
+  // C → Am: relative, pivot through Dm, dominant E7.
+  assert.deepEqual(names(get('Am', 'dominant').bridge), ['E7']);
+  assert.equal(get('Am', 'pivot').available, true);
+  // C → Cm: parallel, mixture through Fm then G7; ii–V Dø7 G7.
+  assert.deepEqual(names(get('Cm', 'mixture').bridge), ['Fm', 'G7']);
+  assert.deepEqual(names(get('Cm', 'iiV').bridge), ['Dø7', 'G7']);
+  // Common tone holds the top note C over Fm into A♭.
+  assert.equal(get('Ab', 'commonTone').reason.params.note, 'C');
+});
+
+test('applying a modulation: new key, bridge at the end of the section before, seam audition', () => {
+  const s = demoSong(); // intro, verse, verse 2, pre-chorus, chorus, bridge
+  const lv = voiceSong(s)[3].last;
+  const path = modulationPaths({ from: s.sections[3].key, to: K('Cm'), lastVoicing: lv }).find(p => p.id === 'iiV');
+  const seam = seamPreview(s, 4, K('Cm'), path);
+  assert.ok(seam.some(e => e.isBridge) && seam.some(e => e.isNew));
+  assert.equal(applyModulation(s, 4, K('Cm'), path), 4);
+  assert.equal(keyName(s.sections[4].key), 'Cm');
+  assert.equal(chordSymbol(s.sections[4].chords[0], undefined, { ascii: true }), 'Ab', 'chorus F → Ab (degree kept)');
+  const pre = s.sections[3].chords;
+  assert.deepEqual(names(pre.slice(-2)), ['Dø7', 'G7']);
+  const beats = pre.reduce((a, c) => a + c.beats, 0);
+  assert.equal(beats, 16, 'pre-chorus keeps its length (4+4+4+2+2)');
+  assert.equal(sectionExits(s, 3).at(-1).state, 'question');
+  // From a repeated section: its last pass is split off and only that copy gets the bridge; removing it merges back.
+  const r = { ...emptySong(), sections: [makeSection('verse', K('C'), ['C', 'Am', 'F', 'G'].map(C), { repeats: 2 }), makeSection('chorus', K('C'), ['F', 'G', 'C'].map(C))] };
+  const p2 = modulationPaths({ from: K('C'), to: K('D'), lastVoicing: voiceSong(r)[0].last }).find(p => p.available && p.bridge.length);
+  const ni = applyModulation(r, 1, K('D'), p2);
+  assert.equal(ni, 2);
+  assert.deepEqual(r.sections.map(x => x.repeats), [1, 1, 1]);
+  assert.ok(!r.sections[0].chords.some(c => c.role === 'bridge') && r.sections[1].chords.some(c => c.role === 'bridge'));
+  assert.equal(clearBridge(r, 2), 1);
+  assert.deepEqual(r.sections.map(x => x.repeats), [2, 1]);
+  // C → Am (relative) moves home, keeps chords.
+  const s2 = demoSong();
+  applyModulation(s2, 1, K('C'), { id: 'direct', bridge: [] });
+  assert.equal(chordSymbol(s2.sections[1].chords[0], undefined, { ascii: true }), 'Am');
+});
+
+// ---------------------------------------------------------------- state
+test('state round-trips through JSON', () => {
+  const s = demoSong();
+  const back = fromJSON(toJSON(s));
+  assert.deepEqual(back.sections.map(x => x.chords.length), s.sections.map(x => x.chords.length));
+  assert.throws(() => fromJSON('{"format":"x"}'));
+});
+
+// ---------------------------------------------------------------- comparison with listener data
+import { LAHDELMA_EEROLA_2016 } from '../web/engine/data/lahdelma-eerola-2016.js';
+import { makeChord } from '../web/engine/chords.js';
+
+function spearman(a, b) {
+  const rank = v => { const s = [...v].map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]); const r = []; s.forEach(([, i], k) => { r[i] = k + 1; }); return r; };
+  const ra = rank(a), rb = rank(b), n = a.length;
+  const d2 = ra.reduce((s, r, i) => s + (r - rb[i]) ** 2, 0);
+  return 1 - (6 * d2) / (n * (n * n - 1));
+}
+
+test('brightness ranking vs. Lahdelma & Eerola (2016) valence of single chords', () => {
+  // Single chords without context: the key is taken as the chord's own root (C major), as in the study.
+  const key = K('C');
+  const rows = LAHDELMA_EEROLA_2016.map(r => ({ ...r, b: brightness(makeChord(parseNote('C'), r.q), key) }));
+  const rho = spearman(rows.map(r => r.valence), rows.map(r => r.b));
+  // Every chord with a major third is brighter than every chord with a minor third, as in the data.
+  const maj = rows.filter(r => ['maj', 'maj9', '6', '9', '7s11'].includes(r.q)), min = rows.filter(r => ['m7', 'm9', 'min'].includes(r.q));
+  const dataSplit = Math.min(...maj.filter(r => r.q !== '7s11').map(r => r.valence)) > Math.max(...min.map(r => r.valence));
+  assert.ok(dataSplit);
+  assert.ok(Math.min(...maj.map(r => r.b)) > Math.max(...min.map(r => r.b)));
+  console.log('# spearman rho (brightness vs valence, 8 chord types) =', rho.toFixed(3),
+    rows.map(r => `${r.type}:${r.b.toFixed(2)}/${r.valence}`).join(' '));
+  assert.ok(rho > 0.5, 'rho = ' + rho);
+});
+
+test('in-key check follows spelling (Fm is not in A minor, E7 is)', async () => {
+  const { inKey, makeKey } = await import('../web/engine/keys.js');
+  const { parseChord } = await import('../web/engine/chords.js');
+  const { parseNote } = await import('../web/engine/pitch.js');
+  const am = makeKey(parseNote('A'), 'minor');
+  assert.equal(inKey(parseChord('Fm'), am), false);
+  assert.equal(inKey(parseChord('E7'), am), true);
+  assert.equal(inKey(parseChord('G#dim'), am), true);
+  assert.equal(inKey(parseChord('Abdim'), am), false);
+});
+
+test('example song follows the chosen genre (every subgenre)', async () => {
+  const { genreDemo, seeded } = await import('../web/engine/demo.js');
+  const { GENRE_FAMILIES, getGenre } = await import('../web/engine/genres.js');
+  const { isTonic: isT, effectiveChord: effC } = await import('../web/engine/keys.js');
+  let n = 0;
+  for (const f of GENRE_FAMILIES) for (const sg of f.subgenres) {
+    const song = genreDemo(sg.id, seeded(n++));
+    const p = getGenre(sg.id).profile;
+    assert.equal(song.genre, sg.id);
+    assert.equal(song.tempo, p.tempo);
+    assert.deepEqual(song.sections.map(x => x.kind), ['intro', 'verse', 'verse', 'prechorus', 'chorus', 'bridge']);
+    for (const s of song.sections) {
+      assert.equal(s.key.mode, p.mode === 'minor' ? 'minor' : 'major');
+      const beats = s.chords.reduce((a, c) => a + c.beats, 0);
+      assert.ok(beats <= 64 && s.chords.length >= 2, sg.id + ' ' + s.kind);
+      for (let i = 1; i < s.chords.length; i++) assert.ok(!(s.chords[i].root.l === s.chords[i - 1].root.l && s.chords[i].root.a === s.chords[i - 1].root.a && s.chords[i].q === s.chords[i - 1].q), sg.id + ' repeats a chord');
+    }
+    const ch = song.sections[4];
+    assert.ok(isT(effC(ch.chords.at(-1), ch.key, 0), ch.key), sg.id + ' chorus ends home');
+  }
+});
+
+// ---------------------------------------------------------------- scoring in context
+test('Pop in A minor: after E7 the tonic comes first and borrowed chords stay rare (every texture)', async () => {
+  const { getGenre } = await import('../web/engine/genres.js');
+  const { effectiveChord } = await import('../web/engine/keys.js');
+  const key = K('Am'), prof = getGenre('pop.modern').profile;
+  for (const tex of [0, 1, 2]) {
+    const prev = C('E7');
+    const pv = voiceSequence([{ chord: effectiveChord(prev, key, tex), tex }])[0];
+    const r = suggest({ key, profile: prof, sectionTex: tex, prev, prevVoicing: pv });
+    assert.equal(r[0].chord.root.l, 5, `tex ${tex}: first is ${r[0].chord.root.l}`);   // A
+    assert.ok(r[0].reason.key === 'reason.resolves');
+    assert.ok(r.filter(x => x.analysis.kind !== 'diatonic').length <= 1, `tex ${tex}: ` + r.map(x => x.analysis.kind).join());
+  }
+});
+
+test('genre degree weights follow the relative key in the other mode (Pop: Am weighs as vi)', async () => {
+  const { getGenre } = await import('../web/engine/genres.js');
+  const { degreeWeight } = await import('../web/engine/suggest.js');
+  const p = getGenre('pop.modern').profile, am = K('Am');
+  assert.equal(degreeWeight(C('Am'), am, p), p.degree.vi);
+  assert.equal(degreeWeight(C('F'), am, p), p.degree.IV);
+  assert.equal(degreeWeight(C('E7'), am, p), p.degree.V);
+  assert.equal(degreeWeight(C('A'), am, p), 1, 'borrowed A major gets no I weight');
+  assert.equal(degreeWeight(C('D'), am, p), 1, 'borrowed D major gets no IV weight');
+  assert.equal(degreeWeight(C('Asus4'), am, p), p.degree.vi, 'Asus4 stands in for the tonic Am');
+});
+
+test('pool: inversions with a walking bass (Am → C/G → F), V/V and vii°7 in minor', async () => {
+  const { getGenre } = await import('../web/engine/genres.js');
+  const { candidatePool } = await import('../web/engine/suggest.js');
+  const am = K('Am');
+  const names = candidatePool(am).map(c => chordSymbol(c));
+  for (const n of ['C/G', 'G/B', 'E/G♯', 'Am/G', 'B7', 'G♯°7', 'Fm']) assert.ok(names.includes(n), n);
+  for (const n of ['C/E', 'G/B', 'F/A', 'D/F♯', 'Am/G']) assert.ok(candidatePool(K('C')).map(c => chordSymbol(c)).includes(n), n);
+  const vs = voiceSequence([C('Am'), C('F')].map(chord => ({ chord, tex: 0 })));
+  const r = suggest({ key: am, profile: getGenre('pop.ballad').profile, sectionTex: 0, prev: C('Am'), prevVoicing: vs[0], next: C('F'), nextVoicing: vs[1] });
+  assert.ok(r.slice(0, 3).some(x => chordSymbol(x.chord) === 'C/G'), r.map(x => chordSymbol(x.chord)).join());
+  assert.ok(r.filter(x => x.chord.bass).length <= 1, 'at most one inversion among the suggestions');
+});
+
+test('tension zero point is the tonic in the same texture (Am7 at "warm" lies on the floor)', async () => {
+  const { effectiveChord } = await import('../web/engine/keys.js');
+  for (const [k, tonic] of [[K('Am'), 'Am'], [K('C'), 'C']]) for (const tex of [0, 1, 2]) {
+    assert.equal(tension(effectiveChord(C(tonic), k, tex), k), 0, `${tonic} tex ${tex}`);
+  }
+  const am = K('Am'), t = (s, tex) => tension(effectiveChord(C(s), am, tex), am);
+  // The texture's 7th does not make Cmaj7 / Dm7 much tenser than C / Dm.
+  assert.ok(Math.abs(t('C', 1) - t('C', 0)) < 0.1 && Math.abs(t('Dm', 1) - t('Dm', 0)) < 0.1);
+  // Suspensions still lean toward the tonic inside a rich texture.
+  assert.ok(t('Asus2', 2) > 0.3);
+  assert.ok(t('E', 1) > 0.6, 'the dominant stays high');
+});
+
+test('brightness: the dominant of A minor is not its brightest chord; tonics anchor the scale', () => {
+  const am = K('Am'), c = K('C'), z = (s, k) => brightnessToZ(brightness(C(s), k), k);
+  for (const s of ['G', 'E']) assert.ok(z('E7', am) < z(s, am), `E7 below ${s}`);
+  assert.ok(z('E7', am) < 0.72, 'E7 not at the bright end');
+  assert.ok(z('G7', c) < z('C', c) && z('G7', c) > z('Am', c), 'dominant 7th between major and minor (valence data)');
+  // There is no tritone term, so a dominant seventh is not among the dark chords.
+  assert.ok(z('G7', c) >= 0.47 && z('G7', c) > z('Csus2', c), 'G7 in C in the calm middle, above Csus2');
+  assert.ok(Math.abs(z('C', c) - 0.62) < 1e-9 && Math.abs(z('Am', am) - 0.38) < 1e-9);
+  assert.ok(Math.abs(z('Asus2', am) - 0.5) < 0.15, 'Asus2 in A minor in the middle, not at the bright end');
+});
+
+test('phrase position: no ping-pong, the tonic on bar 1, tension on bar 4', async () => {
+  const { getGenre } = await import('../web/engine/genres.js');
+  const { scoreCandidates } = await import('../web/engine/suggest.js');
+  const key = K('C'), prof = getGenre('pop.modern').profile;
+  const vs = voiceSequence([C('C'), C('F')].map(chord => ({ chord, tex: 0 })));
+  const rank = (ctx, s) => scoreCandidates(ctx).findIndex(r => chordSymbol(r.chord) === s);
+  const base = { key, profile: prof, sectionTex: 0, prev: C('F'), prevVoicing: vs[1] };
+  assert.ok(rank({ ...base, prev2: C('C') }, 'C') > rank(base, 'C'), 'C → F → C is pushed down');
+  const at = start => scoreCandidates({ ...base, position: { start, beats: 4, total: 32 } });
+  const sc = (list, s) => list.find(r => chordSymbol(r.chord) === s).score;
+  assert.ok(sc(at(12), 'G') > sc(at(4), 'G') * 0.98 && at(12).find(r => chordSymbol(r.chord) === 'G').phrase === 'halfCadence');
+  assert.ok(at(0).find(r => chordSymbol(r.chord) === 'C').phrase === 'sectionStart');
+});
+
+// ---------------------------------------------------------------- variety
+/** Context for a suggestion after `prevs` (and before `next`), voiced in the section's texture. */
+function ctxOf(genre, keyS, prevs, next = null, tex = 1) {
+  const key = K(keyS), profile = getGenre(genre).profile;
+  const seq = [...prevs, ...(next ? [next] : [])].map(s => ({ chord: effectiveChord(C(s), key, tex), tex }));
+  const vs = voiceSequence(seq);
+  return { key, profile, sectionTex: tex, prev: C(prevs.at(-1)), prevVoicing: vs[prevs.length - 1],
+    prev2: prevs.length > 1 ? C(prevs.at(-2)) : null, next: next ? C(next) : null, nextVoicing: next ? vs[prevs.length] : null,
+    position: { start: prevs.length * 4, beats: 4, total: next ? 32 : undefined } };
+}
+const syms = list => list.map(r => chordSymbol(r.eff));
+
+test('suggestions: one per root, none on the previous chord\'s root, no same-root slash before the next chord', () => {
+  for (const [g, k, prevs, next] of [['pop.modern', 'Am', ['Am', 'F', 'E7'], null], ['pop.modern', 'Am', ['Am', 'F', 'E7'], 'Am'], ['pop.modern', 'C', ['F', 'C'], null]]) {
+    const ctx = ctxOf(g, k, prevs, next);
+    const list = next ? suggestReplace(ctx, { count: 5 }) : suggest(ctx);
+    const roots = list.map(r => pc(r.eff.root));
+    assert.equal(new Set(roots).size, roots.length, `distinct roots: ${syms(list)}`);
+    assert.ok(!roots.includes(pc(ctx.prev.root)), `no variant of ${prevs.at(-1)}: ${syms(list)}`);
+    if (next) assert.ok(!list.some(r => r.chord.bass && pc(r.eff.root) === pc(ctx.next.root)), `no Am7/G before Am7: ${syms(list)}`);
+  }
+});
+
+test('suggestions point different ways and keep conservative genres in the key', () => {
+  const list = suggest(ctxOf('pop.modern', 'C', ['F', 'C'], null, 0));
+  assert.equal(list[0].slot, 'natural');
+  assert.ok(new Set(list.map(r => r.slot)).size >= 3, `${list.map(r => r.slot)}`);
+  assert.ok(suggest(ctxOf('pop.modern', 'Am', ['Am', 'F', 'E7'])).every(r => r.analysis.kind === 'diatonic' || r.score >= 0.5), 'Pop after E7: no weak borrowed fillers');
+  // I → V → I is a cadence, not ping-pong.
+  assert.equal(syms(suggest(ctxOf('pop.modern', 'C', ['C', 'G'], null, 0)))[0], 'C');
+});
+
+test('genre vocabulary: jazz ii → V and the tritone substitute, gospel passing diminished', () => {
+  assert.equal(syms(suggest(ctxOf('jazz.standards', 'C', ['C', 'Dm'])))[0], 'G7');
+  assert.ok(syms(suggestReplace(ctxOf('jazz.standards', 'C', ['C', 'Dm'], 'C'), { count: 5 })).includes('D♭7'));
+  assert.ok(syms(suggestReplace(ctxOf('rnb.gospel', 'C', ['C', 'F'], 'C/G'), { count: 5 })).includes('F♯°7'));
+  assert.ok(!syms(suggest(ctxOf('pop.modern', 'C', ['C', 'Dm'], null, 0))).some(n => n.includes('°7') || n === 'D♭7'), 'not in pop');
+});
+
+test('dramatic: the key\'s own tritone or a diminished chord, not any tritone', () => {
+  assert.ok(isDramatic(C('E7'), K('Am')) && isDramatic(C('G7'), K('C')));
+  assert.ok(!isDramatic(C('G7'), K('Am')), 'G7 in A minor leans to C, not against the key');
+  assert.ok(isDramatic(C('Bdim'), K('C')) || tension(C('Bdim'), K('C')) < 0.62);
+});
+
+// ---------------------------------------------------------------- genre idioms and functions
+const ctxH = (g, k, prevs, next = null, tex = 0) => ({ ...ctxOf(g, k, prevs, next, tex), history: prevs.map(C) });
+const top = (g, k, prevs, next, tex) => suggest(ctxH(g, k, prevs, next, tex), { count: 5 });
+const topSyms = (...a) => top(...a).map(r => chordSymbol(r.eff));
+
+test('idioms: roman numerals read in the key (secondary, slash, flat degrees, relative mode)', () => {
+  const s = (r, k) => chordSymbol(parseRoman(r, K(k)));
+  assert.deepEqual(['ii7', 'V7/ii', 'bVII7', '#iv°7', 'iiø7', 'I/3', 'V/5'].map(r => s(r, 'C')), ['Dm7', 'A7', 'B♭7', 'F♯°7', 'Dø7', 'C/E', 'G/D']);
+  assert.deepEqual(['i', 'VII', 'VI', 'V'].map(r => s(r, 'Am')), ['Am', 'G', 'F', 'E']);
+});
+
+test('genre poles: each genre\'s classic move reaches 1st–2nd place and is named', () => {
+  const firstTwo = (g, k, prevs, tex) => top(g, k, prevs, null, tex).slice(0, 2);
+  for (const [g, k, prevs, want, tex] of [
+    ['pop.modern', 'C', ['C', 'G', 'Am'], 'F', 0],          // the four-chord loop
+    ['film.trailer', 'Am', ['Am', 'G', 'F'], 'E', 0],       // the Andalusian cadence
+    ['jazz.standards', 'C', ['Dm7'], 'G7', 1],              // ii–V
+    ['rnb.neosoul', 'C', ['Fm7'], 'B♭7', 1],                // the backdoor
+    ['rock.indie', 'C', ['C', 'B♭'], 'F', 0],               // ♭VII–IV–I
+  ]) {
+    const two = firstTwo(g, k, prevs, tex);
+    const hit = two.find(r => chordSymbol(r.eff) === want);
+    assert.ok(hit, `${g} ${prevs.join(' ')} → ${want} in top 2: ${two.map(r => chordSymbol(r.eff))}`);
+    assert.equal(hit.reason.key, 'reason.idiom', `${g}: named as a genre move`);
+  }
+});
+
+test('genre poles: hypnotic genres drop the dominant, the same chords lead elsewhere in each genre', () => {
+  const hyp = topSyms('techno.afterlife', 'Am', ['Am', 'G', 'F'], null, 0);
+  assert.ok(!hyp.some(s => /^E(7)?$|°/.test(s)), 'techno: no V or diminished after Am G F: ' + hyp);
+  assert.ok(topSyms('pop.modern', 'Am', ['Am', 'G', 'F'], null, 0).includes('E'), 'pop keeps the V');
+  const firsts = new Set(['pop.modern', 'rnb.neosoul', 'jazz.standards', 'film.trailer', 'techno.afterlife', 'rock.indie']
+    .map(g => topSyms(g, 'Am', ['Am', 'G', 'F'], null, 1).slice(0, 2).join()));
+  assert.ok(firsts.size >= 5, 'the six poles give different first choices: ' + [...firsts].join(' / '));
+});
+
+test('suggestions: sound over count, out of key only with a high score, at least three', () => {
+  for (const [g, k, prevs, tex] of [['jazz.standards', 'C', ['Dm7'], 1], ['pop.modern', 'C', ['C', 'G', 'Am'], 0], ['film.trailer', 'Am', ['Am'], 0]]) {
+    const list = top(g, k, prevs, null, tex);
+    assert.ok(list.length >= 3 && list.length <= 5, `${g}: ${list.length}`);
+    for (const r of list) if (r.analysis.kind !== 'diatonic') assert.ok(r.score >= (r.slot === 'bold' ? 0.45 : 0.6) || r.idiom, `${g}: weak out-of-key ${chordSymbol(r.chord)} ${r.score.toFixed(2)}`);
+  }
+});
+
+test('tonic: C7 in C is V7/IV, not a tonic (it must not "land on the tonic" or close a phrase); Am7 in A minor is', async () => {
+  const { isTonic } = await import('../web/engine/keys.js');
+  assert.equal(isTonic(C('C7'), K('C')), false);
+  assert.equal(isTonic(C('Caug'), K('C')), false);
+  assert.equal(isTonic(C('Cmaj7'), K('C')), true);
+  assert.equal(isTonic(C('Am7'), K('Am')), true);
+  const ctx = ctxH('rnb.gospel', 'C', ['Fmaj7', 'G7'], null, 1);
+  const c7 = suggestReplace(ctx, { count: 40 }).find(r => chordSymbol(r.eff) === 'C7');
+  if (c7) assert.notEqual(c7.reason.key, 'reason.resolves', 'C7 after G7 does not resolve it');
+});
+
+test('idioms: a pattern of 4+ chords is named only when 2 chords before follow it', () => {
+  const list = top('film.trailer', 'Am', ['Am', 'G', 'F'], 'Am', 0);
+  const g = list.find(r => chordSymbol(r.eff) === 'G');
+  assert.ok(!g || !g.idiom, 'G after Am G F is not "the rising minor cadence (Am–F–G–Am)"');
+  const e = list.find(r => chordSymbol(r.eff) === 'E');
+  assert.ok(e?.idiom, 'E still continues the Andalusian cadence (Am G F matches)');
+});
+
+test('reasons: a chord is called borrowed only when the parallel key really has it', () => {
+  const profile = getGenre('pop.modern').profile;
+  const reasonOf = (key, name) => suggestReplace({ key: K(key), profile, sectionTex: 0, prev: null, next: null, history: [] }, { count: 200 })
+    .find(r => chordSymbol(r.chord, r.chord.q, { ascii: true }) === name)?.reason.key;
+  assert.equal(reasonOf('Am', 'Bb'), 'reason.chromatic');
+  assert.equal(reasonOf('C', 'Ab'), 'reason.borrowedFromMinor');
+});

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bullfinch</title>
+<link rel="stylesheet" href="ui/styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><b data-i18n="app.name">Bullfinch</b><span data-i18n="app.tagline"></span></div>
+    <div class="ctl-group">
+      <button id="newBtn" class="primary" data-i18n="file.new"></button>
+      <button id="demoBtn" data-i18n="file.demo"></button>
+    </div>
+    <div class="ctl-group">
+      <label><span data-i18n="genre.label"></span> <select id="genreFam"></select></label> <label><span data-i18n="genre.style"></span> <select id="genreSub"></select></label>
+    </div>
+    <div class="ctl-group transport">
+      <button id="playSec" class="play"></button>
+      <button id="playSong" class="play"></button>
+      <button id="repeatBtn" data-i18n-title="repeat.tip"></button>
+      <label class="tempo"><input id="tempo" type="number" min="40" max="220" step="1"> <span data-i18n="tempo.bpm"></span></label>
+      <button id="followBtn" data-i18n-title="follow.tip" hidden></button>
+      <button id="hoverBtn" data-i18n-title="hover.tip"></button>
+    </div>
+    <div class="ctl-group right">
+      <button id="undoBtn" title="Ctrl/Cmd+Z">↶</button><button id="redoBtn" title="Shift+Ctrl/Cmd+Z">↷</button>
+      <details class="menu" id="moreMenu"><summary data-i18n="menu.more"></summary>
+        <div class="menu-pop">
+          <button id="saveBtn" data-i18n="file.save"></button>
+          <button id="loadBtn" data-i18n="file.load"></button>
+          <hr>
+          <button class="view-tab" data-view="sampler" data-i18n="view.sampler"></button>
+          <label><span data-i18n="menu.theme"></span> <select id="themeSel"></select></label>
+          <label><span data-i18n="menu.cvd"></span> <select id="cvdMain"><option value="none">—</option><option value="protan">Protanopia</option><option value="deutan">Deuteranopia</option><option value="tritan">Tritanopia</option><option value="achro">Achromatopsia</option></select></label>
+        </div>
+      </details>
+      <input id="fileIn" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+  <section id="sectionMap" class="section-map"></section>
+  <main class="work">
+    <div class="center">
+      <div class="stage-head">
+        <div id="stageHead" class="sh-dyn"></div>
+        <div class="view-ctl">
+          <label class="mini"><span data-i18n="stage.snap"></span> <select id="snapSel"><option value="1"></option><option value="2"></option><option value="4"></option></select></label>
+          <label class="mini" data-i18n-title="stage.zoom">🔍 <input type="range" id="zoom" min="22" max="70"></label>
+        </div>
+      </div>
+      <div id="stageScroll" class="stage-scroll"><div id="stage"></div></div>
+      <div id="stageLegend" class="stage-legend"></div>
+      <div id="chordPop" class="chord-pop" hidden></div>
+      <div id="editor" class="editor"></div>
+      <div id="rollHead" class="roll-head"></div>
+      <div id="rollScroll" class="roll-scroll"><div id="roll"></div></div>
+    </div>
+    <aside class="side">
+      <nav class="side-tabs">
+        <button class="side-tab on" data-tab="suggest" data-i18n="tab.suggest"></button>
+        <button class="side-tab" data-tab="palette" data-i18n="tab.palette"></button>
+        <button class="side-tab" data-tab="modulate" data-i18n="tab.modulate"></button>
+      </nav>
+      <div id="sidePanel" class="side-panel"></div>
+    </aside>
+  </main>
+  <footer id="status" class="status"></footer>
+</div>
+<div id="sampler" class="sampler hidden"></div>
+<script type="module">
+  import { boot } from './ui/app.js';
+  boot();
+</script>
+</body>
+</html>

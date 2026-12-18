@@ -1,0 +1,311 @@
+// In-browser smoke test of the wired-up app: ?selftest=1&fresh=1
+// Drives the real DOM (clicks, pointer drags) and prints PASS/FAIL lines into <pre id="selftest">.
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Wait on the audio clock: under headless virtual time, timers run fast but audio runs in real time.
+async function waitAudio(host, sec) {
+  const ctx = host.context();
+  const t = ctx.currentTime;
+  for (let n = 0; n < 400000 && ctx.currentTime - t < sec; n++) await sleep(4);
+}
+
+export async function run(cc) {
+  const { S } = cc;
+  const out = [];
+  const ok = (name, cond, extra = '') => out.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`);
+  const $ = s => document.querySelector(s);
+  const click = el => el && el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const names = () => S.song.sections[S.si].chords.map(c => c.root.l + ':' + c.q + ':' + c.beats).join(' ');
+  const errors = [];
+  window.addEventListener('error', e => errors.push(e.message));
+  try {
+    // Section switching through the map.
+    click(document.querySelector('[data-sec="1"]'));
+    ok('switch to verse', S.si === 1);
+    const n0 = S.song.sections[1].chords.length;
+
+    // Select a chord on the stage → ghosts appear.
+    click(document.querySelector('#stage .gem[data-part="body"][data-idx="2"]'));
+    const w0 = $('#stage svg').getAttribute('width'), bars0 = document.querySelectorAll('#stage .bar-num').length;
+    ok('select chord: change mode, replacements in a pop-up under it', S.sel?.idx === 2 && S.edMode === 'replace' && document.querySelectorAll('#chordPop [data-alt]').length >= 5 && !document.querySelector('#stage .ghost'));
+    ok('replace list rated', S.replaceList.length >= 5);
+
+    // Pointing at a candidate previews it in the chord's own slot; nothing moves, the section keeps its bars.
+    const over0 = el => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    over0(document.querySelector('#chordPop [data-alt="2"]'));
+    const pv = document.querySelector('#stage .preview');
+    ok('preview in place', !!pv && $('#stage svg').getAttribute('width') === w0 && document.querySelectorAll('#stage .bar-num').length === bars0 && pv.textContent.includes(S.ghostList[2].name), pv?.textContent);
+    document.querySelector('#chordPop [data-alt="2"]').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+    ok('preview gone after leaving', !document.querySelector('#stage .preview'));
+
+    // Click a candidate: count stays, chord changes, selection stays on the same place.
+    const c2 = JSON.stringify(S.song.sections[1].chords[2]);
+    click(document.querySelector('#chordPop [data-alt="0"]'));
+    ok('replace from candidate chip', S.song.sections[1].chords.length === n0 && JSON.stringify(S.song.sections[1].chords[2]) !== c2 && S.sel.idx === 2);
+
+    // Hover: one chord, once per entry (moving inside the ghost does not restart it), no sequence.
+    const calls = { one: 0, seq: 0 };
+    const a0 = cc.host.audition, s0 = cc.host.auditionSequence;
+    cc.host.audition = (...x) => { calls.one++; return a0(...x); };
+    cc.host.auditionSequence = (...x) => { calls.seq++; return s0(...x); };
+    S.hoverGhost = null;
+    const over = el => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const chip = document.querySelector('#chordPop [data-alt="1"]');
+    over(chip); over(chip.querySelector('b')); over(chip.querySelector('.alt-tag'));
+    await sleep(500);
+    ok('hover plays one chord once', calls.one === 1 && calls.seq === 0, JSON.stringify(calls));
+    click(document.querySelector('#sidePanel [data-sugplay="1"]'));
+    ok('▶ plays it in context', calls.seq === 1);
+    cc.host.audition = a0; cc.host.auditionSequence = s0;
+
+    // Insert mode from the editor, then insert from a ghost.
+    click(document.querySelector('#editor [data-edmode="insert"]'));
+    ok('insert mode', S.edMode === 'insert' && document.querySelectorAll('#stage .ghost').length >= 3);
+    click(document.querySelector('#stage .ghost[data-i="0"]'));
+    ok('insert from ghost', S.song.sections[1].chords.length === n0 + 1 && S.sel.idx === 3);
+
+    // Replace via the side panel.
+    click(document.querySelector('#editor [data-edmode="replace"]'));
+    S.tab = 'suggest'; cc.render();
+    const before = JSON.stringify(S.song.sections[1].chords[3]);
+    click(document.querySelector('#sidePanel [data-sugins="0"]'));
+    ok('replace in the middle', JSON.stringify(S.song.sections[1].chords[3]) !== before && S.song.sections[1].chords.length === n0 + 1);
+
+    // Length via editor.
+    const b0 = S.song.sections[1].chords[3].beats;
+    click(document.querySelector('#editor [data-len="-1"]'));
+    ok('shorten by snap', S.song.sections[1].chords[3].beats === b0 - 1);
+
+    // Resize by dragging the tile edge.
+    const h = document.querySelector('#stage .resize[data-part="body"][data-idx="0"]');
+    const r = h.getBoundingClientRect();
+    const ppb = S.geometry.ppb;
+    const pd = (type, x) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: r.top + r.height / 2, pointerId: 1 }));
+    const bb = S.song.sections[1].chords[0].beats;
+    pd('pointerdown', r.left);
+    $('#stage').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + ppb * 2.1, clientY: r.top, pointerId: 1 }));
+    $('#stage').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: r.left + ppb * 2.1, clientY: r.top, pointerId: 1 }));
+    await sleep(10);
+    ok('drag right edge resizes', S.song.sections[1].chords[0].beats === bb + 2, `${bb} → ${S.song.sections[1].chords[0].beats}`);
+
+    // Delete + undo + redo.
+    const cnt = S.song.sections[1].chords.length;
+    S.sel = { part: 'body', idx: 3 }; cc.render();
+    click(document.querySelector('#editor [data-act-delete]'));
+    ok('delete', S.song.sections[1].chords.length === cnt - 1);
+    click($('#undoBtn'));
+    ok('undo', S.song.sections[1].chords.length === cnt);
+    click($('#redoBtn'));
+    ok('redo', S.song.sections[1].chords.length === cnt - 1);
+
+    // Zoom slider: the element survives redraws, so a drag is never cut.
+    const zEl = $('#zoom'), ppb0 = S.geometry.ppb;
+    zEl.value = String(ppb0 + 12); zEl.dispatchEvent(new Event('input', { bubbles: true }));
+    ok('zoom slider keeps working', $('#zoom') === zEl && S.geometry.ppb === ppb0 + 12, ppb0 + ' → ' + S.geometry.ppb);
+    S.zoom = null;
+
+    // "+ chord" at the end of the section opens insert branches.
+    S.sel = null; S.ghostsOpen = false; cc.render();
+    click(document.querySelector('#stage [data-act="append"]'));
+    ok('append marker', S.ghostsOpen && S.edMode === 'insert' && !S.sel && document.querySelectorAll('#stage .ghost').length >= 3);
+
+    S.sel = null; cc.render();
+    ok('roll shows the section', document.querySelectorAll('#roll .roll-chord').length === S.viewModel.body.length);
+
+    // Drag a chord from the replacement row onto another chord on the stage: it replaces that chord.
+    {
+      S.si = 1; S.sel = null; cc.render();
+      const before = S.song.sections[1].chords.map(c => c.beats).join(',');
+      click(document.querySelector('#stage .gem[data-part="body"][data-idx="2"], #stage [data-act="chord"][data-part="body"][data-idx="2"]'));
+      const chip = document.querySelector('#chordPop [data-alt]');
+      const target = document.querySelector('#stage [data-act="chord"][data-part="body"][data-idx="0"]');
+      const dt = new DataTransfer();
+      const want = S.ghostList[+chip.dataset.alt].name;
+      chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      const marked = !!document.querySelector('#stage .drop-target');
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      const v = S.viewModel;
+      ok('drag chord onto stage replaces it', marked && v.body[0].name === want && S.song.sections[1].chords.map(c => c.beats).join(',') === before, v.body[0].name + ' vs ' + want);
+      click($('#undoBtn'));
+    }
+    // "More options": the whole pool by kind, beyond the few best.
+    {
+      S.tab = 'suggest'; S.sel = null; S.ghostsOpen = true; S.moreOpen = false; cc.render();
+      ok('more options list', S.moreList.length >= 10 && document.querySelectorAll('#sidePanel [data-more]').length === S.moreList.length && document.querySelectorAll('#sidePanel .more-group').length >= 2);
+    }
+    // Any chord typed by name goes in after the end of the section; a wrong name says so.
+    {
+      S.sel = null; S.edMode = 'insert'; cc.render();
+      const n = S.song.sections[S.si].chords.length;
+      const f = document.querySelector('#sidePanel [data-chordtype]');
+      f.querySelector('input').value = 'Xq7'; f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      ok('typed chord: unknown name is reported', S.typedError && S.song.sections[S.si].chords.length === n);
+      const f2 = document.querySelector('#sidePanel [data-chordtype]');
+      f2.querySelector('input').value = 'Bb7'; f2.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      const last = S.song.sections[S.si].chords.at(-1);
+      ok('typed chord inserted', S.song.sections[S.si].chords.length === n + 1 && last.root.l === 6 && last.root.a === -1, JSON.stringify(last.root) + last.q);
+      click($('#undoBtn'));
+    }
+    // Grab a chord on the stage and drop it between two others: it moves; Alt copies.
+    {
+      S.si = 1; S.sel = null; S.ghostsOpen = false; cc.render();
+      // What the pointer meets in the middle of every tile and crystal must belong to the chord (not a ring or a shadow).
+      const hits = [...document.querySelectorAll('#stage .tile polygon, #stage .gem[data-act="chord"]')].map(el => {
+        const r = el.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!h?.closest('[data-act="chord"]');
+      });
+      ok('tile and crystal centres take the pointer', hits.length >= 10 && hits.every(Boolean), hits.join(','));
+      const before = S.song.sections[1].chords.map(c => c.root.l + c.q);
+      const gem = i => document.querySelector(`#stage .gem[data-act="chord"][data-idx="${i}"]`);
+      const cx = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const [x0, y0] = cx(gem(0)), [x3] = cx(gem(3)), [x4] = cx(gem(4));
+      const pe = (el, type, x, y, alt = false) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1, button: 0, altKey: alt }));
+      pe(gem(0), 'pointerdown', x0, y0); pe($('#stage'), 'pointermove', (x3 + x4) / 2, y0);
+      const markShown = !document.querySelector('#moveMark').hidden;
+      pe($('#stage'), 'pointerup', (x3 + x4) / 2, y0);
+      const after = S.song.sections[1].chords.map(c => c.root.l + c.q);
+      ok('drag chord to another place', markShown && after[3] === before[0] && after[0] === before[1] && after.length === before.length && S.sel?.idx === 3, after.join(' '));
+      click($('#undoBtn'));
+      const [y0b] = [cx(gem(0))[1]];
+      pe(gem(0), 'pointerdown', x0, y0b); pe($('#stage'), 'pointermove', (x3 + x4) / 2, y0b, true); pe($('#stage'), 'pointerup', (x3 + x4) / 2, y0b, true);
+      ok('alt-drag copies the chord', S.song.sections[1].chords.length === before.length + 1 && S.song.sections[1].chords[4].root.l + S.song.sections[1].chords[4].q === before[0]);
+      click($('#undoBtn'));
+    }
+    // The section's ending in words on the stage, numbered repeated kinds, tooltips that appear.
+    {
+      S.si = 2; S.sel = null; cc.render();
+      const chip = document.querySelector('#stage .exit-chip');
+      ok('ending in words', !!chip && /→/.test(chip.textContent) && !document.querySelector('#stage .phrase-badge'), chip?.textContent);
+      ok('repeated kinds numbered', /2/.test(document.querySelector('#stageHead h2').textContent));
+      const an = document.querySelector('#stage .anchor-mark');
+      an.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 400));
+      ok('anchor tooltip appears', !document.querySelector('#tip').hidden && /common tone/.test(document.querySelector('#tip').textContent), document.querySelector('#tip').textContent);
+      document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      S.si = 1; cc.render();
+    }
+    ok('stage legend', /≡/.test(document.querySelector('#stageLegend').textContent));
+    // Sections: an outro is added at the end; dragging a card moves it.
+    {
+      S.si = 0; cc.render();
+      const n0 = S.song.sections.length;
+      const sel = document.querySelector('#secAdd'); sel.value = 'outro'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      ok('outro goes to the end', S.song.sections.length === n0 + 1 && S.song.sections.at(-1).kind === 'outro' && S.si === n0);
+      // Empty section after another: the previous chord is a playable crystal.
+      const pg = document.querySelector('#stage [data-act="portplay"]');
+      let played = 0; const a1 = cc.host.audition; cc.host.audition = (...x) => { played++; return a1(...x); };
+      click(pg);
+      cc.host.audition = a1;
+      ok('previous chord is playable', !!pg && played === 1);
+      const cards = () => [...document.querySelectorAll('#sectionMap [data-sec]')];
+      const dt = new DataTransfer();
+      const last = cards().at(-1), first = cards()[0];
+      last.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const r = first.getBoundingClientRect();
+      first.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 2, clientY: r.top + 5 }));
+      const shown = first.classList.contains('drop-before');
+      first.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 2, clientY: r.top + 5 }));
+      ok('drag section card to the start', shown && S.song.sections[0].kind === 'outro');
+      click($('#undoBtn')); click($('#undoBtn'));
+      ok('undo section changes', S.song.sections.length === n0 && S.song.sections.at(-1).kind !== 'outro');
+    }
+    S.si = 1; S.sel = null; S.ghostsOpen = false; cc.render();
+
+    // Palette (grid + circle) insert.
+    S.tab = 'palette'; cc.render();
+    const c1 = S.song.sections[1].chords.length;
+    click(document.querySelector('#sidePanel [data-pal="0:3"]'));
+    ok('palette grid insert', S.song.sections[1].chords.length === c1 + 1);
+    click(document.querySelector('#sidePanel [data-palview="circle"]'));
+    click(document.querySelector('#sidePanel [data-circle="outer:0"]'));
+    ok('circle insert', S.song.sections[1].chords.length === c1 + 2);
+
+    // 16-bar cap.
+    let guard = 0;
+    while (S.song.sections[1].chords.reduce((a, c) => a + c.beats, 0) + 4 <= 64 && guard++ < 20) click(document.querySelector('#sidePanel [data-circle="outer:1"]'));
+    const beforeCap = S.song.sections[1].chords.length;
+    click(document.querySelector('#sidePanel [data-circle="outer:1"]'));
+    ok('section capped at 16 bars', S.song.sections[1].chords.length === beforeCap);
+    ok('stage scrolls horizontally', $('#stageScroll').scrollWidth > $('#stageScroll').clientWidth);
+
+    // Section key change keeps degrees.
+    click(document.querySelector('[data-sec="0"]'));
+    const k = $('#keySel');
+    k.value = [...k.options].findIndex(o => o.textContent.startsWith('C')) + '';
+    const pre = S.song.sections[0].chords.map(c => c.q).join();
+    k.dispatchEvent(new Event('change', { bubbles: true }));
+    ok('section key change', S.song.sections[0].key.tonic.l === 0, S.song.sections[0].key.mode);
+
+    // Modulation: target key → paths → apply → remove.
+    click(document.querySelector('[data-sec="3"]'));
+    S.tab = 'modulate'; cc.render();
+    const g = [...document.querySelectorAll('#sidePanel [data-modkey]')].find(b => b.querySelector('b').textContent === 'Em');
+    click(g);
+    ok('paths listed', S.modPaths?.length === 7, S.modPaths?.filter(p => p.available).map(p => p.id).join(','));
+    const ai = S.modPaths.findIndex(p => p.available && p.id === 'pivot');
+    click(document.querySelector(`#sidePanel [data-pathapply="${ai}"]`));
+    ok('modulation applied', S.song.sections[3].arrival?.path === 'pivot' && S.song.sections[3].key.tonic.l === 2);
+    ok('bridge chords in previous section', S.song.sections[2].chords.some(c => c.role === 'bridge'));
+    click(document.querySelector('#sidePanel [data-modremove]'));
+    ok('modulation removed', !S.song.sections[3].arrival && !S.song.sections[2].chords.some(c => c.role === 'bridge'));
+
+    // Section ops.
+    const ns = S.song.sections.length;
+    const sel = $('#secAdd'); sel.value = 'outro'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    ok('add section', S.song.sections.length === ns + 1 && S.ghostsOpen);
+    click(document.querySelector(`[data-secmove="${S.si}:-1"]`));
+    ok('move section', S.song.sections[S.si].kind === 'outro');
+
+    // JSON round-trip through the real serializer.
+    const { toJSON, fromJSON } = await import('../engine/song.js');
+    const back = fromJSON(toJSON(S.song));
+    ok('json round-trip', JSON.stringify(back.sections) === JSON.stringify(S.song.sections));
+
+    // Playback (no sound needed): steps advance and stop.
+    click(document.querySelector('[data-sec="1"]'));
+    S.song.tempo = 200;
+    click($('#playSec'));
+    await waitAudio(cc.host, 3.2);
+    ok('loop section plays', !!S.play && S.playStep >= 1, 'step ' + S.playStep);
+    ok('play button turns into stop', $('#playSec').textContent.includes('■'));
+    click($('#playSec'));
+    ok('stop', !S.play && !$('#playSec').textContent.includes('■'));
+    S.song.tempo = 220;
+    click($('#playSong'));
+    await waitAudio(cc.host, 2.4);
+    ok('song from here plays', S.play?.mode === 'song' && S.playStep >= 1, JSON.stringify({ play: S.play?.mode, step: S.playStep, sel: S.sel, si: S.si, n: S.play?.events?.length }));
+    click($('#playSong'));
+    ok('song stops', !S.play);
+    click($('#repeatBtn'));
+    ok('repeat switches off', !S.repeat && $('#repeatBtn').textContent.includes('off'));
+    click($('#repeatBtn'));
+
+    // Example song follows the chosen genre.
+    const fam = $('#genreFam'); fam.value = 'retro'; fam.dispatchEvent(new Event('change', { bubbles: true }));
+    const sub = $('#genreSub'); sub.value = 'retro.synthwave'; sub.dispatchEvent(new Event('change', { bubbles: true }));
+    click($('#demoBtn'));
+    ok('example keeps genre', S.song.genre === 'retro.synthwave' && S.song.sections.length === 6 && $('#genreSub').value === 'retro.synthwave', S.song.genre);
+    const first = JSON.stringify(S.song.sections.map(x => x.chords.map(c => c.root.l + c.q)));
+    let differs = false;
+    for (let i = 0; i < 4 && !differs; i++) { click($('#demoBtn')); differs = JSON.stringify(S.song.sections.map(x => x.chords.map(c => c.root.l + c.q))) !== first; }
+    ok('each example is new', differs);
+    click($('#newBtn'));
+    ok('new song keeps genre', S.song.genre === 'retro.synthwave' && S.song.sections.length === 1 && !S.song.sections[0].chords.length);
+    click($('#undoBtn'));
+    ok('undo brings the example back', S.song.sections.length === 6);
+
+    // Sampler + colour-vision filter.
+    click(document.querySelector('.view-tab[data-view="sampler"]'));
+    ok('sampler renders', document.querySelectorAll('#sampler svg.stage-svg').length >= 8);
+    const cv = $('#cvdSel'); cv.value = 'deutan'; cv.dispatchEvent(new Event('change', { bubbles: true }));
+    ok('cvd filter', getComputedStyle($('#sampler')).filter.includes('url'));
+  } catch (e) {
+    out.push('FAIL exception — ' + e.message + ' ' + (e.stack || '').split('\n')[1]);
+  }
+  ok('no window errors', !errors.length, errors.join(' | '));
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = out.join('\n');
+  document.body.appendChild(pre);
+}

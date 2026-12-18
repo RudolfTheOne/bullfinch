@@ -1,0 +1,41 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include "Sequence.h"
+
+/** What to play along with the host's transport. */
+struct Playback
+{
+    enum class Mode { section, song };
+
+    Mode mode = Mode::section;
+    int section = 0;
+    bool follow = true;
+    bool repeatSong = true;
+
+    static Playback fromVar (const juce::var&);
+    juce::var toVar() const;
+};
+
+/**
+ * Everything saved with the host's project. The song itself is opaque JSON owned by the web interface;
+ * the compiled sequence is stored next to it, so the plugin plays without opening its window.
+ */
+struct SavedState
+{
+    static constexpr int formatVersion = 1;
+
+    juce::String song;
+    juce::var sequence;
+    Playback playback;
+    int editorWidth = 1280, editorHeight = 820;
+
+    juce::String toJson() const;
+    static std::optional<SavedState> fromJson (const juce::String&);
+};
+
+/** Reads { events: [{ start, beats, notes }], sections: [{ name, start, beats }] }. */
+Sequence sequenceFromVar (const juce::var&);
+
+/** Writes one section (or the whole song for index -1) as a MIDI file named after it. */
+juce::File writeMidiFile (const juce::var& sequence, int section, const juce::File& folder);

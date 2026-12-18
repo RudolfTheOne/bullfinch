@@ -1,0 +1,241 @@
+#include "PluginProcessor.h"
+#include <iostream>
+
+namespace
+{
+int failures = 0;
+
+void check (bool ok, const juce::String& what)
+{
+    std::cout << (ok ? "ok    " : "FAIL  ") << what << std::endl;
+    failures += ok ? 0 : 1;
+}
+
+struct FakeTransport : juce::AudioPlayHead
+{
+    bool playing = false, looping = false;
+    double bpm = 120, ppq = 0;
+    LoopPoints loop;
+
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo p;
+        p.setIsPlaying (playing);
+        p.setBpm (bpm);
+        p.setPpqPosition (ppq);
+        p.setIsLooping (looping);
+        p.setLoopPoints (loop);
+        return p;
+    }
+};
+
+struct Note { double sample; int pitch; bool on; };
+
+/** Runs the plugin like a host: the position advances by whole blocks and wraps at the loop end. */
+struct Rig
+{
+    static constexpr double sampleRate = 48000;
+    BullfinchProcessor plugin;
+    FakeTransport transport;
+    int blockSize;
+    double clock = 0;
+    float peak = 0;
+    bool finite = true;
+    std::vector<Note> notes;
+
+    explicit Rig (int size) : blockSize (size)
+    {
+        plugin.setPlayHead (&transport);
+        plugin.setRateAndBufferSizeDetails (sampleRate, size);
+        plugin.prepareToPlay (sampleRate, size);
+    }
+
+    void run (double seconds)
+    {
+        juce::AudioBuffer<float> audio (2, blockSize);
+        juce::MidiBuffer midi;
+
+        for (const double end = clock + seconds * sampleRate; clock < end; clock += blockSize)
+        {
+            plugin.processBlock (audio, midi);
+
+            for (const auto m : midi)
+                notes.push_back ({ clock + m.samplePosition, m.getMessage().getNoteNumber(), m.getMessage().isNoteOn() });
+
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    finite = finite && std::isfinite (audio.getSample (ch, i));
+                    peak = std::max (peak, std::abs (audio.getSample (ch, i)));
+                }
+
+            if (transport.playing)
+            {
+                transport.ppq += blockSize * transport.bpm / (60 * sampleRate);
+                if (transport.looping && transport.ppq >= transport.loop.ppqEnd)
+                    transport.ppq -= transport.loop.ppqEnd - transport.loop.ppqStart;
+            }
+        }
+    }
+
+    juce::String onsets() const
+    {
+        juce::StringArray s;
+        for (const auto& n : notes)
+            if (n.on)
+                s.add (juce::String (n.pitch) + "@" + juce::String (juce::roundToInt (n.sample)));
+        return s.joinIntoString (" ");
+    }
+
+    bool balanced() const
+    {
+        std::array<int, 128> held {};
+        for (const auto& n : notes)
+        {
+            auto& h = held[(size_t) n.pitch];
+            h += n.on ? 1 : -1;
+            if (h < 0 || h > 1)
+                return false;
+        }
+        return std::all_of (held.begin(), held.end(), [] (int h) { return h == 0; });
+    }
+};
+
+/** Section 0: notes 60 and 62 for a bar each. Section 1: 64 for two beats, 64 again, 65 for a bar. */
+juce::var testSequence()
+{
+    return juce::JSON::parse (R"({
+        "events": [
+            { "start": 0,  "beats": 4, "notes": [60] }, { "start": 4,  "beats": 4, "notes": [62] },
+            { "start": 8,  "beats": 2, "notes": [64] }, { "start": 10, "beats": 2, "notes": [64] },
+            { "start": 12, "beats": 4, "notes": [65] }],
+        "sections": [{ "name": "Verse 1", "start": 0, "beats": 8 }, { "name": "Chorus", "start": 8, "beats": 8 }] })");
+}
+
+void testFollowing (int blockSize)
+{
+    const juce::String label = " (block " + juce::String (blockSize) + ")";
+    {
+        Rig rig (blockSize);
+        rig.plugin.setSong ("{}", testSequence());
+        rig.transport.playing = true;
+        rig.run (5.9);
+        check (rig.onsets() == "60@0 62@96000 60@192000", "section loops on the beat" + label + ": " + rig.onsets());
+        rig.transport.playing = false;
+        rig.run (0.1);
+        check (rig.balanced(), "every note ends" + label);
+        check (rig.finite && rig.peak > 0.02f && rig.peak <= 1.0f, "piano sounds" + label + ", peak " + juce::String (rig.peak));
+    }
+    {
+        Rig rig (blockSize);
+        rig.plugin.setSong ("{}", testSequence());
+        rig.plugin.setPlayback ({ Playback::Mode::song, 0, true, true });
+        rig.transport.playing = true;
+        rig.run (9.9);
+        check (rig.onsets() == "60@0 62@96000 64@192000 64@240000 65@288000 60@384000", "whole song in order, then again" + label + ": " + rig.onsets());
+    }
+    {
+        Rig rig (blockSize);
+        rig.plugin.setSong ("{}", testSequence());
+        rig.plugin.setPlayback ({ Playback::Mode::song, 0, true, false });
+        rig.transport.playing = true;
+        rig.run (12);
+        check (rig.onsets() == "60@0 62@96000 64@192000 64@240000 65@288000" && rig.balanced() && rig.plugin.getPosition().songBeat < 0,
+               "song without repeat ends in silence" + label);
+    }
+    {
+        Rig rig (blockSize);
+        rig.plugin.setSong ("{}", testSequence());
+        rig.transport.playing = true;
+        rig.transport.looping = true;
+        rig.transport.loop = { 0.5, 4.75 };    // ends in the middle of a block and of a chord
+        rig.transport.ppq = 0.5;
+        rig.run (4.0);
+        check (rig.onsets() == "60@0 62@84000 60@102000 62@186000", "host loop that cuts a chord" + label + ": " + rig.onsets());
+    }
+    {
+        Rig rig (blockSize);
+        rig.plugin.setSong ("{}", testSequence());
+        rig.transport.playing = true;
+        for (int i = 0; i < 40; ++i)
+        {
+            rig.transport.bpm = 60 + 7 * (i % 11);
+            rig.run (0.25);
+        }
+        const auto played = (size_t) std::count_if (rig.notes.begin(), rig.notes.end(), [] (const Note& n) { return n.on; });
+        check (played == (size_t) std::ceil (rig.transport.ppq / 4), "tempo changes neither skip nor repeat chords" + label);
+    }
+}
+
+void testPreviewAndAudition()
+{
+    Rig rig (256);
+    rig.plugin.setSong ("{}", testSequence());
+    rig.plugin.audition ({ { sequenceFromVar (testSequence()).events[0], 0, 0.5 } }, 0.7f);
+    rig.run (1);
+    check (rig.notes.empty() && rig.peak > 0.02f, "audition sounds but sends no MIDI");
+
+    rig.plugin.startPreview (sequenceFromVar (testSequence()), 100, false, 7);
+    rig.run (1);
+    check (rig.plugin.getPosition().previewPlaying && rig.notes.size() == 1, "preview plays without the transport");
+    rig.transport.playing = true;
+    rig.run (0.1);
+    check (! rig.plugin.getPosition().previewPlaying, "the transport takes over from the preview");
+    rig.plugin.setPlayback ({ Playback::Mode::section, 0, false, true });
+    rig.run (0.1);
+    check (rig.balanced() && rig.plugin.getPosition().songBeat < 0, "silent when not following");
+}
+
+void testState()
+{
+    Rig saved (128), restored (128);
+    const juce::String song (juce::CharPointer_UTF8 ("{\"title\":\"B\xe2\x99\xad \\\"quoted\\\"\"}"));
+    saved.plugin.setSong (song, testSequence());
+    saved.plugin.setPlayback ({ Playback::Mode::section, 1, true, false });
+    saved.plugin.setEditorSize (1400, 900);
+
+    juce::MemoryBlock block;
+    saved.plugin.getStateInformation (block);
+    restored.plugin.setStateInformation (block.getData(), (int) block.getSize());
+
+    const auto state = restored.plugin.getSavedState();
+    check (state.song == song && state.playback.section == 1 && ! state.playback.repeatSong && state.editorWidth == 1400, "state survives saving and loading");
+    restored.transport.playing = true;
+    restored.run (0.5);
+    check (restored.onsets() == "64@0", "a restored state plays without a window");
+
+    restored.plugin.setStateInformation ("garbage", 7);
+    check (restored.plugin.getSavedState().song == song, "an unreadable state is ignored");
+}
+
+void testMidiFile()
+{
+    const juce::TemporaryFile folder;
+    const auto file = writeMidiFile (testSequence(), 1, folder.getFile());
+    juce::FileInputStream in (file);
+    juce::MidiFile midi;
+    check (in.openedOk() && midi.readFrom (in) && file.getFileName() == "Bullfinch - Chorus.mid", "MIDI file: " + file.getFileName());
+
+    juce::StringArray notes;
+    for (const auto* e : *midi.getTrack (0))
+        if (e->message.isNoteOn())
+            notes.add (juce::String (e->message.getNoteNumber()) + "@" + juce::String (e->message.getTimeStamp() / 960));
+    check (notes.joinIntoString (" ") == "64@0 64@2 65@4", "MIDI file holds one section from beat 0: " + notes.joinIntoString (" "));
+    folder.getFile().deleteRecursively();
+}
+}
+
+int main()
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+
+    for (const int blockSize : { 64, 128, 441, 512, 1024 })
+        testFollowing (blockSize);
+
+    testPreviewAndAudition();
+    testState();
+    testMidiFile();
+
+    std::cout << (failures == 0 ? "All passed" : juce::String (failures) + " failed") << std::endl;
+    return failures == 0 ? 0 : 1;
+}
