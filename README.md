@@ -5,8 +5,10 @@ your DAW.
 
 ![Bullfinch with a verse in A minor and replacements for the selected chord](docs/screenshot.png)
 
-> **Early development.** Bullfinch runs on Apple silicon Macs and is tried out in Ableton Live 12. There
-> are no downloads yet, so you need to build it yourself. Windows is not supported yet.
+> **Early development.** Bullfinch is a VST3 for macOS and Windows, tried out so far in Ableton Live 12 on a
+> Mac. The Windows version is built and tested automatically but has not been used in a DAW yet, so
+> [reports](https://github.com/RudolfTheOne/bullfinch/issues) are welcome. There are no releases yet; you
+> build it with one script.
 
 ## Features
 
@@ -15,6 +17,8 @@ your DAW.
 - **A map of the progression.** Left to right is time, front to back is dark to bright, height is tension.
 - **Songs made of sections.** Each section can have its own key, with ready paths between keys: pivot
   chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
+- **Playing patterns.** Held chords, rhythms, arpeggios and two-handed patterns, sorted from calm to busy
+  and played on your own chords with their voice leading intact.
 - **In time with your DAW.** Loop one section or play the whole song. It keeps playing when the plugin
   window is closed.
 - **MIDI clips.** Drag a section or the whole song onto a track, or route the notes live to another
@@ -22,8 +26,10 @@ your DAW.
 
 ## Install
 
-You need macOS 11 or newer, Git, [CMake](https://cmake.org) 3.22 or newer and the Xcode command line tools
-(`xcode-select --install`).
+You need Git, [CMake](https://cmake.org) 3.22 or newer and a C++ compiler. The scripts fetch
+[JUCE](https://juce.com) and the other dependencies at pinned versions, build the VST3 and install it.
+
+**macOS** 11 or newer on Apple silicon, with the Xcode command line tools (`xcode-select --install`):
 
 ```sh
 git clone https://github.com/RudolfTheOne/bullfinch.git
@@ -31,18 +37,27 @@ cd bullfinch
 scripts/install-macos.sh
 ```
 
-The script downloads [JUCE](https://juce.com) at a pinned commit, builds the VST3 and copies it to
-`~/Library/Audio/Plug-Ins/VST3`. In Live, open **Settings → Plug-Ins** and click **Rescan**.
+**Windows** 10 or newer with Visual Studio 2022 (Desktop development with C++), in PowerShell run as
+administrator:
+
+```powershell
+git clone https://github.com/RudolfTheOne/bullfinch.git
+cd bullfinch
+powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1
+```
+
+Then rescan plugins in your DAW. In Live: **Settings → Plug-Ins → Rescan**.
 
 ## First steps
 
 1. Load Bullfinch on a MIDI track. It opens with an example song.
 2. Click a chord to see what could replace it, or **+ chord** to continue the section.
 3. Press play in your DAW. The section on the stage loops in time.
-4. Drag the clip on a section's card onto a MIDI track to keep the chords.
+4. Open **Playing patterns** next to the section's name and choose how the chords are played.
+5. Drag the clip on a section's card onto a MIDI track to keep the result.
 
 To play another instrument live, set that track's **MIDI From** to the Bullfinch track, pick **Bullfinch**
-in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or you will hear
+(not Post FX) in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or you will hear
 both.
 
 ## Development
@@ -58,11 +73,13 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 
 | Folder | Contents |
 | --- | --- |
-| `web/engine` | Music theory: suggestions, example songs, tension, brightness, voice leading, modulation. No DOM, no audio. |
+| `web/engine` | Music theory: suggestions, example songs, playing patterns, tension, brightness, voice leading, modulation. No DOM, no audio. |
 | `web/ui` | The interface, drawn as SVG. |
 | `web/audio` | The connection to whatever plays the notes; `host.js` describes it. |
 | `src` | The JUCE plugin: transport, MIDI, piano, saved state. It knows notes, not chords. |
 | `tests` | Tests for the engine (Node) and the plugin (C++). |
+
+New playing patterns are easy to add: `web/engine/patterns.js` writes them as short lines of text.
 
 All music theory lives in JavaScript. The plugin receives finished notes and stores them with the project,
 so it keeps playing when its window is closed.

@@ -45,6 +45,7 @@ struct Rig
 
     explicit Rig (int size) : blockSize (size)
     {
+        plugin.setSettingsFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("BullfinchTest"));
         plugin.setPlayHead (&transport);
         plugin.setRateAndBufferSizeDetails (sampleRate, size);
         plugin.prepareToPlay (sampleRate, size);
@@ -105,10 +106,7 @@ struct Rig
 juce::var testSequence()
 {
     return juce::JSON::parse (R"({
-        "events": [
-            { "start": 0,  "beats": 4, "notes": [60] }, { "start": 4,  "beats": 4, "notes": [62] },
-            { "start": 8,  "beats": 2, "notes": [64] }, { "start": 10, "beats": 2, "notes": [64] },
-            { "start": 12, "beats": 4, "notes": [65] }],
+        "notes": [[0, 4, 60, 0.7], [4, 4, 62, 0.7], [8, 2, 64, 0.7], [10, 2, 64, 0.7], [12, 4, 65, 0.7]],
         "sections": [{ "name": "Verse 1", "start": 0, "beats": 8 }, { "name": "Chorus", "start": 8, "beats": 8 }] })");
 }
 
@@ -167,11 +165,33 @@ void testFollowing (int blockSize)
     }
 }
 
+/** A held bass under moving upper voices, some of them overlapping. */
+void testPolyphony (int blockSize)
+{
+    Rig rig (blockSize);
+    rig.plugin.setSong ("{}", juce::JSON::parse (R"({ "sections": [{ "start": 0, "beats": 4 }],
+        "notes": [[0, 4, 40, 0.8], [0, 1, 60, 0.7], [1, 3, 64, 0.7], [2, 1, 60, 0.7], [2, 2, 67, 0.5]] })"));
+    rig.transport.playing = true;
+    rig.run (1.9);
+
+    juce::StringArray ends;
+    for (const auto& n : rig.notes)
+        if (! n.on)
+            ends.add (juce::String (n.pitch) + "@" + juce::String (juce::roundToInt (n.sample)));
+
+    const juce::String label = " (block " + juce::String (blockSize) + ")";
+    check (rig.onsets() == "40@0 60@0 64@24000 60@48000 67@48000", "overlapping notes start on time" + label + ": " + rig.onsets());
+    check (ends.joinIntoString (" ") == "60@23625 60@71625", "each note ends on its own" + label + ": " + ends.joinIntoString (" "));
+    rig.transport.playing = false;
+    rig.run (0.1);
+    check (rig.balanced(), "no note hangs" + label);
+}
+
 void testPreviewAndAudition()
 {
     Rig rig (256);
     rig.plugin.setSong ("{}", testSequence());
-    rig.plugin.audition ({ { sequenceFromVar (testSequence()).events[0], 0, 0.5 } }, 0.7f);
+    rig.plugin.audition ({ { { 0, 0.5, 60, 0.7f } }, {} }, 60);
     rig.run (1);
     check (rig.notes.empty() && rig.peak > 0.02f, "audition sounds but sends no MIDI");
 
@@ -197,7 +217,7 @@ void testPianoSwitch()
     rig.run (1);
     check (rig.peak < 1.0e-6f && rig.onsets() == "60@0", "with the piano off the song is MIDI only");
 
-    rig.plugin.audition ({ { sequenceFromVar (testSequence()).events[0], 0, 0.5 } }, 0.7f);
+    rig.plugin.audition ({ { { 0, 0.5, 60, 0.7f } }, {} }, 60);
     rig.run (0.5);
     check (rig.peak > 0.02f, "auditions still sound");
 }
@@ -246,7 +266,10 @@ int main()
     const juce::ScopedJuceInitialiser_GUI juce;
 
     for (const int blockSize : { 64, 128, 441, 512, 1024 })
+    {
         testFollowing (blockSize);
+        testPolyphony (blockSize);
+    }
 
     testPreviewAndAudition();
     testPianoSwitch();

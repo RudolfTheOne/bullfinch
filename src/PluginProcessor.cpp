@@ -3,12 +3,21 @@
 
 namespace
 {
-constexpr float playVelocity = 0.7f;
-constexpr double strumSeconds = 0.008, auditionStrumSeconds = 0.012;
+constexpr double strumSeconds = 0.008;
+
+juce::File defaultSettingsFolder()
+{
+    auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    folder = folder.getChildFile ("Application Support");
+   #endif
+    return folder.getChildFile ("Bullfinch");
+}
 }
 
 BullfinchProcessor::BullfinchProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      settingsFolder (defaultSettingsFolder())
 {
 }
 
@@ -24,35 +33,32 @@ void BullfinchProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 }
 
 //==============================================================================
-/** Sends chords to the MIDI output and, with a light strum, to the piano. */
-struct BullfinchProcessor::ChordSink
+/** Sends notes to the MIDI output and the piano, which strums notes struck together. */
+struct BullfinchProcessor::NoteSink
 {
     BullfinchProcessor& owner;
     juce::MidiBuffer& midi;
     Source source;
+    int lastSample = -1, strummed = 0;
 
-    void chordOn (const ChordEvent& e, int sample)
+    void noteOn (const NoteEvent& n, int sample)
     {
-        const auto strum = strumSeconds * owner.getSampleRate();
+        strummed = sample == lastSample ? strummed + 1 : 0;
+        lastSample = sample;
 
-        for (int i = 0; i < e.numNotes; ++i)
-        {
-            const int note = e.notes[(size_t) i];
-            midi.addEvent (juce::MidiMessage::noteOn (1, note, playVelocity), sample);
+        if (source != auditionSource)
+            midi.addEvent (juce::MidiMessage::noteOn (1, n.note, n.velocity), sample);
 
-            if (owner.pianoOn)
-                owner.queue ({ sample, source, note, playVelocity, (int) (i * strum), true });
-        }
+        if (source == auditionSource || owner.pianoOn)
+            owner.queue ({ sample, source, n.note, n.velocity, (int) (strummed * strumSeconds * owner.getSampleRate()), true });
     }
 
-    void chordOff (const ChordEvent& e, int sample)
+    void noteOff (const NoteEvent& n, int sample)
     {
-        for (int i = 0; i < e.numNotes; ++i)
-        {
-            const int note = e.notes[(size_t) i];
-            midi.addEvent (juce::MidiMessage::noteOff (1, note), sample);
-            owner.queue ({ sample, source, note, 0, 0, false });
-        }
+        if (source != auditionSource)
+            midi.addEvent (juce::MidiMessage::noteOff (1, n.note), sample);
+
+        owner.queue ({ sample, source, n.note, 0, 0, false });
     }
 };
 
@@ -83,7 +89,7 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     // Preview first: when the transport takes over, its notes must end before the song's begin.
     processPreview (transport, midi, numSamples);
     processFollow (transport, midi, numSamples);
-    processAudition (numSamples);
+    processAudition (midi, numSamples);
 
     int done = 0;
     for (int i = 0; i < numPianoEvents; ++i)
@@ -131,7 +137,7 @@ void BullfinchProcessor::processFollow (const Transport& transport, juce::MidiBu
     const auto& song = songHandoff.acquire();
     const bool playsSong = wholeSong, loops = ! playsSong || repeatSong;
     const auto range = playsSong ? song.whole() : song.section (followedSection);
-    ChordSink sink { *this, midi, followSource };
+    NoteSink sink { *this, midi, followSource };
 
     if (! transport.playing || ! follow || range.beats <= 0)
     {
@@ -159,14 +165,14 @@ void BullfinchProcessor::processFollow (const Transport& transport, juce::MidiBu
 void BullfinchProcessor::processPreview (const Transport& transport, juce::MidiBuffer& midi, int numSamples)
 {
     const auto& preview = previewHandoff.acquire();
-    ChordSink sink { *this, midi, previewSource };
+    NoteSink sink { *this, midi, previewSource };
 
     if (preview.id != playingPreview)
     {
         previewPlayer.stop (sink, 0);
         playingPreview = preview.id;
         previewBeat = 0;
-        previewRunning = ! preview.sequence.events.empty();
+        previewRunning = ! preview.sequence.notes.empty();
     }
 
     const auto range = preview.sequence.whole();
@@ -191,76 +197,32 @@ void BullfinchProcessor::processPreview (const Transport& transport, juce::MidiB
     uiPreviewId = playingPreview;
 }
 
-void BullfinchProcessor::releaseAudition (int sample)
-{
-    for (int i = 0; i < auditionChord.numNotes; ++i)
-        queue ({ sample, auditionSource, auditionChord.notes[(size_t) i], 0, 0, false });
-
-    auditionChord.numNotes = 0;
-}
-
-void BullfinchProcessor::processAudition (int numSamples)
+void BullfinchProcessor::processAudition (juce::MidiBuffer& unused, int numSamples)
 {
     const auto& audition = auditionHandoff.acquire();
+    NoteSink sink { *this, unused, auditionSource };
 
     if (audition.id != playingAudition)
     {
-        releaseAudition (0);
+        auditionPlayer.stop (sink, 0);
         playingAudition = audition.id;
-        auditionTime = 0;
-        auditionStep = -1;
+        auditionBeat = 0;
     }
 
-    const double sampleRate = getSampleRate(), blockEnd = auditionTime + numSamples / sampleRate;
-    const auto sampleAt = [&] (double seconds) { return juce::jlimit (0, numSamples - 1, juce::roundToInt ((seconds - auditionTime) * sampleRate)); };
-
-    for (;;)
-    {
-        const int next = auditionStep + 1;
-        const double nextStart = next < audition.numSteps ? audition.steps[(size_t) next].startSeconds : std::numeric_limits<double>::max();
-
-        if (auditionChord.numNotes > 0)
-        {
-            const auto& current = audition.steps[(size_t) auditionStep];
-            const double end = std::min (current.startSeconds + current.seconds, nextStart);
-
-            if (end >= blockEnd)
-                break;
-
-            releaseAudition (sampleAt (end));
-        }
-
-        if (nextStart >= blockEnd)
-            break;
-
-        auditionStep = next;
-        auditionChord = audition.steps[(size_t) next].chord;
-
-        for (int i = 0; i < auditionChord.numNotes; ++i)
-            queue ({ sampleAt (nextStart), auditionSource, auditionChord.notes[(size_t) i], audition.velocity,
-                     (int) (i * auditionStrumSeconds * sampleRate), true });
-    }
-
-    auditionTime = blockEnd;
+    const double beatsPerSample = audition.bpm / (60.0 * getSampleRate());
+    auditionPlayer.process (audition.sequence, audition.sequence.whole(), false, auditionBeat, beatsPerSample, 0, numSamples, sink);
+    auditionBeat += numSamples * beatsPerSample;
 }
 
 //==============================================================================
-void BullfinchProcessor::audition (const std::vector<AuditionStep>& steps, float velocity)
+void BullfinchProcessor::audition (Sequence sequence, double bpm)
 {
-    auto next = std::make_unique<Audition>();
-    next->id = ++lastAuditionRequest;
-    next->velocity = velocity;
-
-    for (const auto& step : steps)
-        if (next->numSteps < Audition::maxSteps)
-            next->steps[(size_t) next->numSteps++] = step;
-
-    auditionHandoff.publish (std::move (next));
+    auditionHandoff.publish (std::make_unique<Audition> (Audition { std::move (sequence), bpm, ++lastAuditionRequest }));
 }
 
 void BullfinchProcessor::startPreview (Sequence sequence, double bpm, bool loop, int id)
 {
-    audition ({}, 0);
+    audition ({}, 120);
     previewBpm = bpm;
     lastPreviewRequest = id;
     previewHandoff.publish (std::make_unique<Preview> (Preview { std::move (sequence), loop, id }));
@@ -295,8 +257,12 @@ void BullfinchProcessor::setSong (const juce::String& json, const juce::var& seq
 
     songHandoff.publish (std::make_unique<Sequence> (sequenceFromVar (sequence)));
 
-    if (edited)
-        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    if (! edited)
+        return;
+
+    settingsFolder.createDirectory();
+    settingsFolder.getChildFile ("last-song.json").replaceWithText (json);
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
 void BullfinchProcessor::setPlayback (Playback playback)

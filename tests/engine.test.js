@@ -11,9 +11,10 @@ import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } f
 import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
-import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord } from '../web/engine/song.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded } from '../web/engine/demo.js';
+import { PATTERNS, PATTERN_KINDS, getPattern, playChord, patternHits, hitsPerBar, busyLevel, fitsGenre } from '../web/engine/patterns.js';
 import { styleOf } from '../web/engine/progressions.js';
 import { parseRoman } from '../web/engine/idioms.js';
 
@@ -546,4 +547,55 @@ test('reasons: a chord is called borrowed only when the parallel key really has 
     .find(r => chordSymbol(r.chord, r.chord.q, { ascii: true }) === name)?.reason.key;
   assert.equal(reasonOf('Am', 'Bb'), 'reason.chromatic');
   assert.equal(reasonOf('C', 'Ab'), 'reason.borrowedFromMinor');
+});
+
+// ---------------------------------------------------------------- playing patterns
+const AM = { bass: 45, upper: [57, 60, 64] };   // A · A C E
+const played = (id, at, offset, swing) => playChord(getPattern(id), AM, at, offset, swing);
+const brief = notes => notes.map(n => `${n.note}@${+n.start.toFixed(3)}+${+n.beats.toFixed(3)}`).join(' ');
+
+test('patterns: every one fills whole bars, and each genre and kind has a choice', () => {
+  assert.equal(new Set(PATTERNS.map(p => p.id)).size, PATTERNS.length);
+  for (const p of PATTERNS) {
+    assert.ok(PATTERN_KINDS.includes(p.kind), p.id);
+    for (const line of Object.values(p.lines ?? {}).flat()) assert.ok([12, 16].includes(line.replace(/\s/g, '').length / p.bars), `${p.id}: ${line}`);
+    for (const key of p.fits) assert.ok(GENRE_FAMILIES.some(f => f.id === key || f.subgenres.some(s => s.id === key)), `${p.id}: ${key}`);
+  }
+  for (const f of GENRE_FAMILIES) for (const s of f.subgenres) {
+    const fitting = PATTERNS.filter(p => fitsGenre(p, s.id));
+    assert.ok(fitting.length >= 5 && new Set(fitting.map(p => p.kind)).size >= 3, `${s.id}: ${fitting.length}`);
+  }
+  for (const kind of PATTERN_KINDS) assert.ok(new Set(PATTERNS.filter(p => p.kind === kind).map(busyLevel)).size >= 2, kind);
+});
+
+test('patterns: voices, not pitches', () => {
+  assert.equal(brief(played('held', { start: 8, beats: 4 })), '45@8+4 57@8+4 60@8+4 64@8+4');
+  assert.equal(brief(played('arp-up', { start: 0, beats: 2 })), '45@0+2 57@0+0.5 60@0.5+0.5 64@1+0.5 69@1.5+0.5');
+  assert.equal(brief(played('held-bass', { start: 0, beats: 4 }).filter(n => n.note < 57)), '45@0+2 52@2+2');
+  assert.equal(hitsPerBar(getPattern('arp-up')), 8);
+});
+
+test('patterns: the rhythm follows the bar when a chord starts in the middle of it', () => {
+  assert.equal(brief(played('held-bass', { start: 2, beats: 2 }, 2).filter(n => n.note < 57)), '52@2+2');
+  assert.equal(brief(played('pulse-quarters', { start: 2, beats: 2 }, 2).filter(n => n.note <= 45)), '45@2+2', 'the held bass is struck again');
+  for (const p of PATTERNS) for (const beats of [1, 2, 3, 4, 8]) for (const offset of [0, 1, 2, 3]) {
+    for (const n of playChord(p, AM, { start: 10, beats }, offset, 1)) assert.ok(n.start >= 10 - 1e-9 && n.start + n.beats <= 10 + beats + 1e-9 && n.beats > 0.05, p.id);
+  }
+});
+
+test('patterns: swing moves the off-beat eighths', () => {
+  const starts = swing => played('arp-up', { start: 0, beats: 1 }, 0, swing).filter(n => n.note > 45).map(n => +n.start.toFixed(3));
+  assert.deepEqual([starts(0), starts(1)], [[0, 0.5], [0, 0.667]]);
+});
+
+test('compiled song: sections keep their range whatever the pattern', () => {
+  const song = demoSong();
+  const plain = compileSequence(song);
+  song.sections[1].pattern = 'arp-updown';
+  song.sections[1].repeats = 2;
+  const c = compileSequence(song);
+  assert.equal(c.sections[1].beats, plain.sections[1].beats * 2);
+  assert.ok(c.notes.length > plain.notes.length);
+  assert.ok(c.notes.every((n, i) => !i || n[0] >= c.notes[i - 1][0]), 'sorted');
+  assert.equal(fromJSON(toJSON(song)).sections[1].pattern, 'arp-updown');
 });

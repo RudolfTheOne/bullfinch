@@ -3,10 +3,10 @@
 //
 //   isPlugin                                      true inside the plugin
 //   init()                                        → { state, playback }: saved song JSON or null
-//   audition(notes, { dur, quiet })               one chord, cuts the previous audition
-//   auditionSequence(steps, tempo)                a short sequence; steps = [{ notes, beats }]
+//   audition(pitches, { dur, quiet })             one chord, cuts the previous audition
+//   auditionNotes(notes, tempo)                   a short passage; notes = [{ start, beats, note, velocity }]
 //   stopAudition()
-//   play(events, { tempo, loop, onStep, onEnd })  events = [{ notes, startBeat, beats }]
+//   play(notes, { tempo, loop, beats, onBeat, onEnd })  beats = length of the passage
 //   stop(), setTempo(bpm)
 //   setPlayback({ mode, section, follow, repeat, piano })
 //                                                 what to play along with the host's transport, and how

@@ -45,9 +45,9 @@ export async function run(cc) {
 
     // Hover: one chord, once per entry (moving inside the ghost does not restart it), no sequence.
     const calls = { one: 0, seq: 0 };
-    const a0 = cc.host.audition, s0 = cc.host.auditionSequence;
+    const a0 = cc.host.audition, s0 = cc.host.auditionNotes;
     cc.host.audition = (...x) => { calls.one++; return a0(...x); };
-    cc.host.auditionSequence = (...x) => { calls.seq++; return s0(...x); };
+    cc.host.auditionNotes = (...x) => { calls.seq++; return s0(...x); };
     S.hoverGhost = null;
     const over = el => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     const chip = document.querySelector('#chordPop [data-alt="1"]');
@@ -56,7 +56,7 @@ export async function run(cc) {
     ok('hover plays one chord once', calls.one === 1 && calls.seq === 0, JSON.stringify(calls));
     click(document.querySelector('#sidePanel [data-sugplay="1"]'));
     ok('▶ plays it in context', calls.seq === 1);
-    cc.host.audition = a0; cc.host.auditionSequence = s0;
+    cc.host.audition = a0; cc.host.auditionNotes = s0;
 
     // Insert mode from the editor, then insert from a ghost.
     click(document.querySelector('#editor [data-edmode="insert"]'));
@@ -280,6 +280,25 @@ export async function run(cc) {
     click($('#repeatBtn'));
     ok('repeat switches off', !S.repeat && $('#repeatBtn').textContent.includes('off'));
     click($('#repeatBtn'));
+
+    // Playing patterns: the other view of a section.
+    S.si = 1; S.sel = null; cc.render();
+    click(document.querySelector('[data-mainview="patterns"]'));
+    ok('patterns view opens', $('.work').hidden && !$('#patterns').hidden && document.querySelectorAll('#patterns [data-pattern]').length >= 5 && document.querySelectorAll('.busy-col').length === 4);
+    click(document.querySelector('[data-kind="arp"]'));
+    let heard = null; const n1 = cc.host.auditionNotes; cc.host.auditionNotes = notes => { heard = notes; };
+    document.querySelector('[data-pattern="arp-up"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    cc.host.auditionNotes = n1;
+    ok('pointing at a pattern plays it on the chords', heard?.length > 12 && S.song.sections[1].pattern === null);
+    click(document.querySelector('[data-pattern="arp-up"]'));
+    ok('click uses it in this section only', S.song.sections[1].pattern === 'arp-up' && S.song.sections[2].pattern === null && !!document.querySelector('.pattern.on[data-pattern="arp-up"]'));
+    click(document.querySelector('[data-patternall]'));
+    ok('use in every section', S.song.sections.every(x => x.pattern === 'arp-up'));
+    click($('#undoBtn')); click($('#undoBtn'));
+    ok('undo pattern', S.song.sections.every(x => x.pattern === null));
+    click(document.querySelector('[data-mainview="chords"]'));
+    ok('back to chords', !$('.work').hidden && $('#patterns').hidden);
 
     // Example song follows the chosen genre.
     const fam = $('#genreFam'); fam.value = 'retro'; fam.dispatchEvent(new Event('change', { bubbles: true }));

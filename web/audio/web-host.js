@@ -3,12 +3,13 @@
 import { createPiano } from './piano.js';
 import { getPref, setPref } from './prefs.js';
 
-export function createWebHost() {
-  let ctx = null, piano = null;
-  let auditionHandles = [];
-  const transport = { playing: false, timer: null, raf: null, events: [], tempo: 100, loop: false, t0: 0, next: 0, cycle: 0, totalBeats: 0, onStep: null, onEnd: null, lastStep: -1 };
+const LOOKAHEAD = 0.12, TICK_MS = 25, STRUM = 0.008;
 
-  function ensure() {
+export function createWebHost() {
+  let ctx = null, piano = null, auditioned = [];
+  const transport = { playing: false };
+
+  function context() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
       piano = createPiano(ctx, { volume: 0.85 });
@@ -17,106 +18,85 @@ export function createWebHost() {
     return ctx;
   }
 
-  function stopAudition() {
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    auditionHandles.forEach(h => h.stop(now + 0.02));
-    auditionHandles = [];
-  }
-
-  function audition(notes, { dur = 1.3, quiet = false } = {}) {
-    ensure();
-    stopAudition();
-    const n = [...notes].sort((a, b) => a - b);
-    const vel = quiet ? 0.5 : 0.72;
-    auditionHandles.push(piano.playNotes(n, { when: ctx.currentTime + 0.01, duration: dur, velocity: vel }));
-  }
-
-  function auditionSequence(steps, tempo = 100) {
-    ensure();
-    stopAudition();
-    const spb = 60 / tempo;
-    let t = ctx.currentTime + 0.03;
-    steps.forEach(s => {
-      const dur = s.beats * spb;
-      auditionHandles.push(piano.playNotes([...s.notes].sort((a, b) => a - b), { when: t, duration: dur * 0.98, velocity: 0.68 }));
-      t += dur;
+  /** Schedules sorted notes; notes struck together are strummed lightly. Returns the voice ids. */
+  function schedule(notes, t0, spb) {
+    let strummed = 0;
+    return notes.map((n, i) => {
+      strummed = i && notes[i - 1].start === n.start ? strummed + 1 : 0;
+      const when = Math.max(t0 + n.start * spb, ctx.currentTime) + strummed * STRUM;
+      const id = piano.noteOn(n.note, n.velocity, when);
+      piano.noteOff(id, Math.max(when + 0.03, t0 + (n.start + n.beats * 0.97) * spb));
+      return id;
     });
   }
 
+  function stopAudition() {
+    if (!ctx) return;
+    auditioned.forEach(id => piano.noteOff(id, ctx.currentTime + 0.02));
+    auditioned = [];
+  }
+  function auditionNotes(notes, tempo = 100) {
+    context();
+    stopAudition();
+    auditioned = schedule(notes, ctx.currentTime + 0.02, 60 / tempo);
+  }
+  function audition(pitches, { dur = 1.3, quiet = false } = {}) {
+    auditionNotes([...pitches].sort((a, b) => a - b).map(note => ({ start: 0, beats: dur, note, velocity: quiet ? 0.5 : 0.72 })), 60);
+  }
+
   // ---------------------------------------------------------------- transport (lookahead scheduler)
-  const LOOKAHEAD = 0.12, TICK = 25;
-  function schedule() {
-    const spb = 60 / transport.tempo;
-    const horizon = ctx.currentTime + LOOKAHEAD;
+  const beatNow = () => (ctx.currentTime - transport.t0) / (60 / transport.tempo);
+
+  function tick() {
+    const { notes, beats, loop } = transport, spb = 60 / transport.tempo;
+    const horizon = beatNow() + LOOKAHEAD / spb;
     while (transport.playing) {
-      const ev = transport.events[transport.next];
-      if (!ev) {
-        if (transport.loop && transport.events.length) {
-          transport.cycle++; transport.next = 0;
-          continue;
-        }
-        break;
+      if (transport.next >= notes.length) {
+        if (!loop) break;
+        transport.next = 0;
+        transport.cycle++;
       }
-      const start = transport.t0 + (transport.cycle * transport.totalBeats + ev.startBeat) * spb;
-      if (start > horizon) break;
-      const dur = ev.beats * spb;
-      piano.playNotes([...ev.notes].sort((a, b) => a - b), { when: Math.max(start, ctx.currentTime), duration: dur * 0.97, velocity: 0.7, strum: 0.008 });
-      transport.next++;
+      const from = transport.next, offset = transport.cycle * beats;
+      if (notes[from].start + offset > horizon) break;
+      while (transport.next < notes.length && notes[transport.next].start === notes[from].start) transport.next++;
+      schedule(notes.slice(from, transport.next), transport.t0 + offset * spb, spb);
     }
-    const endT = transport.t0 + transport.totalBeats * spb;
-    if (!transport.loop && ctx.currentTime > endT + 0.3 && transport.next >= transport.events.length) { stop(true); return; }
+    if (!loop && beatNow() > beats + 0.3 / spb) { stop(); return; }
     report();
   }
-  // Position is reported from the scheduler tick too: requestAnimationFrame pauses in background tabs.
+  // Also called from the scheduler: requestAnimationFrame pauses in background tabs.
   function report() {
     if (!transport.playing) return;
-    const spb = 60 / transport.tempo;
-    const beat = (ctx.currentTime - transport.t0) / spb;
-    const inCycle = transport.loop && transport.totalBeats ? ((beat % transport.totalBeats) + transport.totalBeats) % transport.totalBeats : beat;
-    let idx = -1;
-    for (let i = 0; i < transport.events.length; i++) {
-      const e = transport.events[i];
-      if (inCycle >= e.startBeat && inCycle < e.startBeat + e.beats) { idx = i; break; }
-    }
-    if (transport.onStep) transport.onStep(idx, inCycle);
+    const beat = Math.max(0, beatNow());
+    transport.onBeat?.(transport.loop ? beat % transport.beats : beat);
   }
   function animate() {
     if (!transport.playing) return;
     report();
-    transport.raf = requestAnimationFrame(animate);
+    transport.frame = requestAnimationFrame(animate);
   }
 
-  function play(events, { tempo = 100, loop = false, onStep = null, onEnd = null } = {}) {
-    ensure();
-    stop(false);
+  function play(notes, { tempo = 100, loop = false, beats, onBeat = null, onEnd = null } = {}) {
+    context();
+    stop();
     stopAudition();
-    if (!events.length) return;
-    const first = events[0].startBeat;
-    transport.events = events.map(e => ({ ...e, startBeat: e.startBeat - first }));
-    transport.totalBeats = transport.events.reduce((m, e) => Math.max(m, e.startBeat + e.beats), 0);
-    Object.assign(transport, { tempo, loop, onStep, onEnd, playing: true, next: 0, cycle: 0, t0: ctx.currentTime + 0.08 });
-    transport.timer = setInterval(schedule, TICK);
-    schedule();
+    if (!notes.length) return;
+    Object.assign(transport, { notes, tempo, loop, beats, onBeat, onEnd, playing: true, next: 0, cycle: 0, t0: ctx.currentTime + 0.08 });
+    transport.timer = setInterval(tick, TICK_MS);
+    tick();
     animate();
   }
-
-  function stop(natural = false) {
+  function stop() {
     if (!transport.playing) return;
     transport.playing = false;
     clearInterval(transport.timer);
-    cancelAnimationFrame(transport.raf);
-    if (ctx && !natural) piano.stopAll(ctx.currentTime + 0.01);
-    if (transport.onStep) transport.onStep(-1, 0);
-    if (transport.onEnd) transport.onEnd();
+    cancelAnimationFrame(transport.frame);
+    piano.stopAll(ctx.currentTime + 0.01);
+    transport.onEnd?.();
   }
-
   function setTempo(bpm) {
-    if (!transport.playing) { transport.tempo = bpm; return; }
-    // Keep the current position when the tempo changes.
-    const beat = (ctx.currentTime - transport.t0) / (60 / transport.tempo);
+    if (transport.playing) transport.t0 = ctx.currentTime - beatNow() * (60 / bpm);   // keep the position
     transport.tempo = bpm;
-    transport.t0 = ctx.currentTime - beat * (60 / bpm);
   }
 
   function saveFile(name, text) {
@@ -131,9 +111,8 @@ export function createWebHost() {
   return {
     isPlugin: false,
     init: async () => ({ state: getPref('song'), playback: null }),
-    audition, auditionSequence, stopAudition, play, stop, setTempo, saveFile, getPref, setPref,
+    audition, auditionNotes, stopAudition, play, stop, setTempo, saveFile, getPref, setPref, context,
     saveState(json) { setPref('song', json); },
     setPlayback() {}, dragMidi() {}, onTransport() {}, onStateLoaded() {},
-    context: () => ensure(),
   };
 }

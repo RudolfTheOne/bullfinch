@@ -38,7 +38,7 @@ BullfinchEditor::BullfinchEditor (BullfinchProcessor& p)
 BullfinchEditor::~BullfinchEditor()
 {
     bullfinch.removeChangeListener (this);
-    bullfinch.audition ({}, 0);
+    bullfinch.audition ({}, 120);
     bullfinch.stopPreview();
 }
 
@@ -57,6 +57,12 @@ void BullfinchEditor::resized()
 juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
 {
     return juce::WebBrowserComponent::Options {}
+       #if JUCE_WINDOWS
+        .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
+        .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2 {}
+            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Bullfinch"))
+            .withBackgroundColour (juce::Colour (0xff12100f)))
+       #endif
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
         .withResourceProvider ([this] (const auto& path) { return getResource (path); })
@@ -77,14 +83,12 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
         })
         .withNativeFunction ("audition", [this] (const Arguments& a, Completion done)
         {
-            audition (a);
+            bullfinch.audition (sequenceFromVar (argument (a, 0)), argument (a, 1));
             done ({});
         })
         .withNativeFunction ("play", [this] (const Arguments& a, Completion done)
         {
-            auto* o = new juce::DynamicObject();
-            o->setProperty ("events", argument (a, 0));
-            bullfinch.startPreview (sequenceFromVar (o), argument (a, 1), argument (a, 2), argument (a, 3));
+            bullfinch.startPreview (sequenceFromVar (argument (a, 0)), argument (a, 1), argument (a, 2), argument (a, 3));
             done ({});
         })
         .withNativeFunction ("stop", [this] (const Arguments&, Completion done)
@@ -127,32 +131,11 @@ juce::var BullfinchEditor::describeState() const
 {
     const auto saved = bullfinch.getSavedState();
     auto* o = new juce::DynamicObject();
-    o->setProperty ("state", saved.song.isEmpty() ? juce::var() : juce::var (saved.song));
+    const auto last = saved.song.isEmpty() ? bullfinch.readLastSong() : juce::String();
+    o->setProperty ("state", saved.song.isNotEmpty() ? saved.song : last);
+    o->setProperty ("isLastSong", last.isNotEmpty());
     o->setProperty ("playback", saved.playback.toVar());
     return o;
-}
-
-void BullfinchEditor::audition (const Arguments& a)
-{
-    std::vector<BullfinchProcessor::AuditionStep> steps;
-
-    if (const auto* list = argument (a, 0).getArray())
-    {
-        for (const auto& item : *list)
-        {
-            BullfinchProcessor::AuditionStep step;
-            step.startSeconds = item["start"];
-            step.seconds = item["seconds"];
-
-            if (const auto* notes = item["notes"].getArray())
-                for (const auto& note : *notes)
-                    step.chord.add (note);
-
-            steps.push_back (step);
-        }
-    }
-
-    bullfinch.audition (steps, argument (a, 1));
 }
 
 void BullfinchEditor::dragMidi (int section)

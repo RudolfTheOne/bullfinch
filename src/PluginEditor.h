@@ -23,7 +23,6 @@ private:
     std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& path);
 
     juce::var describeState() const;
-    void audition (const Arguments&);
     void dragMidi (int section);
     void saveFile (const juce::String& name, const juce::String& text, Completion);
 

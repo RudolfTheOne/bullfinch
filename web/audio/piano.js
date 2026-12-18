@@ -354,30 +354,6 @@ export function createPiano(ctx, { destination = ctx.destination, volume = 0.8 }
     if (vo) release(vo, when, vo.damperTau);
   }
 
-  function playNotes(midis, { when = ctx.currentTime, duration = 1.5, velocity = 0.75, velocities = null, strum = 0.012 } = {}) {
-    const items = midis
-      .map((m, i) => ({ m, v: velocities && velocities[i] != null ? velocities[i] : velocity }))
-      .sort((a, b) => a.m - b.m);
-    const n = items.length;
-    const t0 = Math.max(when, ctx.currentTime);
-    const ids = items.map((it, i) => {
-      let v = it.v;
-      if (n > 1 && i === 0) v *= 1.1; // bass a touch louder
-      else if (n > 2 && i === n - 1) v *= 1.07; // melody (top) a touch louder
-      else if (n > 2) v *= 0.96;
-      v *= 1 + (Math.random() - 0.5) * 0.04; // humanize
-      const ts = t0 + i * strum;
-      const id = noteOn(it.m, clamp(v, 0.02, 1), ts);
-      noteOff(id, Math.max(ts + 0.03, t0 + duration + Math.random() * 0.006));
-      return id;
-    });
-    return {
-      stop(at = ctx.currentTime) {
-        for (const id of ids) noteOff(id, at);
-      },
-    };
-  }
-
   function stopAll(when = ctx.currentTime) {
     for (const vo of [...voices.values()]) release(vo, when, 0.012);
   }
@@ -386,5 +362,5 @@ export function createPiano(ctx, { destination = ctx.destination, volume = 0.8 }
     output.gain.setTargetAtTime(clamp(v, 0, 1), ctx.currentTime, 0.02);
   }
 
-  return { output, noteOn, noteOff, playNotes, stopAll, setVolume };
+  return { output, noteOn, noteOff, stopAll, setVolume };
 }

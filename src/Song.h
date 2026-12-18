@@ -35,7 +35,7 @@ struct SavedState
     static std::optional<SavedState> fromJson (const juce::String&);
 };
 
-/** Reads { events: [{ start, beats, notes }], sections: [{ name, start, beats }] }. */
+/** Reads { notes: [[start, beats, note, velocity]], sections: [{ name, start, beats }] }. */
 Sequence sequenceFromVar (const juce::var&);
 
 /** Writes one section (or the whole song for index -1) as a MIDI file named after it. */

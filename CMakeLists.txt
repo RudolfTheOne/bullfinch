@@ -7,6 +7,12 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "")
 endif()
 
+if(WIN32)
+  # Windows shows the interface in WebView2; scripts/fetch-windows.ps1 fetches its SDK here.
+  set(JUCE_WEBVIEW2_PACKAGE_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/third_party" CACHE PATH "")
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 project(Bullfinch VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,7 +38,8 @@ juce_add_plugin(Bullfinch
   NEEDS_MIDI_INPUT TRUE
   NEEDS_MIDI_OUTPUT TRUE
   EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-  NEEDS_WEB_BROWSER TRUE)
+  NEEDS_WEB_BROWSER TRUE
+  NEEDS_WEBVIEW2 TRUE)
 
 # The interface is packed into one archive, so files keep their folders.
 set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/web")
@@ -52,6 +59,7 @@ target_sources(Bullfinch PRIVATE
 
 target_compile_definitions(Bullfinch PUBLIC
   JUCE_WEB_BROWSER=1
+  JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
   JUCE_USE_CURL=0
   JUCE_VST3_CAN_REPLACE_VST2=0)
 

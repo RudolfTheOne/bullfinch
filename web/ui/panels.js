@@ -25,22 +25,16 @@ export function secName(s) { const song = songOf(), i = song?.sections.indexOf(s
 
 // ---------------------------------------------------------------- section map
 /** A MIDI clip to drag into the host, drawn with the notes it contains. */
-function renderClip(scope, label, events) {
-  const total = events.reduce((sum, e) => sum + e.beats, 0);
-  const all = events.flatMap(e => e.notes), lo = Math.min(...all), span = Math.max(1, Math.max(...all) - lo);
-  let x = 0, notes = '';
-  for (const e of events) {
-    for (const n of e.notes) notes += `<rect x="${(x / total * 100).toFixed(2)}" y="${(1 + (1 - (n - lo) / span) * 15).toFixed(1)}" width="${(e.beats / total * 100 - 0.6).toFixed(2)}" height="2"/>`;
-    x += e.beats;
-  }
-  return `<div class="clip" data-clip="${scope}" data-tip="${esc(t('midi.tip'))}"><span class="clip-grip">⠿</span><svg viewBox="0 0 100 18" preserveAspectRatio="none">${notes}</svg><span class="clip-label">${esc(label)}</span></div>`;
+function renderClip(scope, label, { start, beats }, notes) {
+  const own = notes.filter(n => n[0] >= start && n[0] < start + beats);
+  const pitches = own.map(n => n[2]), lo = Math.min(...pitches), span = Math.max(1, Math.max(...pitches) - lo);
+  const bars = own.map(([at, length, pitch]) => `<rect x="${((at - start) / beats * 100).toFixed(2)}" y="${(1 + (1 - (pitch - lo) / span) * 15).toFixed(1)}" width="${Math.max(0.3, length / beats * 100 - 0.4).toFixed(2)}" height="1.6"/>`).join('');
+  return `<div class="clip" data-clip="${scope}" data-tip="${esc(t('midi.tip'))}"><span class="clip-grip">⠿</span><svg viewBox="0 0 100 18" preserveAspectRatio="none">${bars}</svg><span class="clip-label">${esc(label)}</span></div>`;
 }
-
-const sectionEvents = ({ events, sections }, i) => events.filter(e => e.start >= sections[i].start && e.start < sections[i].start + sections[i].beats);
 
 /** clips: the compiled sequence when sections can be dragged into a host, else null. */
 export function renderSectionMap(song, activeSi, playingSi, clips = null) {
-  let h = `<div class="map-head"><strong title="${esc(t('sec.mapHint'))}">${esc(t('sec.map'))} <span class="info">ⓘ</span></strong>${clips?.events.length ? renderClip('song', t('midi.song') + ' · ' + t('midi.drag'), clips.events) : ''}</div><div class="map-cards">`;
+  let h = `<div class="map-head"><strong title="${esc(t('sec.mapHint'))}">${esc(t('sec.map'))} <span class="info">ⓘ</span></strong>${clips?.notes.length ? renderClip('song', t('midi.song') + ' · ' + t('midi.drag'), { start: 0, beats: clips.sections.reduce((sum, x) => sum + x.beats, 0) }, clips.notes) : ''}</div><div class="map-cards">`;
   song.sections.forEach((s, i) => {
     const sum = sectionSummary(song, i);
     const st = s.chords.length ? sectionState(song, i) : null;
@@ -65,7 +59,7 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
       <div class="sec-bar" style="background:linear-gradient(90deg, ${grad})"></div>
       <div class="sec-foot"><span>${s.chords.length ? esc(t('sec.bars', { n: +(sectionBeats(s, s.repeats) / 4).toFixed(1) })) : esc(t('sec.empty'))}</span>
         <span class="sec-tools"><button data-secmove="${i}:-1" title="${esc(t('sec.moveLeft'))}">◀</button><button data-secmove="${i}:1" title="${esc(t('sec.moveRight'))}">▶</button><button data-secdup="${i}" title="${esc(t('sec.duplicate'))}">⧉</button><button data-secdel="${i}" title="${esc(t('sec.delete'))}">✕</button></span></div>
-      ${clips && s.chords.length ? renderClip(i, t('midi.drag'), sectionEvents(clips, i)) : ''}
+      ${clips && s.chords.length ? renderClip(i, t('midi.drag'), clips.sections[i], clips.notes) : ''}
     </div>`;
   });
   h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'].map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select></div></div>`;
@@ -92,7 +86,7 @@ export function renderStageHead(song, si, view, opts = {}) {
   const s = song.sections[si];
   const tex = s.texture ?? 1;
   return `<div class="sh-left">
-      <h2>${esc(secName(s))}</h2>
+      <h2>${esc(secName(s))}</h2>${opts.viewSwitch}
       <label class="mini" title="${esc(t('key.section'))}"><select id="keySel">${keyOptions(s.key)}</select></label>
       <button class="toggle small check${opts.keyScope === 'song' ? ' on' : ''}" data-keyscope="1" role="checkbox" aria-checked="${opts.keyScope === 'song'}" title="${esc(t('key.transposeTip'))}">${opts.keyScope === 'song' ? '☑' : '☐'} ${esc(t('key.transposeSong'))}</button>
       <label class="mini">${esc(t('sec.repeats'))} <button data-rep="-1">−</button><b>×${s.repeats}</b><button data-rep="1">+</button></label>

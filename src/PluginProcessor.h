@@ -36,15 +36,17 @@ public:
 
     //==============================================================================
     // Message thread.
-    struct AuditionStep { ChordEvent chord; double startSeconds = 0, seconds = 0; };
-
     SavedState getSavedState() const;
     void setSong (const juce::String& json, const juce::var& sequence);
     void setPlayback (Playback);
     void setEditorSize (int width, int height);
 
-    /** Plays chords on the built-in piano only, never as MIDI. An empty list stops the sound. */
-    void audition (const std::vector<AuditionStep>&, float velocity);
+    /** The song edited last on this computer, offered by an instance that has no saved state yet. */
+    juce::String readLastSong() const { return settingsFolder.getChildFile ("last-song.json").loadFileAsString(); }
+    void setSettingsFolder (juce::File folder) { settingsFolder = std::move (folder); }
+
+    /** Plays notes on the built-in piano only, never as MIDI. An empty sequence stops the sound. */
+    void audition (Sequence, double bpm);
 
     /** Plays a sequence without the host's transport, on the piano and as MIDI. */
     void startPreview (Sequence, double bpm, bool loop, int id);
@@ -64,19 +66,19 @@ public:
 private:
     enum Source { followSource, previewSource, auditionSource };
     struct PianoEvent { int sample, source, note; float velocity; int delay; bool on; };
-    struct ChordSink;
+    struct NoteSink;
 
     struct Preview { Sequence sequence; bool loop = false; int id = 0; };
-    struct Audition { static constexpr int maxSteps = 16; std::array<AuditionStep, maxSteps> steps; int numSteps = 0; float velocity = 0; int id = 0; };
+    struct Audition { Sequence sequence; double bpm = 120; int id = 0; };
 
     struct Transport { bool playing = false, looping = false; double bpm = 0, beat = 0, loopStart = 0, loopEnd = 0; };
     Transport readTransport() const;
     void processFollow (const Transport&, juce::MidiBuffer&, int numSamples);
     void processPreview (const Transport&, juce::MidiBuffer&, int numSamples);
-    void processAudition (int numSamples);
-    void releaseAudition (int sample);
+    void processAudition (juce::MidiBuffer& unused, int numSamples);
     void queue (PianoEvent);
 
+    juce::File settingsFolder;
     mutable juce::CriticalSection stateLock;
     SavedState state;
 
@@ -91,13 +93,12 @@ private:
 
     // Audio thread.
     Piano piano;
-    SequencePlayer followPlayer, previewPlayer;
+    SequencePlayer followPlayer, previewPlayer, auditionPlayer;
     std::array<PianoEvent, 512> pianoEvents;
     int numPianoEvents = 0;
-    int playingPreview = 0, playingAudition = 0, auditionStep = -1;
-    double previewBeat = 0, auditionTime = 0;
+    int playingPreview = 0, playingAudition = 0;
+    double previewBeat = 0, auditionBeat = 0;
     bool previewRunning = false;
-    ChordEvent auditionChord;
 
     std::atomic<bool> uiHostPlaying { false }, uiPreviewPlaying { false };
     std::atomic<double> uiHostBpm { 0 }, uiSongBeat { -1 }, uiPreviewBeat { 0 };

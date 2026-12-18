@@ -26,48 +26,58 @@ class EditorTest : private juce::Timer
 public:
     EditorTest()
     {
-        plugin.setPlayHead (&transport);
-        plugin.setRateAndBufferSizeDetails (48000, 512);
-        plugin.prepareToPlay (48000, 512);
+        settings.deleteRecursively();
+        createPlugin();
         openEditor();
         startTimer (10);
 
         addStep ("the page loads", "!!window.__bullfinch && !document.querySelector('#followBtn').hidden");
-        addStep ("the song reaches the processor", "true", [this] { return plugin.getSavedState().song.isNotEmpty(); });
+        addStep ("the song reaches the processor", "true", [this] { return plugin->getSavedState().song.isNotEmpty(); });
         addStep ("no tempo field: the host sets the tempo", "document.querySelector('.tempo').hidden");
         addStep ("every section and the song can be dragged as a clip", "document.querySelectorAll('.clip').length === window.__bullfinch.S.song.sections.length + 1");
-        addStep ("play starts a preview", "document.querySelector('#playSec').click() || true", [this] { return plugin.getPosition().previewPlaying; });
+        addStep ("play starts a preview", "document.querySelector('#playSec').click() || true", [this] { return plugin->getPosition().previewPlaying; });
         addStep ("the preview moves the playhead", "window.__bullfinch.S.playBeat > 0.5");
-        addStep ("stop ends it", "document.querySelector('#playSec').click() || true", [this] { return ! plugin.getPosition().previewPlaying; });
+        addStep ("stop ends it", "document.querySelector('#playSec').click() || true", [this] { return ! plugin->getPosition().previewPlaying; });
         addStep ("the page knows it stopped", "!window.__bullfinch.S.play", [this] { transport.playing = true; return true; });
         addStep ("the page follows the transport", "window.__bullfinch.S.playing && window.__bullfinch.S.playBeat > 0.5");
         addStep ("choosing the song", "document.querySelector('#playSong').click() || true",
-                 [this] { return plugin.getSavedState().playback.mode == Playback::Mode::song; });
+                 [this] { return plugin->getSavedState().playback.mode == Playback::Mode::song; });
         addStep ("an edit reaches the processor", "document.querySelector('#newBtn').click() || true",
-                 [this] { return sequenceFromVar (plugin.getSavedState().sequence).events.empty(); });
+                 [this] { return sequenceFromVar (plugin->getSavedState().sequence).notes.empty(); });
         addStep ("undo brings it back", "document.querySelector('#undoBtn').click() || true", [this]
         {
-            const bool ok = ! sequenceFromVar (plugin.getSavedState().sequence).events.empty();
+            const bool ok = ! sequenceFromVar (plugin->getSavedState().sequence).notes.empty();
             if (ok)
             {
-                plugin.getStateInformation (snapshot);
+                plugin->getStateInformation (snapshot);
                 transport.playing = false;
             }
             return ok;
         });
         addStep ("new song before loading a state", "document.querySelector('#newBtn').click() || true", [this]
         {
-            const bool ok = sequenceFromVar (plugin.getSavedState().sequence).events.empty();
+            const bool ok = sequenceFromVar (plugin->getSavedState().sequence).notes.empty();
             if (ok)
-                plugin.setStateInformation (snapshot.getData(), (int) snapshot.getSize());
+                plugin->setStateInformation (snapshot.getData(), (int) snapshot.getSize());
             return ok;
         });
         addStep ("a state loaded by the host appears", "window.__bullfinch.S.song.sections.length > 1", [this] { openEditor(); return true; });
         addStep ("a reopened window shows the same song", "!!window.__bullfinch && window.__bullfinch.S.song.sections.length > 1 && window.__bullfinch.S.playMode === 'song'");
+        addStep ("a pattern changes the notes", "document.querySelector('[data-mainview=patterns]').click() || document.querySelector('[data-pattern=arp-up]').click() || true", [this]
+        {
+            return plugin->getSavedState().song.contains ("arp-up");
+        });
+        addStep ("closing without saving the project", "true", [this] { editor.reset(); createPlugin(); openEditor(); return true; });
+        addStep ("a new instance brings back the last song", "window.__bullfinch?.S.song.sections.some(s => s.pattern === 'arp-up') && document.querySelector('#status').textContent.includes('worked on last')");
         addStep ("preferences can be stored", "(() => { localStorage.setItem('t', '1'); return localStorage.getItem('t') === '1'; })()");
     }
 
-    ~EditorTest() override { editor.reset(); }
+    ~EditorTest() override
+    {
+        editor.reset();
+        settings.deleteRecursively();
+    }
+
     int failures = 0;
 
 private:
@@ -75,10 +85,19 @@ private:
 
     void addStep (const char* name, const char* script, std::function<bool()> check = {}) { steps.push_back ({ name, script, std::move (check) }); }
 
+    void createPlugin()
+    {
+        plugin = std::make_unique<BullfinchProcessor>();
+        plugin->setSettingsFolder (settings);
+        plugin->setPlayHead (&transport);
+        plugin->setRateAndBufferSizeDetails (48000, 512);
+        plugin->prepareToPlay (48000, 512);
+    }
+
     void openEditor()
     {
         editor.reset();
-        editor.reset (plugin.createEditor());
+        editor.reset (plugin->createEditor());
         editor->addToDesktop (juce::ComponentPeer::windowHasTitleBar);
         editor->setTopLeftPosition (40, 60);
         editor->setVisible (true);
@@ -88,7 +107,7 @@ private:
     {
         juce::AudioBuffer<float> audio (2, 512);
         juce::MidiBuffer midi;
-        plugin.processBlock (audio, midi);
+        plugin->processBlock (audio, midi);
 
         if (transport.playing)
             transport.ppq += 512 * 133.5 / (60 * 48000);
@@ -127,7 +146,8 @@ private:
         scriptPassed = false;
     }
 
-    BullfinchProcessor plugin;
+    const juce::File settings = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("BullfinchEditorTest");
+    std::unique_ptr<BullfinchProcessor> plugin;
     FakeTransport transport;
     std::unique_ptr<juce::AudioProcessorEditor> editor;
     juce::MemoryBlock snapshot;

@@ -3,7 +3,7 @@
 import { t } from '../i18n/strings.js';
 import { setColors, colors, themeDefaults } from './colors.js';
 import { THEMES, THEME_IDS, DEFAULT_THEME, themeId, setThemeId } from './theme.js';
-import { demoSong, emptySong, voiceSong, timeline, toJSON, fromJSON, cloneSong, makeSection, partList, insertChord, removeChord, replaceChord, setBeats, moveSection, setSectionKey, genreProfile, eff, moveChord, compileSequence, MAX_SECTION_BEATS } from '../engine/song.js';
+import { demoSong, emptySong, voiceSong, timeline, toJSON, fromJSON, cloneSong, makeSection, partList, insertChord, removeChord, replaceChord, setBeats, moveSection, setSectionKey, genreProfile, eff, moveChord, compileSequence, notesOf, MAX_SECTION_BEATS } from '../engine/song.js';
 import { suggest, suggestReplace, scoreCandidates } from '../engine/suggest.js';
 import { modulationPaths, applyModulation, clearBridge, seamPreview } from '../engine/modulation.js';
 import { allKeys, keyName, effectiveChord, tonicChord, transposeChord, analyze, inKey } from '../engine/keys.js';
@@ -18,6 +18,8 @@ import { renderGrid, renderCircle, gridChord, circleChord } from './palette.js';
 import { renderSectionMap, renderStageHead, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, esc } from './panels.js';
 import { genreDemo } from '../engine/demo.js';
 import { renderSampler } from './sampler.js';
+import { renderPatterns, viewSwitch } from './patterns.js';
+import { getPattern } from '../engine/patterns.js';
 import { createHost } from '../audio/host.js';
 import { sectionName } from './names.js';
 import { installTooltips } from './tooltip.js';
@@ -32,6 +34,7 @@ const S = {
   song: null, si: 0, sel: null, ghostsOpen: false, ghosts: [], hoverGhost: null, sugList: [], replaceList: [],
   tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, hoverPath: null,
   // edMode: what the branches do for the selected chord: 'replace' it (default on click) or 'insert' after it.
+  mainView: 'chords', patternKind: 'fit',
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
@@ -172,13 +175,30 @@ function hoverAudition(fn) {
 function cancelHover() { clearTimeout(hoverTimer); }
 /** Hover = the one chord, short, once per entry. */
 function hoverChord(notes) { hoverAudition(() => host.audition(notes, { dur: 1.1 })); }
+/** The first bars of the section in another pattern. */
+function auditionPattern(id) {
+  if (S.play || following() || !sec().chords.length) return;
+  const song = { ...S.song, sections: S.song.sections.map((s, i) => i === S.si ? { ...s, pattern: id } : s) };
+  const events = timeline(song, { mode: 'section', sectionIdx: S.si }).events;
+  const bars = Math.max(8, events[0].beats);
+  host.auditionNotes(notesOf(song, events).filter(n => n.start < bars).map(n => ({ ...n, beats: Math.min(n.beats, bars - n.start) })), S.transport?.bpm || S.song.tempo);
+}
 function leaveHover() { cancelHover(); host.stopAudition(); }
+/** steps = [{ notes, beats }], one chord after another. */
+function playSteps(steps, tempo) {
+  let start = 0;
+  host.auditionNotes(steps.flatMap(({ notes, beats }) => {
+    const at = start;
+    start += beats;
+    return [...notes].sort((a, b) => a - b).map(note => ({ start: at, beats, note, velocity: 0.68 }));
+  }), tempo);
+}
 function auditionInContext(prevV, v, nextV = null) {
   const steps = [];
   if (prevV) steps.push({ notes: prevV.notes, beats: 1 });
   steps.push({ notes: v.notes, beats: 2 });
   if (nextV) steps.push({ notes: nextV.notes, beats: 1.5 });
-  host.auditionSequence(steps, Math.max(80, S.song.tempo));
+  playSteps(steps, Math.max(80, S.song.tempo));
 }
 
 // ---------------------------------------------------------------- commands
@@ -342,22 +362,20 @@ function startPlay(events, loop, mode) {
   if (!events.length) return;
   S.play = { mode, events };
   S.ghostsOpen = false;
-  const ev = events.map(e => ({ notes: e.voicing ? e.voicing.notes : [], startBeat: e.startBeat, beats: e.beats }));
-  host.play(ev, {
-    tempo: S.song.tempo, loop,
-    onStep: (i, beat) => {
+  const first = events[0].startBeat, last = events[events.length - 1];
+  const notes = notesOf(S.song, events).map(n => ({ ...n, start: n.start - first }));
+  host.play(notes, {
+    tempo: S.song.tempo, loop, beats: last.startBeat + last.beats - first,
+    onBeat: beat => {
       if (!S.play) return;
-      const e = S.play.events[i];
-      const prevKey = S.playStep;
+      const at = beat + first, i = events.findIndex(e => at >= e.startBeat && at < e.startBeat + e.beats), e = events[i];
+      const stepChanged = S.playStep !== i;
       S.playStep = i;
       if (!e) { S.playBeat = null; return; }
-      // Follow the playing section on the stage.
       if (e.si !== S.si) { S.si = e.si; S.sel = null; }
-      const first = S.play.events.findIndex(x => x.si === e.si && x.pass === e.pass);
-      const passStart = S.play.events[first].startBeat - S.play.events[0].startBeat;
-      S.playBeat = beat - passStart;
+      S.playBeat = at - events.find(x => x.si === e.si && x.pass === e.pass).startBeat;
       S.playing = { part: e.part, idx: e.idx, pass: e.pass };
-      renderLive(prevKey !== i);
+      renderLive(stepChanged);
     },
     onEnd: () => { S.play = null; S.playing = null; S.playBeat = null; render(); },
   });
@@ -375,6 +393,10 @@ function render() {
   syncPlayback();
   renderHeader();
   $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.play ? S.si : null, clips());
+  const patterns = S.mainView === 'patterns';
+  $('.work').hidden = patterns;
+  $('#patterns').hidden = !patterns;
+  if (patterns) { renderPatternView(); return; }
   if (S.ghostsOpen || S.tab === 'suggest' || S.sel) computeSuggestions();
   renderMain();
   renderSide();
@@ -420,13 +442,22 @@ function geometryFor(view) {
   return makeGeometry({ ppb, totalBeats: view.totalBeats, height: Math.round(Math.max(290, Math.min(440, window.innerHeight - 600))), lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
 }
 
+function renderPatternView() {
+  $('#chordPop').hidden = true;
+  const voiced = voiceSong(S.song)[S.si].body[0];
+  $('#patterns').innerHTML = renderPatterns({ song: S.song, section: sec(), voicing: voiced, kind: S.patternKind });
+  $('#status').innerHTML = renderStatus(S.song, S.si, sectionView(S.song, S.si), { anchors: 0, message: statusMessage() });
+}
+const statusMessage = () => S.play ? t(S.play.mode === 'section' ? 'transport.playingSection' : 'transport.playingSong', { name: secName(sec()) }) : songEnded() ? t('follow.ended') : S.message;
+
 function renderMain() {
+  if (S.mainView === 'patterns') { renderPatternView(); return; }
   const view = sectionView(S.song, S.si);
   view.homeZ = brightnessToZ(brightness(effectiveChord(tonicChord(sec().key), sec().key, sec().texture), sec().key), sec().key);
   S.viewModel = view;
   const g = geometryFor(view);
   S.geometry = g;
-  $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope });
+  $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, viewSwitch: viewSwitch('chords') });
   syncViewCtl();
   drawStage();
   const selNode = findNode(view, S.sel);
@@ -489,16 +520,17 @@ function drawRoll() {
   const r = renderRoll({ nodes, g, sel: S.sel, playing: S.playing, playBeat: S.playBeat });
   $('#roll').innerHTML = r.svg;
   $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}<i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
-  $('#status').innerHTML = renderStatus(S.song, S.si, view, { anchors: r.anchors, message: S.play ? t(S.play.mode === 'section' ? 'transport.playingSection' : 'transport.playingSong', { name: secName(sec()) }) : songEnded() ? t('follow.ended') : S.message });
+  $('#status').innerHTML = renderStatus(S.song, S.si, view, { anchors: r.anchors, message: statusMessage() });
 }
 
 /** Cheap re-render during playback. */
 function renderLive(stepChanged) {
   if (S.view !== 'map') return;
   if (stepChanged) { $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.si, clips()); }
+  if (S.mainView === 'patterns') return;
   const view = sectionView(S.song, S.si);
   view.homeZ = S.viewModel?.homeZ;
-  if (view.section !== S.viewModel?.section) { S.viewModel = view; S.geometry = geometryFor(view); $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope }); syncViewCtl(); }
+  if (view.section !== S.viewModel?.section) { S.viewModel = view; S.geometry = geometryFor(view); $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, viewSwitch: viewSwitch('chords') }); syncViewCtl(); }
   S.viewModel = view;
   drawStage();
   drawRoll();
@@ -669,6 +701,34 @@ function bind() {
     clearDrop(); dragFrom = null; dropAt = null;
     if (to === from) return;
     commit(() => { const active = S.song.sections[S.si]; moveSection(S.song, from, to); S.si = S.song.sections.indexOf(active); });
+  });
+
+  // Playing patterns.
+  document.addEventListener('click', e => {
+    const view = e.target.closest('[data-mainview]');
+    if (!view) return;
+    S.mainView = view.dataset.mainview; S.sel = null; S.ghostsOpen = S.mainView === 'chords' && !sec().chords.length;
+    leaveHover();
+    render();
+  });
+  const pats = $('#patterns');
+  pats.addEventListener('click', e => {
+    const kind = e.target.closest('[data-kind]'), pattern = e.target.closest('[data-pattern]'), swing = e.target.closest('[data-swing]');
+    if (kind) { S.patternKind = kind.dataset.kind; render(); }
+    if (pattern) commit(() => { sec().pattern = pattern.dataset.pattern; });
+    if (swing) { commit(() => { sec().swing = +swing.dataset.swing; }); auditionPattern(sec().pattern); }
+    if (e.target.closest('[data-patternall]')) {
+      const { pattern: id, swing: amount } = sec();
+      commit(() => { for (const s of S.song.sections) { s.pattern = id; s.swing = amount; } }, t('pat.usedAll', { name: getPattern(id).name }));
+    }
+  });
+  pats.addEventListener('mouseover', e => {
+    const card = e.target.closest('[data-pattern]');
+    if (card && !card.contains(e.relatedTarget)) hoverAudition(() => auditionPattern(card.dataset.pattern));
+  });
+  pats.addEventListener('mouseout', e => {
+    const card = e.target.closest('[data-pattern]');
+    if (card && !card.contains(e.relatedTarget)) leaveHover();
   });
 
   // Stage head.
@@ -1052,7 +1112,7 @@ function playSeam(i) {
   const p = S.modPaths?.[i];
   if (!p?.available) return;
   const ev = S.modBase ? seamPreview(S.modBase, S.modBaseSi, S.modTarget, p) : seamPreview(S.song, S.si, S.modTarget, p);
-  host.auditionSequence(ev.map(e => ({ notes: e.voicing.notes, beats: Math.min(e.beats, 3) })), S.song.tempo);
+  playSteps(ev.map(e => ({ notes: e.voicing.notes, beats: Math.min(e.beats, 3) })), S.song.tempo);
 }
 function applyPath(i) {
   const p = S.modPaths[i];
@@ -1134,6 +1194,7 @@ export async function boot() {
   if (params.get('tab')) S.tab = params.get('tab');
   if (params.get('cvd')) S.cvd = params.get('cvd');
   if (song && initial.playback) usePlayback(initial.playback);
+  if (initial.isLastSong && song) S.message = t('file.lastSong');
   bind();
   persist();
   render();

@@ -20,48 +20,35 @@ function createBridge() {
   });
 }
 
-const sorted = notes => [...notes].sort((a, b) => a - b);
+const toSequence = (notes, beats) => ({ notes: notes.map(n => [n.start, n.beats, n.note, n.velocity]), sections: beats ? [{ start: 0, beats }] : [] });
 
 export function createPluginHost() {
   const call = createBridge();
-  let preview = null;   // { events, onStep, onEnd }
-  let lastPlayback = '';
+  let preview = null;   // { id, onBeat, onEnd }
+  let lastPlayback = '', playCount = 0;
 
   function endPreview() {
     const p = preview;
     preview = null;
-    p?.onStep?.(-1, 0);
     p?.onEnd?.();
   }
   backend().addEventListener('preview', ({ playing, beat, id }) => {
     if (!preview || id !== preview.id) return;
-    if (!playing) { endPreview(); return; }
-    const i = preview.events.findIndex(e => beat >= e.start && beat < e.start + e.beats);
-    preview.onStep?.(i, beat);
+    if (playing) preview.onBeat?.(beat); else endPreview();
   });
 
-  let playCount = 0;
   return {
     isPlugin: true,
     init: () => call('init'),
-    audition(notes, { dur = 1.3, quiet = false } = {}) {
-      call('audition', [{ notes: sorted(notes), start: 0, seconds: dur }], quiet ? 0.5 : 0.72);
+    audition(pitches, { dur = 1.3, quiet = false } = {}) {
+      call('audition', toSequence(pitches.map(note => ({ start: 0, beats: dur, note, velocity: quiet ? 0.5 : 0.72 }))), 60);
     },
-    auditionSequence(steps, tempo = 100) {
-      let start = 0;
-      call('audition', steps.map(s => {
-        const seconds = s.beats * 60 / tempo, step = { notes: sorted(s.notes), start, seconds };
-        start += seconds;
-        return step;
-      }), 0.68);
-    },
-    stopAudition() { call('audition', [], 0); },
-    play(events, { tempo = 100, loop = false, onStep = null, onEnd = null } = {}) {
-      if (!events.length) return;
-      const first = events[0].startBeat;
-      const seq = events.map(e => ({ start: e.startBeat - first, beats: e.beats, notes: sorted(e.notes) }));
-      preview = { events: seq, onStep, onEnd, id: ++playCount };
-      call('play', seq, tempo, loop, preview.id);
+    auditionNotes(notes, tempo = 100) { call('audition', toSequence(notes), tempo); },
+    stopAudition() { call('audition', toSequence([]), 60); },
+    play(notes, { tempo = 100, loop = false, beats, onBeat = null, onEnd = null } = {}) {
+      if (!notes.length) return;
+      preview = { id: ++playCount, onBeat, onEnd };
+      call('play', toSequence(notes, beats), tempo, loop, preview.id);
     },
     stop() { if (preview) { call('stop'); endPreview(); } },
     setTempo(bpm) { call('setTempo', bpm); },

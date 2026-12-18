@@ -56,20 +56,14 @@ Sequence sequenceFromVar (const juce::var& v)
 {
     Sequence seq;
 
-    if (const auto* events = v["events"].getArray())
+    if (const auto* notes = v["notes"].getArray())
     {
-        for (const auto& item : *events)
+        for (const auto& item : *notes)
         {
-            ChordEvent e;
-            e.start = item["start"];
-            e.beats = item["beats"];
+            const NoteEvent n { item[0], item[1], item[2], (float) item[3] };
 
-            if (const auto* notes = item["notes"].getArray())
-                for (const auto& note : *notes)
-                    e.add (note);
-
-            if (e.beats > 0)
-                seq.events.push_back (e);
+            if (n.beats > 0 && n.note >= 0 && n.note < 128)
+                seq.notes.push_back (n);
         }
     }
 
@@ -91,18 +85,14 @@ juce::File writeMidiFile (const juce::var& source, int section, const juce::File
     track.addEvent (juce::MidiMessage::textMetaEvent (3, name));
     track.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4));
 
-    for (const auto& e : seq.events)
+    for (const auto& n : seq.notes)
     {
-        if (e.start < range.start || e.start >= range.start + range.beats)
+        if (n.start < range.start || n.start >= range.start + range.beats)
             continue;
 
-        const double on = (e.start - range.start) * ticksPerBeat, off = on + e.beats * ticksPerBeat;
-
-        for (int i = 0; i < e.numNotes; ++i)
-        {
-            track.addEvent (juce::MidiMessage::noteOn (1, e.notes[(size_t) i], (juce::uint8) 90), on);
-            track.addEvent (juce::MidiMessage::noteOff (1, e.notes[(size_t) i]), off);
-        }
+        const double on = (n.start - range.start) * ticksPerBeat;
+        track.addEvent (juce::MidiMessage::noteOn (1, n.note, n.velocity), on);
+        track.addEvent (juce::MidiMessage::noteOff (1, n.note), on + n.beats * ticksPerBeat);
     }
 
     juce::MidiFile midi;
