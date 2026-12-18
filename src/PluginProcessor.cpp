@@ -111,8 +111,8 @@ BullfinchProcessor::Transport BullfinchProcessor::readTransport() const
     Transport t;
     juce::Optional<juce::AudioPlayHead::PositionInfo> position;
 
-    if (auto* playHead = getPlayHead())
-        position = playHead->getPosition();
+    if (auto* head = getPlayHead())
+        position = head->getPosition();
 
     if (! position)
         return t;
