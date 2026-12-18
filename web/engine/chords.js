@@ -43,8 +43,6 @@ export const QUALITIES = {
   '9sus4':  { sym: '9sus4',     family: 'sus',     tones: [R, P4, P5, m7, M9] },
 };
 
-export const QUALITY_IDS = Object.keys(QUALITIES);
-
 let nextId = 1;
 export function newChordId() { return 'c' + (nextId++).toString(36) + Math.floor(Math.random() * 1e6).toString(36); }
 
@@ -64,10 +62,7 @@ export function chordPcs(ch, q = ch.q) {
   return [...s];
 }
 
-export function bassNote(ch) { return ch.bass || ch.root; }
-
 export function isSus(q) { return QUALITIES[q].family === 'sus'; }
-export function hasThird(q, kind) { return QUALITIES[q].tones.some(t => t.deg === kind); }
 
 export function chordSymbol(ch, q = ch.q, opts = {}) {
   let s = noteName(ch.root, opts) + QUALITIES[q].sym;
@@ -94,9 +89,6 @@ export function parseChord(str, opts = {}) {
   const bass = m[3] ? parseNote(m[3]) : null;
   return makeChord(root, q, { bass, ...opts });
 }
-
-/** Interval content relative to the root, as semitone set (for roughness etc.). */
-export function qualityIntervals(q) { return QUALITIES[q].tones.map(t => mod(t.semis, 12)); }
 
 export function cloneChord(ch, patch = {}) {
   return { ...ch, root: { ...ch.root }, bass: ch.bass ? { ...ch.bass } : null, id: newChordId(), ...patch };

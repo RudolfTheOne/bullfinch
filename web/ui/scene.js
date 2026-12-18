@@ -574,22 +574,6 @@ export function renderStage(m) {
 }
 
 
-function portShape(gp, ap, port, side, g, avoidY = null) {
-  const col = atmosphere(port.z);
-  const name = port.secName;
-  const label = side === 'prev' ? t('stage.portPrev', { name, chord: port.name }) : t('stage.portNext', { name, chord: port.name });
-  const plate = [[gp.x - 22, gp.y + 6], [gp.x + 14, gp.y + 6], [gp.x + 24, gp.y - 8], [gp.x - 12, gp.y - 8]];
-  let s = `<g class="port" data-act="port" data-side="${side}">`;
-  s += `<polygon points="${pts(plate)}" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3"/>`;
-  if (port.tension > 0.03) s += `<line x1="${f(gp.x)}" y1="${f(gp.y)}" x2="${f(ap.x)}" y2="${f(ap.y + 9)}" stroke="${col}" stroke-opacity="0.45" stroke-width="1.2"/>`;
-  s += `<polygon points="${pts(gemPoints(ap.x, ap.y, 8))}" fill="${rgba(col, 0.35)}" stroke="${col}" stroke-width="1.2"/>`;
-  // The previous-section label shares the left margin with the axis word "light": if they would meet, put it under the gem.
-  const ly = avoidY != null && Math.abs(ap.y - 15 - avoidY) < 14 ? ap.y + 22 : ap.y - 15;
-  s += `<text x="${f(ap.x)}" y="${f(ly)}" text-anchor="middle" class="port-label">${esc(label)}</text>`;
-  s += `</g>`;
-  return s;
-}
-
 /**
  * The section's ending as an arrow from its last chord toward what follows, with a label in words
  * ("Leads on → Pre-chorus"). Solid when the last chord pulls somewhere, dashed when it does not (drift).

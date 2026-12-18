@@ -47,14 +47,6 @@ export function transpose(n, steps, semis) {
   return { l, a };
 }
 
-/** Spell a pitch class as a note given a preferred letter. */
-export function spellWithLetter(pitchClass, l) {
-  let a = mod(pitchClass, 12) - NATURAL_PC[l];
-  if (a > 6) a -= 12;
-  if (a < -6) a += 12;
-  return { l, a };
-}
-
 /** Interval between two spelled notes as { steps, semis } going up. */
 export function interval(from, to) {
   return { steps: mod(to.l - from.l, 7), semis: mod(pc(to) - pc(from), 12) };

@@ -11,7 +11,6 @@ import { pc, mod } from './pitch.js';
 import { isTonic } from './keys.js';
 import { tension, attraction } from './tension.js';
 
-export const PHRASE_STATES = ['resolved', 'loop', 'question', 'drift'];
 export const HIGH = 0.4;
 export const DEPARTURE = 0.18;
 export const PULL_STRONG = 1.4;

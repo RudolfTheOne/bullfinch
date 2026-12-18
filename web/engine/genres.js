@@ -931,36 +931,6 @@ export const GENRE_FAMILIES = [
   },
 ];
 
-// Mood axis. Data only.
-export const GENRE_MOODS = {
-  brightness: [
-    { id: 'bright', name: 'Bright' },
-    { id: 'neutral', name: 'Neutral' },
-    { id: 'dark', name: 'Dark' },
-  ],
-  mood: [
-    { id: 'happy', name: 'Happy' },
-    { id: 'euphoric', name: 'Euphoric' },
-    { id: 'romantic', name: 'Romantic' },
-    { id: 'sensual', name: 'Sensual' },
-    { id: 'dreamy', name: 'Dreamy' },
-    { id: 'nostalgic', name: 'Nostalgic / bittersweet' },
-    { id: 'melancholic', name: 'Melancholic' },
-    { id: 'sad', name: 'Sad' },
-    { id: 'calm', name: 'Calm' },
-    { id: 'mysterious', name: 'Mysterious' },
-    { id: 'tense', name: 'Tension / suspense' },
-    { id: 'epic', name: 'Epic' },
-    { id: 'ominous', name: 'Dark / ominous' },
-    { id: 'hypnotic', name: 'Hypnotic' },
-  ],
-  energy: [
-    { id: 'low', name: 'Low' },
-    { id: 'medium', name: 'Medium' },
-    { id: 'high', name: 'High' },
-  ],
-};
-
 // ---------------------------------------------------------------------------
 // Lookup helpers
 
@@ -1009,12 +979,4 @@ export function getGenre(id) {
     name: hit.leaf.name,
     profile: withIdioms(deepMerge(deepMerge(DEFAULT_PROFILE, hit.family.profile), hit.leaf.profile), hit.family.profile, hit.leaf.profile),
   };
-}
-
-export function listGenres() {
-  const out = [];
-  for (const f of GENRE_FAMILIES) {
-    for (const s of f.subgenres) out.push({ id: s.id, familyId: f.id, name: s.name });
-  }
-  return out;
 }

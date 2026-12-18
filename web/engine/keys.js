@@ -31,10 +31,6 @@ export function keyPcSet(key) {
 export function keyName(key, opts = {}) {
   return noteName(key.tonic, opts) + (key.mode === 'minor' ? 'm' : '');
 }
-export function keyLongName(key, t = null) {
-  const mode = t ? t(key.mode === 'minor' ? 'key.minor' : 'key.major') : key.mode;
-  return `${noteName(key.tonic)} ${mode}`;
-}
 
 /** Number of accidentals in the key signature (+ sharps, - flats). */
 export function signature(key) {
@@ -73,9 +69,6 @@ function tonicQuality(q, key) {
 }
 export function isTonic(ch, key) {
   return sameNote(ch.root, key.tonic) && !ch.bass && tonicQuality(ch.q, key);
-}
-export function isTonicAnyInversion(ch, key) {
-  return sameNote(ch.root, key.tonic) && tonicQuality(ch.q, key);
 }
 
 /** Spelled notes of the key (minor adds the raised 7th of harmonic minor). */

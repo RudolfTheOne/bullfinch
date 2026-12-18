@@ -2,7 +2,8 @@
 // (plugin-host.js, notes played by C++) and a plain browser (web-host.js, WebAudio).
 //
 //   isPlugin                                      true inside the plugin
-//   init()                                        → { state, playback }: saved song JSON or null
+//   init()                                        → { state, playback, isLastSong }: saved song JSON or null; isLastSong =
+//                                                 not from this project but the one edited last
 //   audition(pitches, { dur, quiet })             one chord, cuts the previous audition
 //   auditionNotes(notes, tempo)                   a short passage; notes = [{ start, beats, note, velocity }]
 //   stopAudition()

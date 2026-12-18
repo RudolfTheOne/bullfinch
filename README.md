@@ -8,7 +8,8 @@ your DAW.
 > **Early development.** Bullfinch is a VST3 for macOS and Windows, tried out so far in Ableton Live 12 on a
 > Mac. The Windows version is built and tested automatically but has not been used in a DAW yet, so
 > [reports](https://github.com/RudolfTheOne/bullfinch/issues) are welcome. There are no releases yet; you
-> build it with one script.
+> build it with one script. Windows builds are also attached to each run under
+> [Actions](https://github.com/RudolfTheOne/bullfinch/actions).
 
 ## Features
 
@@ -50,16 +51,17 @@ Then rescan plugins in your DAW. In Live: **Settings → Plug-Ins → Rescan**.
 
 ## First steps
 
-1. Load Bullfinch on a MIDI track. It opens with an example song.
+1. Load Bullfinch on a MIDI track. The first time it opens with an example song, later with the
+   song you worked on last.
 2. Click a chord to see what could replace it, or **+ chord** to continue the section.
 3. Press play in your DAW. The section on the stage loops in time.
 4. Switch from **Chord progression** to **Playing patterns** and choose how the chords are played.
 5. Drag the clip in the top right corner onto a MIDI track to keep the result.
-6. Open the **Song map** when one section is not enough.
+6. Open the **Song map** when one section is not enough. The clip of the whole song is there too.
 
 To play another instrument live, set that track's **MIDI From** to the Bullfinch track, pick **Bullfinch**
-(not Post FX) in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or you will hear
-both.
+(not Post FX) in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or
+you will hear both.
 
 ## Development
 

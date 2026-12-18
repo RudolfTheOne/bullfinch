@@ -4,7 +4,7 @@ import { t } from '../i18n/strings.js';
 import { atmosphere, rgba, phraseColor, colors } from './colors.js';
 import { PHRASE_ICON } from '../engine/phrase.js';
 import { sectionSummary } from './view-model.js';
-import { sectionState, sectionBeats } from '../engine/song.js';
+import { sectionState, sectionBeats, SECTION_KINDS } from '../engine/song.js';
 import { keyName, allKeys, keysEqual, inKey, tonicChord, scale } from '../engine/keys.js';
 import { noteName, midiName, pc, mod } from '../engine/pitch.js';
 import { chordSymbol } from '../engine/chords.js';
@@ -68,7 +68,7 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
       ${clips && s.chords.length ? renderClip(i, t('midi.drag'), clips.sections[i], clips.notes) : ''}
     </div>`;
   });
-  h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'].map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select>${renderSongClip(clips)}</div></div>`;
+  h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${SECTION_KINDS.map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select>${renderSongClip(clips)}</div></div>`;
   return h;
 }
 

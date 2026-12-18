@@ -258,9 +258,3 @@ export function seamPreview(song, si, toKey, path) {
   if (firstBridge < 0) firstBridge = firstNew;
   return ev.slice(Math.max(0, firstBridge - 2), firstNew + 2).map(e => ({ ...e, isBridge: e.chord.role === 'bridge', isNew: e.si === si }));
 }
-
-export function lastVoicingBefore(song, si) {
-  if (si <= 0) return null;
-  const v = voiceSong(song);
-  return v[si - 1].last;
-}

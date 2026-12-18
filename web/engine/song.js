@@ -242,8 +242,6 @@ export function setSectionKey(section, key, { transposeChords = true } = {}) {
   section.key = { tonic: { ...key.tonic }, mode: key.mode };
 }
 
-export function songKeyHome(song) { return song.sections[0]?.key; }
-
 // ------------------------------------------------------------------ serialisation
 export function toJSON(song) {
   return JSON.stringify({ ...song, format: FORMAT, version: FORMAT_VERSION }, null, 2);
