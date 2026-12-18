@@ -32,6 +32,12 @@ export function renderClip(scope, label, { start, beats }, notes) {
   return `<div class="clip" data-clip="${scope}" data-tip="${esc(t('midi.tip'))}"><span class="clip-grip">⠿</span><svg viewBox="0 0 100 18" preserveAspectRatio="none">${bars}</svg><span class="clip-label">${esc(label)}</span></div>`;
 }
 
+function renderSongClip(clips) {
+  if (!clips?.notes.length) return '';
+  const beats = clips.sections.reduce((sum, x) => sum + x.beats, 0);
+  return `<div class="song-clip"><b>${esc(t('midi.song'))}</b> <span>${esc(t('sec.bars', { n: +(beats / 4).toFixed(1) }))}</span>${renderClip('song', t('midi.drag'), { start: 0, beats }, clips.notes)}</div>`;
+}
+
 /** clips: the compiled sequence when sections can be dragged into a host, else null. */
 export function renderSectionMap(song, activeSi, playingSi, clips = null) {
   let h = '<div class="map-cards">';
@@ -62,7 +68,7 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
       ${clips && s.chords.length ? renderClip(i, t('midi.drag'), clips.sections[i], clips.notes) : ''}
     </div>`;
   });
-  h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'].map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select>${clips?.notes.length ? renderClip('song', t('midi.song') + ' · ' + t('midi.drag'), { start: 0, beats: clips.sections.reduce((sum, x) => sum + x.beats, 0) }, clips.notes) : ''}</div></div>`;
+  h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'].map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select>${renderSongClip(clips)}</div></div>`;
   return h;
 }
 

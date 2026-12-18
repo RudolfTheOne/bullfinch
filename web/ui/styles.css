@@ -64,7 +64,8 @@ input[type=number] { width: 58px; }
 .sec-tools { opacity: 0; transition: opacity 0.15s; }
 .sec-card:hover .sec-tools, .sec-card.active .sec-tools { opacity: 1; }
 .sec-tools button { padding: 0 4px; font-size: 10px; border: none; background: transparent; color: var(--dim); }
-.sec-add { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: space-between; }
+/* Same padding and border as a section card, so that all clips stand in one line. */
+.sec-add { flex: 0 1 186px; min-width: 148px; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 8px; border: 1px dashed var(--line2); border-radius: 10px; }
 
 /* work area */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
@@ -409,14 +410,15 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 .clip svg { flex: 1; width: 0; min-width: 0; height: 16px; fill: currentColor; opacity: 0.65; }
 .clip-grip { opacity: 0.6; }
 .clip-label { white-space: nowrap; }
-.sec-add .clip { width: 190px; }
+.song-clip > span { color: var(--dim); font-size: 11px; }
 
 [hidden] { display: none !important; }
 
 /* The section and its two views */
 .view-bar { display: flex; align-items: center; gap: 12px; margin: 8px 10px 0; }
 .view-bar h2 { margin: 0; font-size: 17px; white-space: nowrap; }
-.view-bar > .clip { width: 220px; height: 30px; margin: 0 0 0 auto; }
+.view-bar > .clip { align-self: stretch; width: 220px; height: auto; margin: 0 0 0 auto; border-radius: 8px; }
+.view-bar > .clip svg { height: 22px; }
 .view-choices { display: flex; flex: 0 1 500px; gap: 6px; min-width: 0; }
 .view-choice { display: flex; flex: 1 1 0; align-items: center; gap: 9px; min-width: 0; padding: 4px 11px; text-align: left; background: var(--panel); border-color: var(--line2); border-radius: 8px; }
 .view-choice > span { min-width: 0; }

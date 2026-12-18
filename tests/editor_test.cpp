@@ -34,7 +34,11 @@ public:
         addStep ("the page loads", "!!window.__bullfinch && !document.querySelector('#followBtn').hidden");
         addStep ("the song reaches the processor", "true", [this] { return plugin->getSavedState().song.isNotEmpty(); });
         addStep ("no tempo field: the host sets the tempo", "document.querySelector('.tempo').hidden");
+        addStep ("start with the song map closed", "(() => { if (!document.querySelector('#sectionMap').hidden) document.querySelector('#mapBtn').click(); return true; })()");
         addStep ("every section and the song can be dragged as a clip", "document.querySelectorAll('#sectionMap .clip').length === window.__bullfinch.S.song.sections.length + 1 && !!document.querySelector('#viewBar .clip')");
+        addStep ("the clip is as tall as the tabs next to it", "(() => { const h = q => document.querySelector(q).getBoundingClientRect().height; return Math.abs(h('#viewBar .clip') - h('.view-choice')) < 1; })()");
+        addStep ("in the song map all clips stand in one line", "(() => { if (document.querySelector('#sectionMap').hidden) document.querySelector('#mapBtn').click();"
+                 " return new Set([...document.querySelectorAll('#sectionMap .clip')].map(c => Math.round(c.getBoundingClientRect().top))).size === 1; })()");
         addStep ("play starts a preview", "document.querySelector('#playSec').click() || true", [this] { return plugin->getPosition().previewPlaying; });
         addStep ("the preview moves the playhead", "window.__bullfinch.S.playBeat > 0.5");
         addStep ("stop ends it", "document.querySelector('#playSec').click() || true", [this] { return ! plugin->getPosition().previewPlaying; });
