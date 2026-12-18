@@ -105,6 +105,7 @@ private:
 
     void openEditor()
     {
+        waiting = false;
         editor.reset();
         editor.reset (plugin->createEditor());
         editor->addToDesktop (juce::ComponentPeer::windowHasTitleBar);
@@ -139,12 +140,22 @@ private:
             if (steps[step].check == nullptr || steps[step].check())
                 finish (true);
         }
+        else if (waiting && ticks - askedAt < 300)
+            return;    // steps click buttons, so a slow answer must not make a script run twice; a lost one may
         else if (auto* web = dynamic_cast<juce::WebBrowserComponent*> (editor->getChildComponent (0)))
+        {
+            waiting = true;
+            askedAt = ticks;
             web->evaluateJavascript ("!!(" + steps[step].script + ")", [this, asked = step] (juce::WebBrowserComponent::EvaluationResult r)
             {
-                if (asked == step && r.getResult() != nullptr && (bool) *r.getResult())
+                if (asked != step)
+                    return;
+
+                waiting = false;
+                if (r.getResult() != nullptr && (bool) *r.getResult())
                     scriptPassed = true;
             });
+        }
     }
 
     void finish (bool ok)
@@ -153,7 +164,7 @@ private:
         failures += ok ? 0 : 1;
         ++step;
         ticks = 0;
-        scriptPassed = false;
+        scriptPassed = waiting = false;
     }
 
     const juce::File settings = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("BullfinchEditorTest");
@@ -163,8 +174,8 @@ private:
     juce::MemoryBlock snapshot;
     std::vector<Step> steps;
     size_t step = 0;
-    int ticks = 0;
-    bool scriptPassed = false;
+    int ticks = 0, askedAt = 0;
+    bool scriptPassed = false, waiting = false;
 };
 }
 
