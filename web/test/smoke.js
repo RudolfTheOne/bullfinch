@@ -21,8 +21,9 @@ export async function run(cc) {
   try {
     // The song map starts closed; the rest of the test needs its cards.
     const mapClosed = $('#sectionMap').hidden;
+    const mapAt = $('#mapBtn').getBoundingClientRect().top;
     if (mapClosed) click($('#mapBtn'));
-    ok('song map opens', !$('#sectionMap').hidden);
+    ok('song map opens under its button, which stays put', mapClosed && !$('#sectionMap').hidden && $('#mapBtn').getBoundingClientRect().top === mapAt);
 
     // Section switching through the map.
     click(document.querySelector('[data-sec="1"]'));
@@ -291,9 +292,12 @@ export async function run(cc) {
     // More room for the stage: without the map and the panel, and with a long section fitted.
     click($('#mapBtn'));
     ok('song map closes', $('#sectionMap').hidden);
-    click($('#sideBtn'));
+    const hideAt = $('#sideHide').getBoundingClientRect();
+    click($('#sideHide'));
     ok('side panel closes', getComputedStyle($('.side')).display === 'none');
-    click($('#sideBtn'));
+    const showAt = $('#sideShow').getBoundingClientRect();
+    ok('the button that brings it back is in the same corner', Math.abs(showAt.right - hideAt.right) < 12 && Math.abs(showAt.top - hideAt.top) < 12, `${Math.round(hideAt.right)},${Math.round(hideAt.top)} / ${Math.round(showAt.right)},${Math.round(showAt.top)}`);
+    click($('#sideShow'));
     S.zoom = null; S.sel = null; S.ghostsOpen = false; cc.render();
     ok('a full 16-bar section fits', S.viewModel.totalBeats >= 60 && $('#stageScroll').scrollWidth <= $('#stageScroll').clientWidth + 1, S.viewModel.totalBeats + ' beats, ' + $('#stageScroll').scrollWidth + '/' + $('#stageScroll').clientWidth);
 

@@ -396,7 +396,7 @@ function render() {
   drawViewBar();
   $('#sectionMap').hidden = !S.mapOpen;
   $('.work').classList.toggle('no-side', !S.sideOpen);
-  $('#sideBtn').textContent = t(S.sideOpen ? 'side.hide' : 'side.show');
+  $('#sideShow').hidden = S.sideOpen;
   const patterns = S.mainView === 'patterns';
   $('.work').hidden = patterns;
   $('#patterns').hidden = !patterns;
@@ -420,6 +420,9 @@ function renderHeader() {
   $('#pianoBtn').hidden = !host.isPlugin;
   $('#pianoBtn').textContent = t(S.piano ? 'piano.on' : 'piano.off');
   $('#pianoBtn').classList.toggle('on', S.piano);
+  $('#mapBtn').innerHTML = `<i class="chevron"></i>${esc(t('map.name'))} <small>${esc(t('map.count', { n: S.song.sections.length }))}</small>`;
+  $('#mapBtn').classList.toggle('on', S.mapOpen);
+  $('#mapBtn').setAttribute('aria-expanded', S.mapOpen);
   $('#repeatBtn').textContent = t(S.repeat ? 'repeat.on' : 'repeat.off');
   $('#repeatBtn').classList.toggle('on', S.repeat);
   $('#hoverBtn').textContent = t(S.hover ? 'hover.on' : 'hover.off');
@@ -448,8 +451,8 @@ function geometryFor(view) {
 
 function drawViewBar() {
   const section = sec(), own = clips();
-  $('#viewBar').innerHTML = renderViewBar({ song: S.song, section, view: S.mainView, mapOpen: S.mapOpen,
-    clip: own && !S.mapOpen && section.chords.length ? { range: own.sections[S.si], notes: own.notes } : null, voicing: voiceSong(S.song)[S.si].body[0] });
+  $('#viewBar').innerHTML = renderViewBar({ song: S.song, section, view: S.mainView, nodes: sectionView(S.song, S.si).body,
+    clip: own && !S.mapOpen && section.chords.length ? { range: own.sections[S.si], notes: own.notes } : null });
 }
 
 function renderPatternView() {
@@ -755,9 +758,9 @@ function bind() {
   });
   $('#zoom').addEventListener('input', e => { S.zoom = +e.target.value; redrawZoom(); });
   $('#fitBtn').addEventListener('click', () => { S.zoom = null; renderMain(); });
-  $('#sideBtn').addEventListener('click', () => { S.sideOpen = !S.sideOpen; host.setPref(SIDE_KEY, S.sideOpen ? '1' : '0'); render(); });
+  for (const id of ['#sideShow', '#sideHide']) $(id).addEventListener('click', () => { S.sideOpen = !S.sideOpen; host.setPref(SIDE_KEY, S.sideOpen ? '1' : '0'); render(); });
+  $('#mapBtn').addEventListener('click', () => { S.mapOpen = !S.mapOpen; host.setPref(MAP_KEY, S.mapOpen ? '1' : '0'); render(); });
   $('#viewBar').addEventListener('click', e => {
-    if (e.target.closest('#mapBtn')) { S.mapOpen = !S.mapOpen; host.setPref(MAP_KEY, S.mapOpen ? '1' : '0'); render(); }
     if (e.target.closest('[data-clip]')) { S.message = t('midi.how'); render(); }
   });
   $('#textureBox').addEventListener('click', e => { const tex = e.target.closest('[data-sectex]'); if (tex) commit(() => { sec().texture = +tex.dataset.sectex; }); });

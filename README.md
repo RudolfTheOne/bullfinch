@@ -53,7 +53,7 @@ Then rescan plugins in your DAW. In Live: **Settings → Plug-Ins → Rescan**.
 1. Load Bullfinch on a MIDI track. It opens with an example song.
 2. Click a chord to see what could replace it, or **+ chord** to continue the section.
 3. Press play in your DAW. The section on the stage loops in time.
-4. Switch from **Chords** to **Playing patterns** and choose how the chords are played.
+4. Switch from **Chord progression** to **Playing patterns** and choose how the chords are played.
 5. Drag the clip in the top right corner onto a MIDI track to keep the result.
 6. Open the **Song map** when one section is not enough.
 

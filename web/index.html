@@ -18,6 +18,7 @@
       <label><span data-i18n="genre.label"></span> <select id="genreFam"></select></label> <label><span data-i18n="genre.style"></span> <select id="genreSub"></select></label>
     </div>
     <div class="ctl-group transport">
+      <button id="mapBtn" class="map-toggle" data-i18n-title="map.tip"></button>
       <button id="playSec" class="play"></button>
       <button id="playSong" class="play"></button>
       <button id="repeatBtn" data-i18n-title="repeat.tip"></button>
@@ -51,7 +52,7 @@
           <label class="mini"><span data-i18n="stage.snap"></span> <select id="snapSel"><option value="1"></option><option value="2"></option><option value="4"></option></select></label>
           <label class="mini" data-i18n-title="stage.zoom">🔍 <input type="range" id="zoom" min="8" max="70"></label>
           <button id="fitBtn" class="small" data-i18n="stage.fit" data-i18n-title="stage.fitTip"></button>
-          <button id="sideBtn" class="small"></button>
+          <button id="sideShow" class="side-toggle" data-i18n-title="side.show"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="3"/><line x1="13" y1="4" x2="13" y2="12"/></svg><span data-i18n="tab.suggest"></span></button>
         </div>
       </div>
       <div class="stage-box"><div id="stageScroll" class="stage-scroll"><div id="stage"></div></div><div id="textureBox" class="texture-box"></div></div>
@@ -66,6 +67,7 @@
         <button class="side-tab on" data-tab="suggest" data-i18n="tab.suggest"></button>
         <button class="side-tab" data-tab="palette" data-i18n="tab.palette"></button>
         <button class="side-tab" data-tab="modulate" data-i18n="tab.modulate"></button>
+        <button id="sideHide" class="side-toggle" data-i18n-title="side.hide"><svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="3"/><line x1="13" y1="4" x2="13" y2="12"/></svg></button>
       </nav>
       <div id="sidePanel" class="side-panel"></div>
     </aside>

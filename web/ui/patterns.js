@@ -4,6 +4,7 @@
 import { PATTERNS, PATTERN_KINDS, BUSY_LEVELS, SWING, getPattern, playChord, busyLevel, fitsGenre } from '../engine/patterns.js';
 import { getGenre } from '../engine/genres.js';
 import { t } from '../i18n/strings.js';
+import { atmosphere } from './colors.js';
 import { esc, secName, renderClip } from './panels.js';
 
 const FALLBACK = { bass: 48, upper: [60, 64, 67] };   // an empty section still shows what a pattern does
@@ -27,15 +28,27 @@ function card(pattern, { voicing, current, showKind }) {
     ${drawPattern(pattern, voicing, 44)}</button>`;
 }
 
-/** The bar above both views: the section, what to do with it, and its clip. clip = { range, notes } or null. */
-export function renderViewBar({ song, section, view, mapOpen, clip, voicing }) {
-  const pattern = getPattern(section.pattern), tab = (id, icon, what) => `<button role="tab" aria-selected="${id === view}" class="view-choice${id === view ? ' on' : ''}" data-mainview="${id}">
-      <span class="view-icon">${icon}</span><span><b>${esc(t('mainview.' + id))}</b><small>${esc(what)}</small></span></button>`;
-  const i = song.sections.indexOf(section);
-  return `<button id="mapBtn" aria-expanded="${mapOpen}" data-tip="${esc(t('map.tip'))}">${esc(t(mapOpen ? 'map.hide' : 'map.show', { n: song.sections.length }))}</button>
-    <h2>${esc(secName(section))}</h2>
-    <div class="view-choices" role="tablist">${tab('chords', '<i class="gem-icon"></i>', t('mainview.chordsWhat'))}${tab('patterns', drawPattern(pattern, voicing ?? FALLBACK, 30), t('mainview.patternsWhat', { name: pattern.name }))}</div>
-    ${clip ? renderClip(i, t('midi.drag'), clip.range, clip.notes) : ''}`;
+/** The start of a progression as a small river: every chord keeps its colour and its height. */
+function progressionIcon(nodes) {
+  const shown = nodes.length ? nodes.slice(0, 4) : [{ z: 0.35, tension: 0 }, { z: 0.62, tension: 0.5 }, { z: 0.5, tension: 0.25 }, { z: 0.7, tension: 0.7 }];
+  const low = Math.min(...shown.map(n => n.tension)), range = Math.max(0.1, Math.max(...shown.map(n => n.tension)) - low);
+  const step = shown.length > 1 ? 44 / (shown.length - 1) : 0;
+  const at = shown.map((n, i) => ({ x: shown.length > 1 ? 8 + i * step : 30, y: 21 - (n.tension - low) / range * 14, colour: atmosphere(n.z) }));
+  const path = at.map((p, i) => { const q = at[i - 1]; return i ? `C ${q.x + step / 2} ${q.y}, ${p.x - step / 2} ${p.y}, ${p.x} ${p.y}` : `M ${p.x} ${p.y}`; }).join(' ');
+  return `<svg viewBox="0 0 60 28" aria-hidden="true"><path d="${path}"/>${at.map(p => `<polygon points="${p.x},${p.y - 6} ${p.x + 5},${p.y} ${p.x},${p.y + 6} ${p.x - 5},${p.y}" fill="${p.colour}"/>`).join('')}</svg>`;
+}
+
+const ARPEGGIO_ICON = `<svg viewBox="0 0 60 28" aria-hidden="true">${[22, 16, 10, 4, 10, 16, 22].map((y, i) => `<rect x="${3 + i * 8}" y="${y}" width="6" height="4" rx="2"/>`).join('')}</svg>`;
+
+/** The bar above both views: the section, its two views, and its clip. clip = { range, notes } or null. */
+export function renderViewBar({ song, section, view, nodes, clip }) {
+  const pattern = getPattern(section.pattern), names = nodes.map(n => n.name);
+  const progression = names.length ? names.slice(0, 3).join(' → ') + (names.length > 3 ? ' → …' : '') : t('mainview.chordsEmpty');
+  const tab = (id, icon, what) => `<button role="tab" aria-selected="${id === view}" class="view-choice${id === view ? ' on' : ''}" data-mainview="${id}">
+      ${icon}<span><b>${esc(t('mainview.' + id))}</b><small>${esc(what)}</small></span></button>`;
+  return `<h2>${esc(secName(section))}</h2>
+    <div class="view-choices" role="tablist">${tab('chords', progressionIcon(nodes), progression)}${tab('patterns', ARPEGGIO_ICON, t('mainview.patternsWhat', { name: pattern.name }))}</div>
+    ${clip ? renderClip(song.sections.indexOf(section), t('midi.drag'), clip.range, clip.notes) : ''}`;
 }
 
 /** kind: a kind from PATTERN_KINDS, or 'fit' for those that suit the genre. */
