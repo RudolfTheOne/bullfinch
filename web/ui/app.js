@@ -18,13 +18,13 @@ import { renderGrid, renderCircle, gridChord, circleChord } from './palette.js';
 import { renderSectionMap, renderStageHead, renderTexture, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, esc } from './panels.js';
 import { genreDemo } from '../engine/demo.js';
 import { renderSampler } from './sampler.js';
-import { renderPatterns, renderViewBar } from './patterns.js';
+import { renderPatterns, renderPatternColumns, renderViewBar } from './patterns.js';
 import { getPattern } from '../engine/patterns.js';
 import { createHost } from '../audio/host.js';
 import { sectionName } from './names.js';
 import { installTooltips } from './tooltip.js';
 
-const THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side';   // preference names, see host.getPref
+const THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side', LIKED_KEY = 'favouritePatterns';   // preference names, see host.getPref
 
 const $ = sel => document.querySelector(sel);
 const host = createHost();
@@ -34,7 +34,7 @@ const S = {
   song: null, si: 0, sel: null, ghostsOpen: false, ghosts: [], hoverGhost: null, sugList: [], replaceList: [],
   tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, hoverPath: null,
   // edMode: what the branches do for the selected chord: 'replace' it (default on click) or 'insert' after it.
-  mainView: 'chords', patternKind: 'fit', mapOpen: false, sideOpen: true,
+  mainView: 'chords', patternKind: 'fit', patternFilter: { group: null, length: null, search: '' }, favourites: new Set(), mapOpen: false, sideOpen: true,
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
@@ -180,8 +180,9 @@ function auditionPattern(id) {
   if (S.play || following() || !sec().chords.length) return;
   const song = { ...S.song, sections: S.song.sections.map((s, i) => i === S.si ? { ...s, pattern: id } : s) };
   const events = timeline(song, { mode: 'section', sectionIdx: S.si }).events;
-  const bars = Math.max(8, events[0].beats);
-  host.auditionNotes(notesOf(song, events).filter(n => n.start < bars).map(n => ({ ...n, beats: Math.min(n.beats, bars - n.start) })), S.transport?.bpm || S.song.tempo);
+  // Long patterns get four bars, so that more than the opening is heard.
+  const length = Math.min(16, Math.max(8, events[0].beats, getPattern(id).bars * 4));
+  host.auditionNotes(notesOf(song, events).filter(n => n.start < length).map(n => ({ ...n, beats: Math.min(n.beats, length - n.start) })), S.transport?.bpm || S.song.tempo);
 }
 function leaveHover() { cancelHover(); host.stopAudition(); }
 /** steps = [{ notes, beats }], one chord after another. */
@@ -455,10 +456,17 @@ function drawViewBar() {
     clip: own && !S.mapOpen && section.chords.length ? { range: own.sections[S.si], notes: own.notes } : null });
 }
 
+function patternState() {
+  const section = sec(), voicing = voiceSong(S.song)[S.si].body[0];
+  return { song: S.song, section, kind: S.patternKind, filter: S.patternFilter, favourites: S.favourites,
+    preview: voicing ? { voicing, context: { chord: eff(section.chords[0], section), key: section.key } } : null };
+}
 function renderPatternView() {
   $('#chordPop').hidden = true;
-  const voiced = voiceSong(S.song)[S.si].body[0];
-  $('#patterns').innerHTML = renderPatterns({ song: S.song, section: sec(), voicing: voiced, kind: S.patternKind });
+  const scrolled = $('#patterns .busy-cols')?.scrollTop ?? 0, typing = document.activeElement?.id === 'patternSearch' ? document.activeElement.selectionStart : null;
+  $('#patterns').innerHTML = renderPatterns(patternState());
+  $('#patterns .busy-cols').scrollTop = scrolled;
+  if (typing != null) { const field = $('#patternSearch'); field.focus(); field.setSelectionRange(typing, typing); }
   $('#status').innerHTML = renderStatus(S.song, S.si, sectionView(S.song, S.si), { anchors: 0, message: statusMessage() });
 }
 const statusMessage = () => S.play ? t(S.play.mode === 'section' ? 'transport.playingSection' : 'transport.playingSong', { name: secName(sec()) }) : songEnded() ? t('follow.ended') : S.message;
@@ -727,14 +735,35 @@ function bind() {
   });
   const pats = $('#patterns');
   pats.addEventListener('click', e => {
-    const kind = e.target.closest('[data-kind]'), pattern = e.target.closest('[data-pattern]'), swing = e.target.closest('[data-swing]');
-    if (kind) { S.patternKind = kind.dataset.kind; render(); }
-    if (pattern) commit(() => { sec().pattern = pattern.dataset.pattern; });
-    if (swing) { commit(() => { sec().swing = +swing.dataset.swing; }); auditionPattern(sec().pattern); }
-    if (e.target.closest('[data-patternall]')) {
+    const hit = name => e.target.closest(`[data-${name}]`)?.dataset[name];
+    const like = hit('like'), kind = hit('kind'), chip = hit('chip'), swing = hit('swing'), pattern = hit('pattern');
+    if (like) {
+      if (!S.favourites.delete(like)) S.favourites.add(like);
+      host.setPref(LIKED_KEY, JSON.stringify([...S.favourites]));
+      render();
+    } else if (kind) {
+      S.patternKind = kind; S.patternFilter = { ...S.patternFilter, group: null, search: '' };
+      render();
+      $('#patterns .busy-cols').scrollTop = 0;
+    } else if (chip) {
+      S.patternFilter = { ...S.patternFilter, [chip]: hit('value') || null };
+      render();
+    } else if (swing) {
+      commit(() => { sec().swing = swing === 'auto' ? null : +swing; });
+      auditionPattern(sec().pattern);
+    } else if (pattern) commit(() => { sec().pattern = pattern; });
+    else if (hit('patternall')) {
       const { pattern: id, swing: amount } = sec();
       commit(() => { for (const s of S.song.sections) { s.pattern = id; s.swing = amount; } }, t('pat.usedAll', { name: getPattern(id).name }));
     }
+  });
+  pats.addEventListener('keydown', e => {
+    if ((e.key === 'Enter') && e.target.matches('.pattern')) e.target.click();
+  });
+  pats.addEventListener('input', e => {
+    if (e.target.id !== 'patternSearch') return;
+    S.patternFilter = { ...S.patternFilter, search: e.target.value.trim() };
+    $('#patterns .busy-cols').innerHTML = renderPatternColumns(patternState());
   });
   pats.addEventListener('mouseover', e => {
     const card = e.target.closest('[data-pattern]');
@@ -1206,6 +1235,7 @@ export async function boot() {
   S.song = song || demoSong();
   applyTheme(params.get('theme') || host.getPref(THEME_KEY) || DEFAULT_THEME, { save: params.has('theme') });
   S.hover = host.getPref(HOVER_KEY) !== '0';
+  try { S.favourites = new Set(JSON.parse(host.getPref(LIKED_KEY)) ?? []); } catch { S.favourites = new Set(); }
   S.mapOpen = host.getPref(MAP_KEY) === '1';
   S.sideOpen = host.getPref(SIDE_KEY) !== '0';
   S.si = Math.min(+(params.get('sec') ?? (song ? 0 : 1)), S.song.sections.length - 1);

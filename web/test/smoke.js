@@ -317,6 +317,30 @@ export async function run(cc) {
     ok('use in every section', S.song.sections.every(x => x.pattern === 'arp-up'));
     click($('#undoBtn')); click($('#undoBtn'));
     ok('undo pattern', S.song.sections.every(x => x.pattern === null));
+    // Finding a pattern: chips, search, favourites.
+    const shown = () => [...document.querySelectorAll('#patterns [data-pattern]')].map(x => x.dataset.pattern);
+    click(document.querySelector('[data-kind="hands"]'));
+    const everyHand = shown().length;
+    click(document.querySelector('[data-chip="group"][data-value="ballad"]'));
+    ok('a chip narrows the list', shown().length > 0 && shown().length < everyHand && shown().includes('hands-ballad'));
+    click(document.querySelector('[data-chip="length"][data-value="long"]'));
+    ok('length filter', shown().join() === 'hands-breathing', shown().join());
+    const field = $('#patternSearch');
+    field.focus(); field.value = 'ghost'; field.dispatchEvent(new Event('input', { bubbles: true }));
+    ok('search keeps its field and the length filter', $('#patternSearch') === field && document.activeElement === field && !shown().length);
+    click(document.querySelector('[data-chip="length"][data-value=""]'));
+    ok('search looks through every kind', shown().includes('pulse-ghosts') && document.activeElement?.id === 'patternSearch', shown().join());
+    const chosen = S.song.sections[1].pattern;
+    click(document.querySelector('[data-like="pulse-ghosts"]'));
+    click(document.querySelector('[data-kind="liked"]'));
+    ok('favourites, without choosing the pattern', shown().join() === 'pulse-ghosts' && S.song.sections[1].pattern === chosen && $('#patternSearch').value === '');
+    click(document.querySelector('[data-like="pulse-ghosts"]'));
+    click(document.querySelector('[data-kind="hands"]'));
+    click(document.querySelector('[data-pattern="hands-comp"]'));
+    ok('a pattern brings its swing', S.song.sections[1].swing === null && /full/.test(document.querySelector('[data-swing="auto"]').textContent));
+    click(document.querySelector('[data-swing="0"]'));
+    ok('the user decides', S.song.sections[1].swing === 0);
+    click($('#undoBtn')); click($('#undoBtn'));
     click(document.querySelector('[data-mainview="chords"]'));
     ok('back to chords', !$('.work').hidden && $('#patterns').hidden);
 

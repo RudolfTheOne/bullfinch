@@ -1,83 +1,53 @@
-// Playing patterns: how the notes of a chord are played in time.
-//
-// A pattern is written as one or more lines per voice on a grid of one bar (or several):
-//   b  bass        X accent, x note, 5 the fifth above the bass, 8 an octave up
-//   c  chord       X accent, x all upper voices together
-//   a  arpeggio    1 2 3 … upper voices from the bottom; numbers past the top go on an octave higher
-// "-" holds the note before it, "." is silence, spaces are ignored. The length of a line sets the grid:
-// 16 per bar = sixteenths, 12 per bar = eighth-note triplets. Voices, not pitches, are written down, so a
-// pattern follows any chord and keeps the voice leading.
+// Playing patterns: how the notes of a chord are played in time. The patterns themselves, and how they are
+// written, are in data/patterns-library.js. They name voices and scale steps, not pitches, so a pattern
+// follows any chord and keeps the voice leading.
 
+import { PATTERNS, PATTERN_GROUPS } from './data/patterns-library.js';
+import { chordScale } from './keys.js';
+import { pc, mod } from './pitch.js';
+
+export { PATTERNS, PATTERN_GROUPS };
 export const PATTERN_KINDS = ['held', 'pulse', 'arp', 'hands'];
 export const BUSY_LEVELS = [2, 4, 8, Infinity];   // most hits per bar in each column
 export const SWING = [0, 0.5, 1];                 // straight, light, full (triplet) swing
-
-const ELECTRONIC = ['house', 'techno', 'edm', 'retro'];
-const SOULFUL = ['rnb', 'chill', 'hiphop', 'jazz'];
-const SONGS = ['pop', 'rock'];
-const HOLD = 'X--- ---- ---- ----';
-
-const P = (kind, id, name, lines, fits, { bars = 1 } = {}) => ({ kind, id, name, lines, fits, bars });
-
-export const PATTERNS = [
-  P('held', 'held', 'Whole chord', null, [...SONGS, ...SOULFUL, 'film', 'classical', 'techno', 'retro', 'breaks', 'edm', 'house', 'afrolatin']),
-  P('held', 'held-halves', 'Two halves', { b: 'X--- ---- x--- ----', c: 'X--- ---- x--- ----' }, ['pop', 'rock', 'film']),
-  P('held', 'held-bass', 'Bass moves', { b: 'X--- ---- 5--- ----', c: HOLD }, ['pop.ballad', 'film', 'classical', 'chill']),
-  P('held', 'held-push', 'Push', { b: 'X--- ---- ---- x---', c: 'X--- ---- ---- x---' }, ['pop', 'rock', 'rnb']),
-  P('held', 'held-swell', 'Swell', { b: HOLD, a: ['1--- ---- ---- ----', '.... 2--- ---- ----', '.... .... 3--- ----', '.... .... .... 4---'] }, ['film', 'chill', 'classical', 'techno']),
-  P('held', 'held-late', 'After the bass', { b: HOLD, c: '.... X--- ---- ----' }, ['rnb', 'chill', 'hiphop', 'film']),
-
-  P('pulse', 'pulse-two', 'Long and short', { b: HOLD, c: 'X--- --x- .... ....' }, ['jazz', 'house', 'afrolatin', 'hiphop']),
-  P('pulse', 'pulse-backbeat', 'Backbeat', { b: 'X--- ---- x--- ----', c: '.... X-.. .... X-..' }, ['rnb', 'hiphop', 'rock']),
-  P('pulse', 'pulse-three', 'Three hits', { b: 'X--- --x- ---- x---', c: 'X--. ..x- -... x--.' }, ['pop', 'edm', 'house', 'afrolatin']),
-  P('pulse', 'pulse-quarters', 'Quarters', { b: HOLD, c: 'X--. x--. x--. x--.' }, ['pop', 'rock', 'film', 'rnb.motown']),
-  P('pulse', 'pulse-off', 'Off-beats', { b: 'X--- ---- x--- ----', c: '..X. ..x. ..X. ..x.' }, ['house', 'retro', 'afrolatin.reggae', 'techno']),
-  P('pulse', 'pulse-stab', 'House stab', { b: 'X--. x--. x--. x--.', c: 'X..x ..x. ..x. .x..' }, ['house', 'breaks', 'edm']),
-  P('pulse', 'pulse-tresillo', 'Tresillo', { b: 'X--- ---- x--- ----', c: 'X-.x -.x- X-.x -.x-' }, ['afrolatin', 'edm', 'pop']),
-  P('pulse', 'pulse-eighths', 'Eighths', { b: HOLD, c: 'X.x. x.x. X.x. x.x.' }, ['rock', 'pop', 'retro', 'film']),
-  P('pulse', 'pulse-doowop', 'Triplets', { b: 'X-- --- X-- ---', c: 'Xxx xxx Xxx xxx' }, ['rnb.motown', 'pop.ballad', 'jazz.blues', 'rnb.gospel']),
-  P('pulse', 'pulse-gate', 'Trance gate', { b: HOLD, c: 'X.xx .xx. X.xx .xx.' }, ['techno', 'edm', 'retro']),
-  P('pulse', 'pulse-sixteenths', 'Sixteenths', { b: HOLD, c: 'Xxxx Xxxx Xxxx Xxxx' }, ['film.trailer', 'film.suspense', 'techno', 'classical']),
-
-  P('arp', 'arp-two', 'Two steps', { b: HOLD, a: '.... 1--- .... 3---' }, ['chill', 'film', 'techno.afterlife', 'classical.neoclassical']),
-  P('arp', 'arp-slow', 'Slow climb', { b: HOLD, a: '1--- 2--- 3--- 4---' }, ['film', 'chill', 'pop.ballad', 'classical']),
-  P('arp', 'arp-harp', 'Long climb', { b: HOLD + HOLD, a: '1--- 2--- 3--- 4--- 5--- 4--- 3--- 2---' }, ['film', 'classical', 'chill'], { bars: 2 }),
-  P('arp', 'arp-up', 'Up', { b: HOLD, a: '1-2- 3-4- 1-2- 3-4-' }, ['pop', 'retro', 'film', 'rock']),
-  P('arp', 'arp-updown', 'Up and down', { b: HOLD, a: '1-2- 3-4- 5-4- 3-2-' }, ['pop', 'film', 'classical', 'techno']),
-  P('arp', 'arp-down', 'Down', { b: HOLD, a: '4-3- 2-1- 4-3- 2-1-' }, ['retro', 'film', 'breaks', 'house']),
-  P('arp', 'arp-alberti', 'Alberti', { b: HOLD, a: '1-3- 2-3- 1-3- 2-3-' }, ['classical', 'film.games', 'pop.ballad']),
-  P('arp', 'arp-pluck', 'Syncopated pluck', { b: HOLD, a: '1..2 ..3. 4..3 ..2.' }, ['house', 'edm', 'pop', 'afrolatin']),
-  P('arp', 'arp-guitar', 'Fingerpicking', { b: 'X--- ---- 5--- ----', a: '..2- 3-4- ..2- 4-3-' }, ['rock.folk', 'rock.country', 'pop', 'rock.indie']),
-  P('arp', 'arp-triplet', 'Triplet roll', { b: 'X-- --- --- ---', a: '123 432 123 432' }, ['rnb.gospel', 'film.fantasy', 'classical.romantic', 'hiphop.trap']),
-  P('arp', 'arp-sixteen', 'Fast up', { b: HOLD, a: '1234 1234 1234 1234' }, ELECTRONIC),
-  P('arp', 'arp-sixteen-wave', 'Fast wave', { b: HOLD, a: '1234 5678 7654 3212' }, [...ELECTRONIC, 'film.games', 'classical.baroque']),
-  P('arp', 'arp-three-four', 'Three against four', { b: HOLD, a: '1.21 .21. 21.2 1.21' }, ['techno', 'house.melodic', 'breaks']),
-  P('arp', 'arp-chiptune', 'Chiptune', { b: 'X.x. X.x. X.x. X.x.', a: '1231 2312 3123 1231' }, ['film.games', 'retro']),
-
-  P('hands', 'hands-breath', 'Bass, then chord', { b: 'X--- ---- .... ....', c: '.... .... x--- ----' }, ['film', 'chill', 'rnb', 'classical']),
-  P('hands', 'hands-oompah', 'Oom-pah', { b: 'X--. .... 5--. ....', c: '.... x-.. .... x-..' }, ['rock.country', 'rock.folk', 'pop.musical', 'classical']),
-  P('hands', 'hands-lofi', 'Lo-fi', { b: 'X--- ---- ..x- ----', c: '.... x--- ---- ..x-' }, ['chill', 'hiphop', 'rnb']),
-  P('hands', 'hands-comp', 'Jazz comping', { b: 'X--- 5--- 8--- 5---', c: '.... ..x- .... ..x-' }, ['jazz', 'pop.musical']),
-  P('hands', 'hands-ballad', 'Ballad', { b: 'X--- ---- x--- ----', a: '..2- 3-4- ..2- 3-4-' }, ['pop.ballad', 'pop', 'rnb.gospel', 'film.emotional']),
-  P('hands', 'hands-bossa', 'Bossa', { b: 'X--- --5- 5--- --x-', c: 'x-.x -.x- ..x- .x-.' }, ['afrolatin.bossa', 'jazz', 'chill.lounge']),
-  P('hands', 'hands-dembow', 'Dembow', { b: 'X--. x--. x--. x--.', c: '...x ..x. ...x ..x.' }, ['afrolatin', 'pop.modern']),
-  P('hands', 'hands-motown', 'Motown', { b: 'X-.x x-.5 ..x- 5-..', c: '.... X-.. .... X-..' }, ['rnb', 'pop.kpop']),
-  P('hands', 'hands-rock', 'Driving bass', { b: 'X.x. x.x. x.x. x.x.', c: 'X--- ---- x--- ----' }, ['rock', 'retro', 'pop.indie']),
-  P('hands', 'hands-disco', 'Disco octaves', { b: 'X.8. x.8. x.8. x.8.', c: '..x. ..x. ..x. ..x.' }, ['rnb.disco', 'house', 'retro', 'pop.kpop']),
-  P('hands', 'hands-funk', 'Funk', { b: 'X..x ..x. ..x. 8.5.', c: '.... x..x .x.. x...' }, ['rnb.funk', 'rnb', 'hiphop.boombap']),
-  P('hands', 'hands-montuno', 'Montuno', { b: '...X --x- ...x --x-', a: '1.23 .12. 3.12 .31.' }, ['afrolatin.salsa', 'jazz']),
-  P('hands', 'hands-synth', 'Rolling bass', { b: 'X.xx .xxx X.xx .xxx', c: HOLD }, ['retro', 'techno', 'breaks', 'edm']),
-];
 
 const BY_ID = new Map(PATTERNS.map(p => [p.id, p]));
 export const DEFAULT_PATTERN = 'held';
 export const getPattern = id => BY_ID.get(id) ?? BY_ID.get(DEFAULT_PATTERN);
 
-/** A pattern lists families ("pop") or single subgenres ("pop.ballad"). */
-export const fitsGenre = (pattern, genreId) => pattern.fits.includes(genreId) || pattern.fits.includes(genreId.split('.')[0]);
+/** Swing of a section: its own setting, or with null what the pattern asks for. */
+export const swingOf = section => section.swing ?? getPattern(section.pattern).defaultSwing ?? 0;
 
-// ------------------------------------------------------------------ reading the grid
-const VELOCITY = { accent: 0.8, note: 0.66, arp: 0.68 };
+// ------------------------------------------------------------------ choosing
+const FIT_MOST = 15;
+
+/**
+ * A short list to start from: patterns tagged with the subgenre itself, then those of its family, taking
+ * turns between the kinds so that no kind crowds out the others.
+ */
+export function patternsFor(genreId, patterns = PATTERNS) {
+  const family = genreId.split('.')[0], out = [];
+  for (const tag of [genreId, family]) {
+    const queues = PATTERN_KINDS.map(kind => patterns.filter(p => p.kind === kind && p.fits.includes(tag) && !out.includes(p)));
+    while (out.length < FIT_MOST && queues.some(q => q.length)) for (const q of queues) if (q.length && out.length < FIT_MOST) out.push(q.shift());
+  }
+  return out;
+}
+
+const GROUP_NAMES = new Map(PATTERN_GROUPS.map(g => [g.id, g.name]));
+/** filter = { group, length: 'short' | 'long' | null, search }; every word of the search must match. */
+export function filterPatterns(patterns, { group = null, length = null, search = '' } = {}) {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return patterns.filter(p => {
+    if (group && p.group !== group && p.kind !== group) return false;
+    if (length && (p.bars >= 4) !== (length === 'long')) return false;
+    const text = [p.name, GROUP_NAMES.get(p.group), p.kind, ...(p.tags ?? []), ...p.fits].join(' ').toLowerCase();
+    return words.every(w => text.includes(w));
+  });
+}
+
+// ------------------------------------------------------------------ reading a pattern
+const VELOCITY = { accent: 0.8, note: 0.66, arp: 0.68, ghost: 0.42 };
 
 function parseLine(role, text, bars) {
   const cells = text.replace(/\s/g, ''), step = bars * 4 / cells.length, out = [];
@@ -86,41 +56,83 @@ function parseLine(role, text, bars) {
     if (mark === '.' || mark === '-') continue;
     let end = i + 1;
     while (cells[end] === '-') end++;
-    const velocity = mark === 'X' ? VELOCITY.accent : role === 'a' ? VELOCITY.arp : VELOCITY.note;
-    out.push({ role, mark, start: i * step, end: end * step, velocity });
+    const velocity = mark === 'X' ? VELOCITY.accent : mark === 'o' ? VELOCITY.ghost : role === 'a' ? VELOCITY.arp : VELOCITY.note;
+    out.push({ role, mark: role === 'a' ? parseInt(mark, 36) : mark.toLowerCase(), start: i * step, end: end * step, velocity });
   }
   return out;
 }
 
-const parsed = new Map();
-/** Hits of a pattern, in beats from the start of the bar; null for the plain held chord. */
+const parsed = new WeakMap();
+/** Hits of a pattern, in beats from its start: [{ role, mark, start, end, velocity }]; null = plain held chord. */
 export function patternHits(pattern) {
-  if (!pattern.lines) return null;
-  if (!parsed.has(pattern.id)) {
-    const hits = Object.entries(pattern.lines).flatMap(([role, lines]) => [lines].flat().flatMap(l => parseLine(role, l, pattern.bars)));
-    parsed.set(pattern.id, hits.sort((a, b) => a.start - b.start));
+  if (!pattern.lines && !pattern.events) return null;
+  if (!parsed.has(pattern)) {
+    const hits = pattern.events
+      ? pattern.events.map(([role, mark, start, beats, velocity]) => ({ role, mark, start, end: start + beats, velocity }))
+      : Object.entries(pattern.lines).flatMap(([role, lines]) => [lines].flat().flatMap(l => parseLine(role, l, pattern.bars)));
+    parsed.set(pattern, hits.sort((a, b) => a.start - b.start));
   }
-  return parsed.get(pattern.id);
+  return parsed.get(pattern);
 }
 
-/** Different moments per bar at which something is struck. */
+const ONE_HIT = 0.12;   // beats; notes this close together are one rolled chord, not several hits
+
+/** Moments per bar at which something is struck. */
 export function hitsPerBar(pattern) {
   const hits = patternHits(pattern);
-  return hits ? new Set(hits.map(h => h.start)).size / pattern.bars : 1;
+  if (!hits) return 1;
+  let count = 0, first = -Infinity;
+  for (const h of hits) if (h.start - first >= ONE_HIT) { count++; first = h.start; }
+  return count / pattern.bars;
 }
 export const busyLevel = pattern => BUSY_LEVELS.findIndex(most => hitsPerBar(pattern) <= most);
 
-// ------------------------------------------------------------------ playing
-function pitchesOf(hit, { bass, upper }) {
+/** Triplets already divide the beat in three; swinging them would only bend them out of shape. */
+export function isTriplet(pattern) {
+  const hits = patternHits(pattern) ?? [], near = (x, y) => Math.abs(x - y) < 0.05;
+  return hits.filter(h => near(h.start % 1, 1 / 3) || near(h.start % 1, 2 / 3)).length > hits.length / 4;
+}
+
+// ------------------------------------------------------------------ pitches
+const HIGHEST = 96, LOWEST = 28;
+const intoRange = note => { while (note > HIGHEST) note -= 12; while (note < LOWEST) note += 12; return note; };
+
+function bassPitch(mark, { bass, upper }) {
+  const fifth = upper.some(n => (n - bass - 7) % 12 === 0);
+  switch (String(mark)) {
+    case '8': return bass + 12;
+    case '-8': return bass - 12;
+    case '5': return fifth ? bass + 7 : bass;
+    case '-5': return fifth ? bass - 5 : bass;
+    default: return bass;
+  }
+}
+
+/** Without a chord and a key, the scale is guessed from the voicing. */
+function scaleFrom({ bass, upper }, context) {
+  if (context?.chord && context?.key) return { root: pc(context.chord.root), steps: chordScale(context.chord, context.key) };
+  const minor = upper.some(n => mod(n - bass, 12) === 3) && !upper.some(n => mod(n - bass, 12) === 4);
+  return { root: mod(bass, 12), steps: minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11] };
+}
+
+function pitchesOf(hit, voicing, scale) {
+  const { upper } = voicing;
   if (hit.role === 'c') return upper;
   if (hit.role === 'a') {
-    const i = Number(hit.mark) - 1;
-    return [upper[i % upper.length] + 12 * Math.floor(i / upper.length)];
+    const i = hit.mark - 1;
+    return [intoRange(upper[i % upper.length] + 12 * Math.floor(i / upper.length))];
   }
-  if (hit.mark === '8') return [bass + 12];
-  if (hit.mark === '5') return [upper.some(n => (n - bass - 7) % 12 === 0) ? bass + 7 : bass];
-  return [bass];
+  if (hit.role === 's') {
+    const { root, steps } = scale(), near = upper[0] + mod(root - upper[0] + 6, 12) - 6;   // the root closest to the lowest upper voice
+    return [intoRange(near + steps[mod(hit.mark, 7)] + 12 * Math.floor(hit.mark / 7))];
+  }
+  return [intoRange(bassPitch(hit.mark, voicing))];
 }
+
+// ------------------------------------------------------------------ playing
+const SHORTEST = 0.04;      // beats; shorter notes are dropped
+const SHORTEST_AGAIN = 0.2; // a held note is struck again on a new chord only if this much of it is left
+const EARLY = 0.08;         // a note this close before a chord change already belongs to the next chord
 
 /** Moves the off-beat eighths later: at full swing a pair of eighths becomes 2 : 1. */
 function swung(beat, amount) {
@@ -128,25 +140,53 @@ function swung(beat, amount) {
   return whole + (part < 0.5 ? part / 0.5 * middle : middle + (part - 0.5) / 0.5 * (1 - middle));
 }
 
+/** One string can only sound once: notes struck together on the same pitch merge, later ones cut earlier ones. */
+function untangle(notes) {
+  const last = new Map(), out = [];
+  for (const n of notes) {
+    const before = last.get(n.note);
+    if (before && n.start - before.start < SHORTEST) {
+      before.beats = Math.max(before.beats, n.start + n.beats - before.start);
+      before.velocity = Math.max(before.velocity, n.velocity);
+      continue;
+    }
+    if (before) before.beats = Math.min(before.beats, n.start - before.start);
+    last.set(n.note, n);
+    out.push(n);
+  }
+  return out;
+}
+
 /**
- * Notes of one chord: [{ start, beats, note, velocity }], in song time.
+ * Notes of one chord: [{ start, beats, note, velocity, bass }], in song time.
  * voicing = { bass, upper }; at = { start, beats } of the chord in the song; barOffset = its beat within
- * the section. The rhythm follows the bars of the section, so it stays even when a chord starts
- * mid-bar; notes held over the start of a chord are struck again there.
+ * the section; context = { chord, key } for patterns that use the chord's scale. The rhythm follows the
+ * bars of the section, so it stays even when a chord starts mid-bar; bass and chord notes held over the
+ * start of a chord are struck again there.
  */
-export function playChord(pattern, voicing, at, barOffset = 0, swing = 0) {
+export function playChord(pattern, voicing, at, barOffset = 0, swing = 0, context = null) {
   const hits = patternHits(pattern), end = barOffset + at.beats;
-  if (!hits) return [voicing.bass, ...voicing.upper].map(note => ({ start: at.start, beats: at.beats, note, velocity: 0.7 }));
-  const length = pattern.bars * 4, out = [];
-  for (let cycle = Math.floor(barOffset / length) * length; cycle < end; cycle += length) {
+  if (!hits) return [voicing.bass, ...voicing.upper].map((note, i) => ({ start: at.start, beats: at.beats, note, velocity: 0.7, bass: i === 0 }));
+  const length = pattern.bars * 4, out = [], amount = isTriplet(pattern) ? 0 : swing;
+  let known = null;
+  const scale = () => known ??= scaleFrom(voicing, context);
+  // One cycle earlier too: its last notes may ring into this chord or announce it.
+  for (let cycle = Math.max(0, Math.floor(barOffset / length) - 1) * length; cycle < end; cycle += length) {
     for (const hit of hits) {
       let from = cycle + hit.start;
-      const to = Math.min(cycle + hit.end, end);
-      if (from < barOffset && hit.role !== 'a') from = barOffset;
-      if (from < barOffset || to - from < 0.2) continue;
-      const start = swung(from, swing), stop = to === end ? end : swung(to, swing);
-      for (const note of pitchesOf(hit, voicing)) out.push({ start: at.start + start - barOffset, beats: stop - start, note, velocity: hit.velocity });
+      const ends = cycle + hit.end, to = Math.min(ends, end);
+      if (from >= end - EARLY && ends > end + SHORTEST) continue;
+      let shortest = SHORTEST;
+      if (from < barOffset) {
+        const early = barOffset - from <= EARLY;
+        if (hit.role !== 'b' && hit.role !== 'c' && !early) continue;
+        if (!early) shortest = SHORTEST_AGAIN;
+        from = barOffset;
+      }
+      if (to - from < shortest - 1e-9) continue;
+      const start = swung(from, amount), stop = to === end ? end : swung(to, amount);
+      for (const note of pitchesOf(hit, voicing, scale)) out.push({ start: at.start + start - barOffset, beats: stop - start, note, velocity: hit.velocity, bass: hit.role === 'b' });
     }
   }
-  return out.sort((a, b) => a.start - b.start || a.note - b.note);
+  return untangle(out.sort((a, b) => a.start - b.start || a.note - b.note)).filter(n => n.beats >= SHORTEST / 2);
 }

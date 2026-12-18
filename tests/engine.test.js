@@ -3,18 +3,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseNote, noteName, pc, midiName } from '../web/engine/pitch.js';
-import { parseChord, chordSymbol, chordTones } from '../web/engine/chords.js';
-import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey } from '../web/engine/keys.js';
+import { parseChord, chordSymbol, chordTones, makeChord, QUALITIES } from '../web/engine/chords.js';
+import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey, chordScale, allKeys } from '../web/engine/keys.js';
 import { brightness, brightnessToZ, colourScore, colourTerm, positionScore, wInterval, W_CONSTRAINTS, BRIGHTNESS_W } from '../web/engine/brightness.js';
 import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/tension.js';
 import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
 import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
-import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence } from '../web/engine/song.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded } from '../web/engine/demo.js';
-import { PATTERNS, PATTERN_KINDS, getPattern, playChord, patternHits, hitsPerBar, busyLevel, fitsGenre } from '../web/engine/patterns.js';
+import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet } from '../web/engine/patterns.js';
 import { styleOf } from '../web/engine/progressions.js';
 import { parseRoman } from '../web/engine/idioms.js';
 
@@ -289,7 +289,6 @@ test('state round-trips through JSON', () => {
 
 // ---------------------------------------------------------------- comparison with listener data
 import { LAHDELMA_EEROLA_2016 } from '../web/engine/data/lahdelma-eerola-2016.js';
-import { makeChord } from '../web/engine/chords.js';
 
 function spearman(a, b) {
   const rank = v => { const s = [...v].map((x, i) => [x, i]).sort((p, q) => p[0] - q[0]); const r = []; s.forEach(([, i], k) => { r[i] = k + 1; }); return r; };
@@ -554,18 +553,39 @@ const AM = { bass: 45, upper: [57, 60, 64] };   // A · A C E
 const played = (id, at, offset, swing) => playChord(getPattern(id), AM, at, offset, swing);
 const brief = notes => notes.map(n => `${n.note}@${+n.start.toFixed(3)}+${+n.beats.toFixed(3)}`).join(' ');
 
-test('patterns: every one fills whole bars, and each genre and kind has a choice', () => {
-  assert.equal(new Set(PATTERNS.map(p => p.id)).size, PATTERNS.length);
+test('pattern library: every entry is complete and playable', () => {
+  assert.equal(new Set(PATTERNS.map(p => p.id)).size, PATTERNS.length, 'ids are unique');
   for (const p of PATTERNS) {
-    assert.ok(PATTERN_KINDS.includes(p.kind), p.id);
+    assert.ok(PATTERN_KINDS.includes(p.kind) && PATTERN_GROUPS.some(g => g.id === p.group && g.kind === p.kind), p.id);
+    assert.ok([0.5, 1, 2, 4, 8].includes(p.bars), p.id);
+    assert.ok([undefined, 0.5, 1].includes(p.defaultSwing), p.id);
     for (const line of Object.values(p.lines ?? {}).flat()) assert.ok([12, 16].includes(line.replace(/\s/g, '').length / p.bars), `${p.id}: ${line}`);
-    for (const key of p.fits) assert.ok(GENRE_FAMILIES.some(f => f.id === key || f.subgenres.some(s => s.id === key)), `${p.id}: ${key}`);
-  }
-  for (const f of GENRE_FAMILIES) for (const s of f.subgenres) {
-    const fitting = PATTERNS.filter(p => fitsGenre(p, s.id));
-    assert.ok(fitting.length >= 5 && new Set(fitting.map(p => p.kind)).size >= 3, `${s.id}: ${fitting.length}`);
+    for (const [role, mark, start, beats, velocity] of p.events ?? []) {
+      assert.ok({ b: ['x', '5', '8', '-5', '-8'].includes(mark), c: mark === 'x', a: Number.isInteger(mark) && mark >= 1, s: Number.isInteger(mark) }[role], `${p.id}: ${role} ${mark}`);
+      assert.ok(start >= 0 && start < p.bars * 4 && beats >= 0.04 && velocity > 0 && velocity <= 1, `${p.id}: ${start} ${beats} ${velocity}`);
+    }
+    for (const tag of p.fits) assert.ok(GENRE_FAMILIES.some(f => f.id === tag || f.subgenres.some(s => s.id === tag)), `${p.id}: ${tag}`);
   }
   for (const kind of PATTERN_KINDS) assert.ok(new Set(PATTERNS.filter(p => p.kind === kind).map(busyLevel)).size >= 2, kind);
+});
+
+test('pattern lists: 10 to 15 for every genre, its own first, every kind present', () => {
+  for (const f of GENRE_FAMILIES) for (const { id } of f.subgenres) {
+    const list = patternsFor(id);
+    assert.ok(list.length >= 10 && list.length <= 15, `${id}: ${list.length}`);
+    assert.equal(new Set(list.map(p => p.kind)).size, 4, id);
+    const exact = list.map(p => p.fits.includes(id));
+    assert.ok(exact.lastIndexOf(true) < exact.filter(Boolean).length, id + ': exact matches come first');
+  }
+});
+
+test('pattern filters: group, length and every word of the search', () => {
+  const ids = filter => filterPatterns(PATTERNS, filter).map(p => p.id);
+  assert.ok(ids({ length: 'long' }).length && ids({ length: 'long' }).every(id => getPattern(id).bars >= 4));
+  assert.deepEqual(ids({ search: 'ballad BREATHING' }), ['hands-breathing']);
+  assert.ok(ids({ search: 'ghost' }).includes('pulse-ghosts'));
+  assert.ok(ids({ group: 'jazz' }).every(id => getPattern(id).group === 'jazz'));
+  assert.equal(ids({}).length, PATTERNS.length);
 });
 
 test('patterns: voices, not pitches', () => {
@@ -579,7 +599,7 @@ test('patterns: the rhythm follows the bar when a chord starts in the middle of 
   assert.equal(brief(played('held-bass', { start: 2, beats: 2 }, 2).filter(n => n.note < 57)), '52@2+2');
   assert.equal(brief(played('pulse-quarters', { start: 2, beats: 2 }, 2).filter(n => n.note <= 45)), '45@2+2', 'the held bass is struck again');
   for (const p of PATTERNS) for (const beats of [1, 2, 3, 4, 8]) for (const offset of [0, 1, 2, 3]) {
-    for (const n of playChord(p, AM, { start: 10, beats }, offset, 1)) assert.ok(n.start >= 10 - 1e-9 && n.start + n.beats <= 10 + beats + 1e-9 && n.beats > 0.05, p.id);
+    for (const n of playChord(p, AM, { start: 10, beats }, offset, 1)) assert.ok(n.start >= 10 - 1e-9 && n.start + n.beats <= 10 + beats + 1e-9 && n.beats >= 0.02, p.id);
   }
 });
 
@@ -598,4 +618,90 @@ test('compiled song: sections keep their range whatever the pattern', () => {
   assert.ok(c.notes.length > plain.notes.length);
   assert.ok(c.notes.every((n, i) => !i || n[0] >= c.notes[i - 1][0]), 'sorted');
   assert.equal(fromJSON(toJSON(song)).sections[1].pattern, 'arp-updown');
+});
+
+const custom = (events, more = {}) => ({ id: 'test', name: 'Test', kind: 'arp', fits: [], bars: 1, events, ...more });
+const notesFor = (events, { at = { start: 0, beats: 4 }, offset = 0, swing = 0, voicing = AM, context = null, ...more } = {}) => playChord(custom(events, more), voicing, at, offset, swing, context);
+
+test('pattern events: free timing and a velocity of their own; very short notes survive', () => {
+  const notes = notesFor([['a', 1, 0.02, 0.05, 0.35], ['a', 2, 0.07, 0.04, 0.98], ['a', 3, 1, 0.03, 0.7]]);
+  assert.deepEqual(notes.map(n => [n.note, n.start, +n.beats.toFixed(3), n.velocity]), [[57, 0.02, 0.05, 0.35], [60, 0.07, 0.04, 0.98]], 'only the note under 0.04 beat is dropped');
+});
+
+test('pattern voices: numbers from 10 up, and nothing above 96 or below 28', () => {
+  const high = notesFor([['a', 10, 0, 1, 0.7], ['a', 12, 1, 1, 0.7], ['a', 13, 2, 1, 0.7]], { voicing: { bass: 60, upper: [72, 76, 79] } });
+  assert.deepEqual(high.map(n => n.note), [96, 91, 96], '108, 115 and 120 come down by octaves');
+  const low = notesFor([['b', '-8', 0, 1, 0.7], ['b', '5', 1, 1, 0.7], ['b', '8', 2, 1, 0.7], ['b', '-5', 3, 1, 0.7]], { voicing: { bass: 36, upper: [60, 64, 67] } });
+  assert.deepEqual(low.map(n => n.note), [36, 43, 48, 31]);
+  const diminished = notesFor([['b', '5', 0, 1, 0.7], ['b', '-5', 1, 1, 0.7]], { voicing: { bass: 47, upper: [59, 62, 65] } });
+  assert.deepEqual(diminished.map(n => n.note), [47, 47], 'without a perfect fifth the bass stays on its note');
+});
+
+test('chord scale: the key, corrected by the chord', () => {
+  const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const on = (chord, key) => chordScale(C(chord), K(key)).map(s => NAMES[(s + pc(C(chord).root)) % 12]).join(' ');
+  assert.equal(on('Dm7', 'C'), 'D E F G A B C');
+  assert.equal(on('D7', 'C'), 'D E Gb G A B C', 'secondary dominant');
+  assert.equal(on('Fm', 'C'), 'F G Ab Bb C D Eb', 'borrowed from C minor');
+  assert.equal(on('E7', 'Am'), 'E F Ab A B C D', 'harmonic minor on V');
+  assert.equal(on('D', 'Am'), 'D E Gb G A B C', 'Dorian IV');
+  for (const key of allKeys()) for (const q of Object.keys(QUALITIES)) for (const root of ['C', 'C#', 'Db', 'E', 'F#', 'Gb', 'G', 'Ab', 'Bb', 'B']) {
+    const steps = chordScale(makeChord(parseNote(root), q), key);
+    assert.ok(steps[0] === 0 && steps[6] < 12 && steps.every((s, i) => !i || s > steps[i - 1]), `${keyName(key)} ${root}${q}: ${steps}`);
+    for (const tone of QUALITIES[q].tones) assert.ok(steps.includes(tone.semis % 12), `${root}${q} keeps its notes`);
+  }
+});
+
+test('scale steps in a pattern: signed, across octaves, with a fallback', () => {
+  const steps = [['s', 0, 0, 1, 0.7], ['s', 2, 1, 1, 0.7], ['s', 7, 2, 1, 0.7], ['s', -1, 3, 1, 0.7]];
+  assert.deepEqual(notesFor(steps, { voicing: { bass: 50, upper: [62, 66, 69] }, context: { chord: C('D7'), key: K('C') } }).map(n => n.note), [62, 66, 74, 60]);
+  assert.deepEqual(notesFor(steps).map(n => n.note), [57, 60, 69, 55], 'no context: A minor is read from the voicing');
+});
+
+test('chord changes: early notes go to the next chord, tails do not stutter', () => {
+  const early = [['a', 1, 3.97, 1, 0.7]], two = { bars: 2 };
+  assert.equal(notesFor(early, two).length, 0);
+  assert.deepEqual(notesFor(early, { ...two, at: { start: 4, beats: 4 }, offset: 4 }).map(n => [n.start, n.note]), [[4, 57]]);
+  assert.equal(notesFor([['c', 'x', 3, 1.1, 0.7]], { ...two, at: { start: 4, beats: 4 }, offset: 4 }).length, 0, 'a short overlap is not struck again');
+  assert.equal(notesFor([['c', 'x', 0, 8, 0.7]], { ...two, at: { start: 4, beats: 4 }, offset: 4 }).length, 3, 'a held chord is');
+});
+
+test('the same pitch never sounds twice at once', () => {
+  const notes = notesFor([['c', 'x', 0, 4, 0.5], ['a', 1, 0, 1, 0.9], ['a', 2, 2, 1, 0.8]]);
+  assert.deepEqual(notes.map(n => [n.note, n.start, n.beats, n.velocity]), [[57, 0, 4, 0.9], [60, 0, 2, 0.5], [64, 0, 4, 0.5], [60, 2, 1, 0.8]]);
+});
+
+test('pattern length: half a bar repeats, 8 bars run on across chords', () => {
+  const half = playChord(getPattern('pulse-heartbeat'), AM, { start: 0, beats: 4 }).filter(n => n.bass);
+  assert.deepEqual(half.map(n => n.start), [0, 2]);
+  assert.equal(hitsPerBar(getPattern('pulse-heartbeat')), 4);
+  const bar = n => [['a', 1, n * 4, 1, 0.7]], long = { bars: 8, events: Array.from({ length: 8 }, (_, n) => bar(n)[0]).slice(6) };
+  assert.equal(notesFor(long.events, { bars: 8, at: { start: 0, beats: 24 } }).length, 0);
+  assert.deepEqual(notesFor(long.events, { bars: 8, at: { start: 24, beats: 4 }, offset: 24 }).map(n => n.start), [24]);
+});
+
+test('density counts a rolled chord as one hit', () => {
+  const rolled = custom([['b', 'x', 0, 4, 0.7], ['a', 1, 0.04, 3, 0.6], ['a', 2, 0.08, 3, 0.6], ['a', 3, 0.11, 3, 0.6], ['a', 4, 2, 1, 0.6]]);
+  assert.equal(hitsPerBar(rolled), 2);
+  assert.equal(hitsPerBar(getPattern('held-rolled')), 1);
+  assert.equal(hitsPerBar(getPattern('arp-sixteen')), 16);
+});
+
+test('swing: the section decides, else the pattern; triplets stay as they are', () => {
+  assert.equal(swingOf({ pattern: 'hands-comp', swing: null }), 1);
+  assert.equal(swingOf({ pattern: 'hands-comp', swing: 0 }), 0);
+  assert.equal(swingOf({ pattern: 'arp-up', swing: null }), 0);
+  assert.ok(isTriplet(getPattern('arp-triplet')) && !isTriplet(getPattern('arp-up')));
+  const starts = swing => played('arp-triplet', { start: 0, beats: 4 }, 0, swing).map(n => n.start);
+  assert.deepEqual(starts(1), starts(0));
+  const old = JSON.parse(toJSON(demoSong()));
+  old.version = 1; old.sections.forEach(s => { s.swing = 0; });
+  assert.equal(fromJSON(old).sections[0].swing, null, 'older songs had 0 without anyone choosing it');
+});
+
+test('playing from the middle of a section keeps the place in a long pattern', () => {
+  const song = demoSong();
+  song.sections[1].pattern = 'hands-breathing';
+  const whole = notesOf(song, timeline(song, { sectionIdx: 1 }).events), later = notesOf(song, timeline(song, { sectionIdx: 1, startIdx: 2 }).events);
+  assert.deepEqual(later.slice(0, 6).map(n => [n.start, n.note]), whole.filter(n => n.start >= 8).slice(0, 6).map(n => [n.start - 8, n.note]));
 });

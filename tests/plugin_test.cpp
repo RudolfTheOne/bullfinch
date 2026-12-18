@@ -187,6 +187,17 @@ void testPolyphony (int blockSize)
     check (rig.balanced(), "no note hangs" + label);
 }
 
+/** Grace notes and staccato plucks, as short as patterns allow (0.04 beat), with their own loudness. */
+void testShortNotes (int blockSize)
+{
+    Rig rig (blockSize);
+    rig.plugin.setSong ("{}", juce::JSON::parse (R"({ "sections": [{ "start": 0, "beats": 4 }],
+        "notes": [[0, 0.04, 60, 0.35], [0.04, 0.04, 64, 0.98], [0.08, 0.04, 60, 0.5]] })"));
+    rig.transport.playing = true;
+    rig.run (0.5);
+    check (rig.onsets() == "60@0 64@960 60@1920" && rig.balanced(), "very short notes play and end (block " + juce::String (blockSize) + "): " + rig.onsets());
+}
+
 void testPreviewAndAudition()
 {
     Rig rig (256);
@@ -269,6 +280,7 @@ int main()
     {
         testFollowing (blockSize);
         testPolyphony (blockSize);
+        testShortNotes (blockSize);
     }
 
     testPreviewAndAudition();

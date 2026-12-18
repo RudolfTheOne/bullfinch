@@ -82,7 +82,8 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 | `src` | The JUCE plugin: transport, MIDI, piano, saved state. It knows notes, not chords. |
 | `tests` | Tests for the engine (Node) and the plugin (C++). |
 
-New playing patterns are easy to add: `web/engine/patterns.js` writes them as short lines of text.
+New playing patterns are easy to add: `web/engine/data/patterns-library.js` describes both ways to write them,
+as a grid of text or as notes with free timing and loudness. Please add only patterns you made yourself.
 
 All music theory lives in JavaScript. The plugin receives finished notes and stores them with the project,
 so it keeps playing when its window is closed.

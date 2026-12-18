@@ -3,7 +3,8 @@
 // Song    { format, version, title, tempo, genre, sections: [Section] }  — sections in play order
 // Section { id, kind, name, key, repeats, texture, pattern, swing, chords: [Chord], arrival }
 //           repeats = the same chords played N times; arrival = the modulation that leads in;
-//           pattern = id from patterns.js (null = held chords), swing = 0..1.
+//           pattern = id from patterns.js (null = held chords), swing = 0..1
+//           (null = what the pattern asks for).
 // Chord   { id, root, q, bass, beats, tex }  — beats in quarter notes.
 
 import { makeChord, chordSymbol, newChordId } from './chords.js';
@@ -14,10 +15,10 @@ import { phraseState } from './phrase.js';
 import { tension, isDramatic } from './tension.js';
 import { brightness, brightnessToZ } from './brightness.js';
 import { getGenre, DEFAULT_GENRE_ID } from './genres.js';
-import { getPattern, playChord } from './patterns.js';
+import { getPattern, playChord, swingOf } from './patterns.js';
 
 export const FORMAT = 'bullfinch-song';
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const SECTION_KINDS = ['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'];
 export const MAX_SECTION_BEATS = 64; // 16 bars of 4/4
 export const MAX_BEATS_PER_CHORD = 16;
@@ -27,7 +28,7 @@ const newSectionId = () => 's' + Date.now().toString(36) + (secCounter++).toStri
 
 export function makeSection(kind, key, chords = [], opts = {}) {
   return { id: newSectionId(), kind, name: opts.name ?? null, key: { tonic: { ...key.tonic }, mode: key.mode },
-    repeats: opts.repeats ?? 1, texture: opts.texture ?? 1, pattern: null, swing: 0, chords, arrival: null };
+    repeats: opts.repeats ?? 1, texture: opts.texture ?? 1, pattern: null, swing: null, chords, arrival: null };
 }
 
 export function emptySong(genreId = DEFAULT_GENRE_ID) {
@@ -168,16 +169,12 @@ export function timeline(song, { mode = 'song', sectionIdx = 0, startPart = 'bod
   return { events, totalBeats: beat };
 }
 
-/** Notes of a section's events in its playing pattern. Every pass restarts the pattern. */
+/** Notes of a section's events in its playing pattern. Every pass starts the pattern again. */
 function sectionNotes(section, events) {
-  const pattern = getPattern(section.pattern);
-  let pass = 0, offset = 0;
-  return events.flatMap(e => {
-    if (e.pass !== pass) { pass = e.pass; offset = 0; }
-    const at = { start: e.startBeat, beats: e.beats }, barOffset = offset;
-    offset += e.beats;
-    return e.voicing ? playChord(pattern, e.voicing, at, barOffset, section.swing) : [];
-  });
+  const pattern = getPattern(section.pattern), swing = swingOf(section);
+  const offsets = section.chords.map((_, i) => section.chords.slice(0, i).reduce((sum, c) => sum + c.beats, 0));
+  return events.flatMap(e => e.voicing
+    ? playChord(pattern, e.voicing, { start: e.startBeat, beats: e.beats }, offsets[e.idx], swing, { chord: e.eff, key: section.key }) : []);
 }
 
 /** Notes of timeline events, for playback: [{ start, beats, note, velocity }]. */
@@ -252,7 +249,10 @@ export function fromJSON(text) {
   if (o.version > FORMAT_VERSION) throw new Error('File is from a newer version (' + o.version + ')');
   for (const s of o.sections) {
     s.chords.forEach(c => { c.id ||= newChordId(); c.beats ||= 4; });
-    s.repeats ||= 1; s.texture ??= 1; s.arrival ??= null; s.pattern ??= null; s.swing ??= 0;
+    s.repeats ||= 1; s.texture ??= 1; s.arrival ??= null; s.pattern ??= null;
+    // Before version 2 every section had a swing, and 0 only meant that nobody had chosen one.
+    if (o.version < 2 && !s.swing) s.swing = null;
+    s.swing ??= null;
   }
   return o;
 }

@@ -84,6 +84,31 @@ export function inKey(ch, key) {
   return tones.every(t => notes.some(n => sameNote(n, t)));
 }
 
+// ---------------------------------------------------------------- scale of a chord
+/**
+ * Seven steps of the scale that fits a chord in a key, in semitones above its root: [0, …, < 12].
+ * It is the key's own scale with the chord's own notes put in place of the steps they are spelled on: D7
+ * in C brings its F♯, E7 in A minor its G♯, D in A minor its F♯ (Dorian), so a passing note never clashes
+ * with the chord. Chords borrowed from minor, and a major tonic in minor, take the whole parallel scale.
+ */
+export function chordScale(chord, key) {
+  const parallel = { tonic: key.tonic, mode: key.mode === 'major' ? 'minor' : 'major' };
+  const borrowed = !inKey(chord, key) && inKey(chord, parallel) && (key.mode === 'major' || sameNote(chord.root, key.tonic));
+  const base = scale(borrowed ? parallel : key);
+  const root = pc(chord.root), steps = Array(7).fill(null);
+  for (const tone of QUALITIES[chord.q].tones) steps[mod(tone.steps, 7)] ??= mod(tone.semis, 12);
+  for (let step = 1; step < 7; step++) {
+    if (steps[step] != null) continue;
+    let next = step + 1;
+    while (next < 7 && steps[next] == null) next++;
+    // Room must be left for the steps up to the next chord note.
+    const low = steps[step - 1] + 1, high = (next < 7 ? steps[next] : 12) - (next - step);
+    const own = mod(pc(base.find(n => n.l === mod(chord.root.l + step, 7))) - root, 12);
+    steps[step] = Math.max(low, Math.min(high, own));
+  }
+  return steps;
+}
+
 // ---------------------------------------------------------------- roman numerals
 const NUM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
