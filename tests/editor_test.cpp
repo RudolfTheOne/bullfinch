@@ -27,6 +27,8 @@ public:
     EditorTest()
     {
         settings.deleteRecursively();
+        settings.getChildFile ("patterns").createDirectory();
+        settings.getChildFile ("patterns/mine.json").replaceWithText (R"([{ "id": "my-own", "name": "My own", "kind": "pulse", "lines": { "c": "X... x... X... x..." } }])");
         createPlugin();
         openEditor();
         startTimer (10);
@@ -67,6 +69,9 @@ public:
         });
         addStep ("a state loaded by the host appears", "window.__bullfinch.S.song.sections.length > 1", [this] { openEditor(); return true; });
         addStep ("a reopened window shows the same song", "!!window.__bullfinch && window.__bullfinch.S.song.sections.length > 1 && window.__bullfinch.S.playMode === 'song'");
+        addStep ("patterns from the user's folder are listed", "document.querySelector('[data-mainview=patterns]').click() || document.querySelector('[data-kind=mine]').click()"
+                 " || !!document.querySelector('[data-pattern=my-own]')");
+        addStep ("back to what fits the genre", "document.querySelector('[data-kind=arp]').click() || true");
         addStep ("a pattern changes the notes", "document.querySelector('[data-mainview=patterns]').click() || document.querySelector('[data-pattern=arp-up]').click() || true", [this]
         {
             return plugin->getSavedState().song.contains ("arp-up");

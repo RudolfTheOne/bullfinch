@@ -19,7 +19,7 @@ import { renderSectionMap, renderStageHead, renderTexture, renderEditor, renderS
 import { genreDemo } from '../engine/demo.js';
 import { renderSampler } from './sampler.js';
 import { renderPatterns, renderPatternColumns, renderViewBar } from './patterns.js';
-import { getPattern } from '../engine/patterns.js';
+import { getPattern, addUserPatterns } from '../engine/patterns.js';
 import { createHost } from '../audio/host.js';
 import { sectionName } from './names.js';
 import { installTooltips } from './tooltip.js';
@@ -458,7 +458,7 @@ function drawViewBar() {
 
 function patternState() {
   const section = sec(), voicing = voiceSong(S.song)[S.si].body[0];
-  return { song: S.song, section, kind: S.patternKind, filter: S.patternFilter, favourites: S.favourites,
+  return { song: S.song, section, kind: S.patternKind, filter: S.patternFilter, favourites: S.favourites, canAdd: !!host.openPatternsFolder,
     preview: voicing ? { voicing, context: { chord: eff(section.chords[0], section), key: section.key } } : null };
 }
 function renderPatternView() {
@@ -751,7 +751,8 @@ function bind() {
     } else if (swing) {
       commit(() => { sec().swing = swing === 'auto' ? null : +swing; });
       auditionPattern(sec().pattern);
-    } else if (pattern) commit(() => { sec().pattern = pattern; });
+    } else if (hit('patternfolder')) host.openPatternsFolder();
+    else if (pattern) commit(() => { sec().pattern = pattern; });
     else if (hit('patternall')) {
       const { pattern: id, swing: amount } = sec();
       commit(() => { for (const s of S.song.sections) { s.pattern = id; s.swing = amount; } }, t('pat.usedAll', { name: getPattern(id).name }));
@@ -1224,6 +1225,7 @@ function usePlayback({ mode, section, follow, repeat, piano }) {
 }
 export async function boot() {
   const initial = await host.init();
+  const { problems } = addUserPatterns(initial.userPatterns ?? []);   // before the song, which may use them
   installTooltips();
   installCvdFilters();
   const params = new URLSearchParams(location.search);
@@ -1247,6 +1249,7 @@ export async function boot() {
   if (params.get('cvd')) S.cvd = params.get('cvd');
   if (song && initial.playback) usePlayback(initial.playback);
   if (initial.isLastSong && song) S.message = t('file.lastSong');
+  if (problems.length) S.message = t('pat.loadProblems', { n: problems.length, first: problems[0] });
   bind();
   persist();
   render();

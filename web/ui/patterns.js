@@ -93,18 +93,19 @@ export function renderViewBar({ song, section, view, nodes, clip }) {
     ${clip ? renderClip(song.sections.indexOf(section), t('midi.drag'), clip.range, clip.notes) : ''}`;
 }
 
-/** kind: one of PATTERN_KINDS, 'fit' for those that suit the genre, or 'liked' for favourites. */
+/** kind: one of PATTERN_KINDS, 'fit' for those that suit the genre, 'liked' for favourites, 'mine' for the user's own. */
 function patternsOf(kind, genreId, favourites) {
-  return kind === 'fit' ? patternsFor(genreId) : kind === 'liked' ? PATTERNS.filter(p => favourites.has(p.id)) : PATTERNS.filter(p => p.kind === kind);
+  return kind === 'fit' ? patternsFor(genreId) : kind === 'mine' ? PATTERNS.filter(p => p.own) : kind === 'liked' ? PATTERNS.filter(p => favourites.has(p.id)) : PATTERNS.filter(p => p.kind === kind);
 }
 
 /** The columns only: the search redraws them while the field keeps the focus. */
 export function renderPatternColumns({ song, section, preview, kind, filter, favourites }) {
+  if (kind === 'mine' && !filter.search && !PATTERNS.some(p => p.own)) return `<div class="busy-none"><p>${esc(t('pat.mineEmpty'))}</p><button data-patternfolder="1">${esc(t('pat.openFolder'))}</button></div>`;
   // A search looks through the whole library, whatever kind is open.
   const from = filter.search ? PATTERNS : patternsOf(kind, song.genre, favourites);
   const shown = filterPatterns(from, filter.search ? { search: filter.search, length: filter.length } : filter);
   if (!shown.length) return `<p class="busy-none">${esc(t(kind === 'liked' && !filter.search && !favourites.size ? 'pat.noFavourites' : 'pat.nothing'))}</p>`;
-  const options = { preview: preview ?? FALLBACK, current: getPattern(section.pattern), favourites, showKind: kind === 'fit' || kind === 'liked' || !!filter.search };
+  const options = { preview: preview ?? FALLBACK, current: getPattern(section.pattern), favourites, showKind: ['fit', 'liked', 'mine'].includes(kind) || !!filter.search };
   return BUSY_LEVELS.map((_, level) => {
     const cards = shown.filter(p => busyLevel(p) === level);
     return `<section class="busy-col"><header><b>${esc(t('pat.busy.' + level))}</b><span>${esc(t('pat.hits.' + level))}</span><i class="beats-mark">${'<s></s>'.repeat([1, 4, 8, 16][level])}</i></header>
@@ -129,11 +130,12 @@ function renderFilters({ song, kind, filter, favourites }) {
  * filter = { group, length, search }; favourites = Set of pattern ids.
  */
 export function renderPatterns(state) {
-  const { song, section, kind, favourites } = state;
+  const { song, section, kind, favourites, canAdd } = state;
   const genre = getGenre(song.genre), current = getPattern(section.pattern);
   const entry = (k, icon, name, what) => `<button class="kind${k === kind ? ' on' : ''}" data-kind="${k}" aria-pressed="${k === kind}">
       <span class="kind-icon">${icon}</span><span class="kind-text"><b>${esc(name)}</b><span>${esc(what)}</span></span><span class="kind-count">${patternsOf(k, song.genre, favourites).length}</span></button>`;
   const kinds = entry('fit', '♪', t('pat.fits', { genre: genre.name }), t('pat.kindWhat.fit')) + entry('liked', '★', t('pat.favourites'), t('pat.kindWhat.liked'))
+    + (canAdd ? entry('mine', '✎', t('pat.mine'), t('pat.kindWhat.mine')) : '')
     + PATTERN_KINDS.map(k => entry(k, drawing(getPattern(ICONS[k]), FALLBACK, 30), t('pat.kind.' + k), t('pat.kindWhat.' + k))).join('');
   const choice = (value, label) => `<button class="${section.swing === value ? 'on' : ''}" data-swing="${value ?? 'auto'}">${esc(label)}</button>`;
   return `<div class="pat-head">
@@ -141,5 +143,5 @@ export function renderPatterns(state) {
       <span class="seg" data-tip="${esc(t('pat.swingTip'))}"><span class="seg-label">${esc(t('pat.swing'))}</span>${choice(null, t('pat.swingAuto', { swing: t('pat.swing.' + SWING.indexOf(swingOf({ ...section, swing: null }))) }))}${SWING.map((v, i) => choice(v, t('pat.swing.' + i))).join('')}</span>
       <button data-patternall="1">${esc(t('pat.useAll'))}</button></div>
     <div class="pat-body"><nav class="pat-kinds"><h3><i>1</i>${esc(t('pat.askKind'))}</h3>${kinds}</nav>
-      <div class="pat-busy"><h3><i>2</i>${esc(t('pat.askBusy'))}<span>${esc(t('pat.how'))}</span></h3>${renderFilters(state)}<div class="busy-cols">${renderPatternColumns(state)}</div></div></div>`;
+      <div class="pat-busy"><h3><i>2</i>${esc(t('pat.askBusy'))}<span>${esc(t('pat.how'))}</span></h3>${renderFilters(state)}${kind === 'mine' && PATTERNS.some(p => p.own) ? `<p class="pat-folder"><button data-patternfolder="1">${esc(t('pat.openFolder'))}</button> ${esc(t('pat.folderNote'))}</p>` : ''}<div class="busy-cols">${renderPatternColumns(state)}</div></div></div>`;
 }

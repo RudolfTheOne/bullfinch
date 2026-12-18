@@ -12,11 +12,67 @@ export const BUSY_LEVELS = [2, 4, 8, Infinity];   // most hits per bar in each c
 export const SWING = [0, 0.5, 1];                 // straight, light, full (triplet) swing
 
 const BY_ID = new Map(PATTERNS.map(p => [p.id, p]));
+const GROUP_NAMES = new Map(PATTERN_GROUPS.map(g => [g.id, g.name]));
 export const DEFAULT_PATTERN = 'held';
 export const getPattern = id => BY_ID.get(id) ?? BY_ID.get(DEFAULT_PATTERN);
 
 /** Swing of a section: its own setting, or with null what the pattern asks for. */
 export const swingOf = section => section.swing ?? getPattern(section.pattern).defaultSwing ?? 0;
+
+// ------------------------------------------------------------------ patterns of the user
+const MARKS = {
+  b: m => ['x', '5', '8', '-5', '-8'].includes(m), c: m => m === 'x',
+  a: m => Number.isInteger(m) && m >= 1, s: m => Number.isInteger(m),
+};
+const isText = (x, most) => typeof x === 'string' && x.length > 0 && x.length <= most;
+
+/** What is wrong with a pattern, or null. The format is described in data/patterns-library.js. */
+export function patternProblem(p) {
+  if (!p || typeof p !== 'object' || !/^[\w-]{1,80}$/.test(p.id ?? '')) return 'id must be letters, digits, - or _';
+  if (!isText(p.name, 80)) return 'name is missing';
+  if (!PATTERN_KINDS.includes(p.kind)) return 'kind must be one of ' + PATTERN_KINDS.join(', ');
+  if (!/^[\w-]{1,40}$/.test(p.group ?? '')) return 'group is missing';
+  if (![0.5, 1, 2, 4, 8].includes(p.bars)) return 'bars must be 0.5, 1, 2, 4 or 8';
+  if (![undefined, 0, 0.5, 1].includes(p.defaultSwing)) return 'defaultSwing must be 0, 0.5 or 1';
+  if (![p.fits, p.tags ?? []].every(list => Array.isArray(list) && list.every(x => typeof x === 'string'))) return 'fits and tags must be lists of words';
+  if (p.events) {
+    if (!Array.isArray(p.events) || !p.events.length) return 'events are empty';
+    const bad = p.events.find(e => !Array.isArray(e) || !MARKS[e[0]]?.(e[1]) || !(e[2] >= 0 && e[2] < p.bars * 4) || !(e[3] > 0 && e[3] <= 64) || !(e[4] > 0 && e[4] <= 1));
+    return bad ? 'not a valid event: ' + JSON.stringify(bad) : null;
+  }
+  if (p.lines) {
+    const ok = Object.entries(p.lines).every(([role, lines]) => ['a', 'b', 'c'].includes(role)
+      && [lines].flat().every(l => typeof l === 'string' && [12, 16].includes(l.replace(/\s/g, '').length / p.bars)));
+    return ok ? null : 'a line must have 16 or 12 characters a bar';
+  }
+  return p.id === DEFAULT_PATTERN ? null : 'lines or events are missing';
+}
+
+/**
+ * Adds the user's patterns to the library, in memory only. files = texts of JSON files, each a list of
+ * patterns or { groups, patterns }. Returns { added, problems: [text] }; a bad entry never stops the rest.
+ */
+export function addUserPatterns(files) {
+  const problems = [];
+  let added = 0;
+  for (const { name, text } of files) {
+    let content;
+    try { content = JSON.parse(text); } catch { problems.push(`${name}: not valid JSON`); continue; }
+    for (const g of content?.groups ?? []) if (/^[\w-]{1,40}$/.test(g?.id ?? '') && isText(g.name, 60) && PATTERN_KINDS.includes(g.kind) && !GROUP_NAMES.has(g.id)) {
+      PATTERN_GROUPS.push({ id: g.id, kind: g.kind, name: g.name });
+      GROUP_NAMES.set(g.id, g.name);
+    }
+    for (const raw of Array.isArray(content) ? content : content?.patterns ?? []) {
+      const p = raw && typeof raw === 'object' ? { fits: [], bars: 1, group: 'mine', ...raw, own: true } : raw;
+      const problem = patternProblem(p) ?? (BY_ID.has(p.id) ? 'this id is already used' : null);
+      if (problem) { problems.push(`${name}, ${p?.id ?? '?'}: ${problem}`); continue; }
+      PATTERNS.push(p);
+      BY_ID.set(p.id, p);
+      added++;
+    }
+  }
+  return { added, problems };
+}
 
 // ------------------------------------------------------------------ choosing
 const FIT_MOST = 15;
@@ -34,7 +90,6 @@ export function patternsFor(genreId, patterns = PATTERNS) {
   return out;
 }
 
-const GROUP_NAMES = new Map(PATTERN_GROUPS.map(g => [g.id, g.name]));
 /** filter = { group, length: 'short' | 'long' | null, search }; every word of the search must match. */
 export function filterPatterns(patterns, { group = null, length = null, search = '' } = {}) {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);

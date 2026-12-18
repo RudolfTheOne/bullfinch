@@ -14,7 +14,7 @@ import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, cle
 import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded } from '../web/engine/demo.js';
-import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet } from '../web/engine/patterns.js';
+import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
 import { styleOf } from '../web/engine/progressions.js';
 import { parseRoman } from '../web/engine/idioms.js';
 
@@ -557,13 +557,7 @@ test('pattern library: every entry is complete and playable', () => {
   assert.equal(new Set(PATTERNS.map(p => p.id)).size, PATTERNS.length, 'ids are unique');
   for (const p of PATTERNS) {
     assert.ok(PATTERN_KINDS.includes(p.kind) && PATTERN_GROUPS.some(g => g.id === p.group && g.kind === p.kind), p.id);
-    assert.ok([0.5, 1, 2, 4, 8].includes(p.bars), p.id);
-    assert.ok([undefined, 0.5, 1].includes(p.defaultSwing), p.id);
-    for (const line of Object.values(p.lines ?? {}).flat()) assert.ok([12, 16].includes(line.replace(/\s/g, '').length / p.bars), `${p.id}: ${line}`);
-    for (const [role, mark, start, beats, velocity] of p.events ?? []) {
-      assert.ok({ b: ['x', '5', '8', '-5', '-8'].includes(mark), c: mark === 'x', a: Number.isInteger(mark) && mark >= 1, s: Number.isInteger(mark) }[role], `${p.id}: ${role} ${mark}`);
-      assert.ok(start >= 0 && start < p.bars * 4 && beats >= 0.04 && velocity > 0 && velocity <= 1, `${p.id}: ${start} ${beats} ${velocity}`);
-    }
+    assert.equal(patternProblem(p), null, p.id);
     for (const tag of p.fits) assert.ok(GENRE_FAMILIES.some(f => f.id === tag || f.subgenres.some(s => s.id === tag)), `${p.id}: ${tag}`);
   }
   for (const kind of PATTERN_KINDS) assert.ok(new Set(PATTERNS.filter(p => p.kind === kind).map(busyLevel)).size >= 2, kind);
@@ -704,4 +698,21 @@ test('playing from the middle of a section keeps the place in a long pattern', (
   song.sections[1].pattern = 'hands-breathing';
   const whole = notesOf(song, timeline(song, { sectionIdx: 1 }).events), later = notesOf(song, timeline(song, { sectionIdx: 1, startIdx: 2 }).events);
   assert.deepEqual(later.slice(0, 6).map(n => [n.start, n.note]), whole.filter(n => n.start >= 8).slice(0, 6).map(n => [n.start - 8, n.note]));
+});
+
+// Last: it adds to the library that the tests above check.
+test('user patterns: good ones join the library, bad ones are named and skipped', () => {
+  const good = { id: 'my-riff', name: 'My riff', kind: 'arp', group: 'my-group', bars: 4, fits: ['jazz.modal'], events: [['a', 11, 0, 0.5, 0.4], ['s', -2, 15.5, 1, 0.9]] };
+  const before = PATTERNS.length;
+  const { added, problems } = addUserPatterns([
+    { name: 'a.json', text: JSON.stringify({ groups: [{ id: 'my-group', kind: 'arp', name: 'Mine' }], patterns: [good, { ...good, id: 'held' }, { ...good, id: 'no"quotes' }, { ...good, id: 'x1', events: [['a', 0, 0, 1, 0.5]] }, { ...good, id: 'x2', bars: 3 }, null] }) },
+    { name: 'b.json', text: JSON.stringify([{ id: 'my-grid', name: 'Grid', kind: 'pulse', lines: { c: 'X... x... X... x...' } }]) },
+    { name: 'c.json', text: '{ oops' },
+  ]);
+  assert.equal(added, 2);
+  assert.equal(PATTERNS.length, before + 2);
+  assert.equal(problems.length, 6, problems.join(' | '));
+  assert.ok(getPattern('my-riff').own && patternsFor('jazz.modal').some(p => p.id === 'my-riff'));
+  assert.deepEqual(filterPatterns(PATTERNS, { search: 'mine riff' }).map(p => p.id), ['my-riff']);
+  assert.equal(playChord(getPattern('my-grid'), AM, { start: 0, beats: 4 }).length, 12);
 });

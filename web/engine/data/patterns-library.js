@@ -22,6 +22,10 @@
 //   Velocity: ghost notes 0.35–0.48, background 0.6–0.72, accents 0.85–0.98. A chord rolled by hand starts
 //   its voices up to 0.1 beat apart; such a roll still counts as one hit.
 
+// Patterns of one's own live outside this project, as JSON files in the folder that "My patterns" opens:
+//   [{ "id", "name", "kind": "held" | "pulse" | "arp" | "hands", "bars", "events" | "lines", … }]
+//   or { "groups": [{ "id", "kind", "name" }], "patterns": [ … ] }
+
 export const PATTERN_GROUPS = [
   { id: 'sustained', kind: 'held', name: 'Sustained' }, { id: 'swells', kind: 'held', name: 'Swells' },
   { id: 'steady', kind: 'pulse', name: 'Steady' }, { id: 'syncopated', kind: 'pulse', name: 'Syncopated' },

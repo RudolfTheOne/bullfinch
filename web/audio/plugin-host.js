@@ -59,6 +59,7 @@ export function createPluginHost() {
     saveState(json, sequence) { call('saveState', json, sequence); },
     saveFile: (name, text) => call('saveFile', name, text),
     dragMidi(section) { call('dragMidi', section ?? -1); },
+    openPatternsFolder() { call('openPatternsFolder'); },
     getPref, setPref,
     onTransport(fn) { backend().addEventListener('transport', fn); },
     onStateLoaded(fn) { backend().addEventListener('stateLoaded', s => { lastPlayback = ''; fn(s); }); },

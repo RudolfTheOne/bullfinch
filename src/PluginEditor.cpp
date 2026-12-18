@@ -69,7 +69,9 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
         .withNativeFunction ("init", [this] (const Arguments&, Completion done)
         {
             lastSent = {};
-            done (describeState());
+            const auto state = describeState();
+            state.getDynamicObject()->setProperty ("userPatterns", readUserPatterns());
+            done (state);
         })
         .withNativeFunction ("saveState", [this] (const Arguments& a, Completion done)
         {
@@ -99,6 +101,13 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
         .withNativeFunction ("setTempo", [this] (const Arguments& a, Completion done)
         {
             bullfinch.setPreviewTempo (argument (a, 0));
+            done ({});
+        })
+        .withNativeFunction ("openPatternsFolder", [this] (const Arguments&, Completion done)
+        {
+            const auto folder = bullfinch.getPatternsFolder();
+            folder.createDirectory();
+            folder.startAsProcess();
             done ({});
         })
         .withNativeFunction ("dragMidi", [this] (const Arguments& a, Completion done)
@@ -136,6 +145,28 @@ juce::var BullfinchEditor::describeState() const
     o->setProperty ("isLastSong", last.isNotEmpty());
     o->setProperty ("playback", saved.playback.toVar());
     return o;
+}
+
+juce::var BullfinchEditor::readUserPatterns() const
+{
+    constexpr juce::int64 largestFile = 20 * 1024 * 1024;
+    juce::Array<juce::var> files;
+
+    auto found = bullfinch.getPatternsFolder().findChildFiles (juce::File::findFiles, false, "*.json");
+    found.sort();
+
+    for (const auto& file : found)
+    {
+        if (file.getSize() > largestFile)
+            continue;
+
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("name", file.getFileName());
+        o->setProperty ("text", file.loadFileAsString());
+        files.add (o);
+    }
+
+    return files;
 }
 
 void BullfinchEditor::dragMidi (int section)

@@ -84,6 +84,8 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 
 New playing patterns are easy to add: `web/engine/data/patterns-library.js` describes both ways to write them,
 as a grid of text or as notes with free timing and loudness. Please add only patterns you made yourself.
+Patterns for your own use need no change here: under **Playing patterns → My patterns**, open the folder and put
+JSON files in the same format there. They stay on your computer.
 
 All music theory lives in JavaScript. The plugin receives finished notes and stores them with the project,
 so it keeps playing when its window is closed.

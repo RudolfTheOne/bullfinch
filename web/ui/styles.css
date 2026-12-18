@@ -491,6 +491,7 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 .pattern.on em { color: #ebe7df; }
 .pat-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
 .pat-filters input { width: 170px; }
+.pat-folder { margin: 0 0 10px; color: var(--dim); font-size: 12px; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip { padding: 2px 10px; border-radius: 12px; background: transparent; color: var(--dim); font-size: 12px; }
 .chip:hover { color: var(--text); }

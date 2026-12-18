@@ -43,6 +43,8 @@ public:
 
     /** The song edited last on this computer, offered by an instance that has no saved state yet. */
     juce::String readLastSong() const { return settingsFolder.getChildFile ("last-song.json").loadFileAsString(); }
+    /** JSON files with the user's own playing patterns; they are never part of the plugin itself. */
+    juce::File getPatternsFolder() const { return settingsFolder.getChildFile ("patterns"); }
     void setSettingsFolder (juce::File folder) { settingsFolder = std::move (folder); }
 
     /** Plays notes on the built-in piano only, never as MIDI. An empty sequence stops the sound. */
