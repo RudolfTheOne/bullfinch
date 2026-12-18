@@ -42,7 +42,8 @@ The script downloads [JUCE](https://juce.com) at a pinned commit, builds the VST
 4. Drag the clip on a section's card onto a MIDI track to keep the chords.
 
 To play another instrument live, set that track's **MIDI From** to the Bullfinch track, pick **Bullfinch**
-in the menu below it and set **Monitor** to **In**.
+in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or you will hear
+both.
 
 ## Development
 
@@ -57,7 +58,7 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 
 | Folder | Contents |
 | --- | --- |
-| `web/engine` | Music theory: suggestions, tension, brightness, voice leading, modulation. No DOM, no audio. |
+| `web/engine` | Music theory: suggestions, example songs, tension, brightness, voice leading, modulation. No DOM, no audio. |
 | `web/ui` | The interface, drawn as SVG. |
 | `web/audio` | The connection to whatever plays the notes; `host.js` describes it. |
 | `src` | The JUCE plugin: transport, MIDI, piano, saved state. It knows notes, not chords. |

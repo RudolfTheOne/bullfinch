@@ -12,6 +12,7 @@ struct Playback
     int section = 0;
     bool follow = true;
     bool repeatSong = true;
+    bool piano = true;    // off: the song is sent as MIDI only; auditions still sound
 
     static Playback fromVar (const juce::var&);
     juce::var toVar() const;

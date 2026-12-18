@@ -186,6 +186,22 @@ void testPreviewAndAudition()
     check (rig.balanced() && rig.plugin.getPosition().songBeat < 0, "silent when not following");
 }
 
+void testPianoSwitch()
+{
+    Rig rig (256);
+    rig.plugin.setSong ("{}", testSequence());
+    Playback playback;
+    playback.piano = false;
+    rig.plugin.setPlayback (playback);
+    rig.transport.playing = true;
+    rig.run (1);
+    check (rig.peak < 1.0e-6f && rig.onsets() == "60@0", "with the piano off the song is MIDI only");
+
+    rig.plugin.audition ({ { sequenceFromVar (testSequence()).events[0], 0, 0.5 } }, 0.7f);
+    rig.run (0.5);
+    check (rig.peak > 0.02f, "auditions still sound");
+}
+
 void testState()
 {
     Rig saved (128), restored (128);
@@ -233,6 +249,7 @@ int main()
         testFollowing (blockSize);
 
     testPreviewAndAudition();
+    testPianoSwitch();
     testState();
     testMidiFile();
 

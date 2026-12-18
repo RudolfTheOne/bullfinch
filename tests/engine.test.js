@@ -12,7 +12,9 @@ import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
 import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord } from '../web/engine/song.js';
-import { getGenre } from '../web/engine/genres.js';
+import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
+import { genreDemo, parsePhrase, seeded } from '../web/engine/demo.js';
+import { styleOf } from '../web/engine/progressions.js';
 import { parseRoman } from '../web/engine/idioms.js';
 
 const C = s => parseChord(s);
@@ -321,26 +323,35 @@ test('in-key check follows spelling (Fm is not in A minor, E7 is)', async () => 
   assert.equal(inKey(parseChord('Abdim'), am), false);
 });
 
-test('example song follows the chosen genre (every subgenre)', async () => {
-  const { genreDemo, seeded } = await import('../web/engine/demo.js');
-  const { GENRE_FAMILIES, getGenre } = await import('../web/engine/genres.js');
-  const { isTonic: isT, effectiveChord: effC } = await import('../web/engine/keys.js');
-  let n = 0;
-  for (const f of GENRE_FAMILIES) for (const sg of f.subgenres) {
-    const song = genreDemo(sg.id, seeded(n++));
-    const p = getGenre(sg.id).profile;
-    assert.equal(song.genre, sg.id);
-    assert.equal(song.tempo, p.tempo);
-    assert.deepEqual(song.sections.map(x => x.kind), ['intro', 'verse', 'verse', 'prechorus', 'chorus', 'bridge']);
-    for (const s of song.sections) {
-      assert.equal(s.key.mode, p.mode === 'minor' ? 'minor' : 'major');
-      const beats = s.chords.reduce((a, c) => a + c.beats, 0);
-      assert.ok(beats <= 64 && s.chords.length >= 2, sg.id + ' ' + s.kind);
-      for (let i = 1; i < s.chords.length; i++) assert.ok(!(s.chords[i].root.l === s.chords[i - 1].root.l && s.chords[i].root.a === s.chords[i - 1].root.a && s.chords[i].q === s.chords[i - 1].q), sg.id + ' repeats a chord');
+test('example songs: every genre has its own progressions, whole bars and a chorus that closes on the tonic', () => {
+  const root = c => pc(c.root);
+  let seed = 0;
+  for (const family of GENRE_FAMILIES) for (const { id } of family.subgenres) {
+    const { mode, tempo } = getGenre(id).profile;
+    assert.ok(styleOf(id), id + ' has progressions');
+    for (let n = 0; n < 12; n++) {
+      const song = genreDemo(id, seeded(seed++));
+      assert.deepEqual([song.genre, song.tempo], [id, tempo]);
+      assert.deepEqual(song.sections.map(x => x.kind), ['intro', 'verse', 'verse', 'prechorus', 'chorus', 'bridge']);
+      for (const s of song.sections) {
+        const beats = s.chords.reduce((sum, c) => sum + c.beats, 0);
+        assert.equal(s.key.mode, mode);
+        assert.ok(beats <= 64 && beats % 8 === 0, `${id} ${s.kind}: ${beats} beats`);
+      }
+      const [intro, verse1, verse2, lift, chorus] = song.sections.map(s => s.chords);
+      assert.deepEqual(intro.slice(0, 2).map(root), verse1.slice(0, 2).map(root), id + ' intro announces the verse');
+      assert.deepEqual(verse2.slice(0, -1).map(root), verse1.slice(0, -1).map(root), id + ' verses share their chords');
+      assert.notEqual(root(verse2.at(-1)), root(lift[0]), id + ' moves into the pre-chorus');
+      assert.equal(root(chorus.at(-1)), pc(song.sections[4].key.tonic), id + ' chorus closes on the tonic');
     }
-    const ch = song.sections[4];
-    assert.ok(isT(effC(ch.chords.at(-1), ch.key, 0), ch.key), sg.id + ' chorus ends home');
   }
+});
+
+test('example songs: the progressions are spelled in the key', () => {
+  const spell = (id, key, text) => parsePhrase(text, K(key), getGenre(id).profile.beatsPerChord).map(c => chordSymbol(c, c.q, { ascii: true }) + ':' + c.beats).join(' ');
+  assert.equal(spell('film.games', 'F', 'ii bVI bVII I'), 'Gm:4 Db:4 Eb:4 F:4');
+  assert.equal(spell('film.suspense', 'Cm', 'iv #vii°7 i'), 'Fm:8 B°7:8 Cm:8');
+  assert.equal(spell('jazz.blues', 'F', 'I7:16 V7'), 'F7:16 C7:4');
 });
 
 // ---------------------------------------------------------------- scoring in context

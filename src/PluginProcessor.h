@@ -85,7 +85,7 @@ private:
     RealtimeHandoff<Audition> auditionHandoff;
     int lastPreviewRequest = 0, lastAuditionRequest = 0;
 
-    std::atomic<bool> follow { true }, wholeSong { false }, repeatSong { true };
+    std::atomic<bool> follow { true }, wholeSong { false }, repeatSong { true }, pianoOn { true };
     std::atomic<int> followedSection { 0 };
     std::atomic<double> previewBpm { 100 };
 

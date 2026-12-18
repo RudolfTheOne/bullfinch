@@ -37,6 +37,8 @@ const STRINGS = {
   'follow.tip': 'When on, Bullfinch plays in time with the transport of your DAW: the highlighted choice, the section on the stage in a loop or the whole song. Both start from bar 1 of the project.',
   'repeat.on': '↻ Repeat song: on', 'repeat.off': '↻ Repeat song: off',
   'repeat.tip': 'What happens after the last section: on = the song starts again, off = silence. A looped section always repeats.',
+  'piano.on': '🎹 Piano: on', 'piano.off': '🎹 Piano: off',
+  'piano.tip': 'The built-in piano on this track. Turn it off when another track plays the chords through MIDI From. Previews of single chords still use it.',
   'midi.drag': 'Drag to track', 'midi.song': 'Whole song',
   'midi.tip': 'MIDI clip: press, hold and drag it onto a MIDI track in your DAW.',
   'midi.how': 'Press and hold the clip, then drag it onto a MIDI track in your DAW.',

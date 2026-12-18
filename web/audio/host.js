@@ -8,7 +8,8 @@
 //   stopAudition()
 //   play(events, { tempo, loop, onStep, onEnd })  events = [{ notes, startBeat, beats }]
 //   stop(), setTempo(bpm)
-//   setPlayback({ mode, section, follow, repeat })  what to play along with the host's transport
+//   setPlayback({ mode, section, follow, repeat, piano })
+//                                                 what to play along with the host's transport, and how
 //   saveState(json, sequence)                     sequence = compileSequence(song)
 //   saveFile(name, text)                          → true when the file was written
 //   dragMidi(section | null)                      starts a native drag of a section or the whole song

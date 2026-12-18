@@ -39,7 +39,9 @@ struct BullfinchProcessor::ChordSink
         {
             const int note = e.notes[(size_t) i];
             midi.addEvent (juce::MidiMessage::noteOn (1, note, playVelocity), sample);
-            owner.queue ({ sample, source, note, playVelocity, (int) (i * strum), true });
+
+            if (owner.pianoOn)
+                owner.queue ({ sample, source, note, playVelocity, (int) (i * strum), true });
         }
     }
 
@@ -308,6 +310,7 @@ void BullfinchProcessor::setPlayback (Playback playback)
     followedSection = playback.section;
     follow = playback.follow;
     repeatSong = playback.repeatSong;
+    pianoOn = playback.piano;
 }
 
 void BullfinchProcessor::setEditorSize (int width, int height)

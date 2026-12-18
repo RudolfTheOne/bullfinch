@@ -864,7 +864,7 @@ export const GENRE_FAMILIES = [
       {
         id: 'film.fantasy', name: 'Fantasy / adventure',
         profile: {
-          tempo: 100, beatsPerChord: 4, mode: 'major', adventure: 0.5,
+          tempo: 100, beatsPerChord: 4, mode: 'major', adventure: 0.5, texture: 0,
           register: { center: 64 },
           quality: { add9: 1.3 },
           degree: { I: 1.4, IV: 1.3, vi: 1.3, bVI: 1.5, bVII: 1.5, II: 1.5, iv: 1.3 },
@@ -874,7 +874,7 @@ export const GENRE_FAMILIES = [
       {
         id: 'film.games', name: 'Video game (JRPG, chiptune)',
         profile: {
-          tempo: 130, beatsPerChord: 4, mode: 'major',
+          tempo: 130, beatsPerChord: 4, mode: 'major', texture: 0,
           register: { center: 64 },
           quality: { triad: 1.2, seventh: 1.3, add9: 1.2 },
           degree: { IV: 1.5, V: 1.4, iii: 1.3, vi: 1.4, bVI: 1.4, bVII: 1.4, 'V/vi': 1.3, 'V/V': 1.2, iv: 1.2 },

@@ -35,7 +35,7 @@ const S = {
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
-  playMode: 'section', playTarget: 0, follow: true, repeat: true, transport: null, timeline: [], sequence: null, pointerBusy: false,
+  playMode: 'section', playTarget: 0, follow: true, repeat: true, piano: true, transport: null, timeline: [], sequence: null, pointerBusy: false,
   play: null, playStep: -1, playBeat: null, message: '', geometry: null, viewModel: null,
 };
 const undo = [], redo = [];
@@ -297,7 +297,7 @@ const songEnded = () => following() && S.playMode === 'song' && !S.repeat && S.t
 /** Tells the plugin what to play with the host's transport. */
 function syncPlayback() {
   if (S.playMode === 'section') S.playTarget = S.si;
-  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, repeat: S.repeat });
+  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, repeat: S.repeat, piano: S.piano });
 }
 /** Position reported by the plugin while it follows the host: { playing, bpm, beat }, beat in song time. */
 function onTransport(tr) {
@@ -391,6 +391,9 @@ function renderHeader() {
   $('#followBtn').hidden = !host.isPlugin;
   $('#followBtn').textContent = t(S.follow ? 'follow.on' : 'follow.off');
   $('#followBtn').classList.toggle('on', S.follow);
+  $('#pianoBtn').hidden = !host.isPlugin;
+  $('#pianoBtn').textContent = t(S.piano ? 'piano.on' : 'piano.off');
+  $('#pianoBtn').classList.toggle('on', S.piano);
   $('#repeatBtn').textContent = t(S.repeat ? 'repeat.on' : 'repeat.off');
   $('#repeatBtn').classList.toggle('on', S.repeat);
   $('#hoverBtn').textContent = t(S.hover ? 'hover.on' : 'hover.off');
@@ -587,6 +590,7 @@ function bind() {
   $('#playSong').addEventListener('click', () => { if (S.play?.mode === 'song') stopPlay(); else { if (S.play) host.stop(); playSongFromHere(); } });
   $('#hoverBtn').addEventListener('click', () => { S.hover = !S.hover; host.setPref(HOVER_KEY, S.hover ? '1' : '0'); host.stopAudition(); render(); });
   $('#repeatBtn').addEventListener('click', () => { S.repeat = !S.repeat; if (S.play?.mode === 'song') stopPlay(); else render(); });
+  $('#pianoBtn').addEventListener('click', () => { S.piano = !S.piano; render(); });
   $('#followBtn').addEventListener('click', () => { S.follow = !S.follow; render(); });
   bindMidiDrag();
   $('#undoBtn').addEventListener('click', doUndo);
@@ -1105,8 +1109,8 @@ function readSong(json) {
   if (!json) return null;
   try { return fromJSON(json); } catch { return null; }
 }
-function usePlayback({ mode, section, follow, repeat }) {
-  S.playMode = mode; S.playTarget = section; S.follow = follow; S.repeat = repeat;
+function usePlayback({ mode, section, follow, repeat, piano }) {
+  S.playMode = mode; S.playTarget = section; S.follow = follow; S.repeat = repeat; S.piano = piano;
   S.si = Math.max(0, Math.min(section, S.song.sections.length - 1));
 }
 export async function boot() {

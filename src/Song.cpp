@@ -7,6 +7,7 @@ Playback Playback::fromVar (const juce::var& v)
     p.section = std::max (0, (int) v["section"]);
     p.follow = v.getProperty ("follow", true);
     p.repeatSong = v.getProperty ("repeat", true);
+    p.piano = v.getProperty ("piano", true);
     return p;
 }
 
@@ -17,6 +18,7 @@ juce::var Playback::toVar() const
     o->setProperty ("section", section);
     o->setProperty ("follow", follow);
     o->setProperty ("repeat", repeatSong);
+    o->setProperty ("piano", piano);
     return o;
 }
 

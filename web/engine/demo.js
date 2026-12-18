@@ -1,14 +1,15 @@
-// Example song in the chosen genre, written by the suggestion engine itself.
-// The genre profile sets tempo, mode, texture and harmonic rhythm; every chord is a
-// weighted pick from suggest(), so the genre's chord-quality, degree and motion weights
-// shape the result. Each call gives a different song (pass `rand` for a fixed one).
+// Example song in the chosen genre, put together from the genre's typical progressions
+// (progressions.js): a verse that repeats its phrase, a lift, a chorus with its own loop and a close on
+// the tonic, and a contrasting bridge. Each call gives a different song (pass `rand` for a fixed one).
 
-import { makeSection, FORMAT, FORMAT_VERSION, MAX_SECTION_BEATS } from './song.js';
+import { makeSection, FORMAT, FORMAT_VERSION } from './song.js';
 import { suggest } from './suggest.js';
-import { makeKey, tonicChord, isTonic } from './keys.js';
-import { parseNote } from './pitch.js';
+import { makeKey, analyze } from './keys.js';
+import { parseNote, pc } from './pitch.js';
 import { cloneChord } from './chords.js';
 import { getGenre } from './genres.js';
+import { parseRoman } from './idioms.js';
+import { styleOf } from './progressions.js';
 
 const TONICS = { major: ['C', 'G', 'D', 'F', 'Bb', 'Eb', 'A'], minor: ['A', 'E', 'D', 'C', 'G', 'F#', 'B'] };
 
@@ -18,76 +19,60 @@ export function seeded(seed) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function pick(list, rand) {
-  const w = list.map(r => Math.max(0.001, r.score) ** 2);
-  let x = rand() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < list.length; i++) { x -= w[i]; if (x <= 0) return list[i]; }
-  return list[list.length - 1];
+const beatsOf = chords => chords.reduce((sum, c) => sum + c.beats, 0);
+const copy = chords => chords.map(c => cloneChord(c));
+
+/** "I7:8 IV7" → chords in the key; without a length a chord lasts `beats`. */
+export function parsePhrase(text, key, beats) {
+  return text.trim().split(/\s+/).filter(Boolean).map(token => {
+    const [roman, length] = token.split(':');
+    return cloneChord(parseRoman(roman, key), { beats: Number(length) || beats, tex: null });
+  });
 }
 
-/**
- * genreDemo(genreId, rand?) → song: intro → verse → verse 2 → pre-chorus → chorus → bridge.
- * The chorus ends on the tonic; the first verse's last chord leads back to the verse start, the second
- * verse (same chords, a different last one) leads into the pre-chorus.
- */
+/** Another last chord for the second verse, so that it leads into the next section. */
+function leadInto(verse, next, key, profile) {
+  const last = verse.length - 1, prev = verse[last - 1];
+  const taken = [prev, verse[last], next, { root: key.tonic }].map(c => pc(c.root));
+  const found = suggest({ key, profile, sectionTex: profile.texture ?? 1, prev, prev2: verse[last - 2] ?? null, next, history: verse.slice(-5, -1) }, { count: 8 })
+    .find(r => !taken.includes(pc(r.chord.root)) && analyze(r.chord, key).diatonic);
+  return found ? [...copy(verse.slice(0, last)), cloneChord(found.chord, { beats: verse[last].beats, tex: null })] : copy(verse);
+}
+
+/** genreDemo(genreId, rand?) → song: intro → verse → verse 2 → pre-chorus → chorus → bridge. */
 export function genreDemo(genreId, rand = Math.random) {
-  const g = getGenre(genreId);
-  const p = g.profile;
-  const mode = p.mode === 'minor' ? 'minor' : 'major';
-  const names = TONICS[mode];
-  const key = makeKey(parseNote(names[Math.floor(rand() * names.length)]), mode);
-  const beats = Math.min(8, p.beatsPerChord || 4);
-  const tex = p.texture ?? 1;
-  const count = bars => Math.max(2, Math.min(8, Math.round((bars * 4) / beats)));
-  const tonic = cloneChord(tonicChord(key), { beats });
-
-  let prev = null, prevV = null, prev2 = null, hist = [];
-  const ctx = (extra = {}) => ({ key, profile: p, sectionTex: tex, prev, prevVoicing: prevV, prev2, history: hist.slice(-4), ...extra });
-  const take = r => { const c = cloneChord(r.chord, { beats, tex: null }); prev2 = prev; prev = c; prevV = r.voicing; hist.push(c); return c; };
-  // No ping-pong (A B A): the chord two steps back is avoided too.
-  const choose = (extra, avoid = []) => {
-    // Nor the same chord over another bass right after itself (C → C/E reads as a repeat in a demo).
-    const same = (a, c) => a && c.root.l === a.root.l && c.root.a === a.root.a && c.q === a.q;
-    const list = suggest(ctx(extra), { count: 5 }).filter(r => !same(prev, r.chord) && ![...avoid, prev2].some(a => same(a, r.chord)));
-    return take(pick(list.length ? list : suggest(ctx(extra), { count: 5 }), rand));
+  const genre = getGenre(genreId), profile = genre.profile, style = styleOf(genre.id);
+  const mode = profile.mode === 'minor' ? 'minor' : 'major';
+  const choose = list => list[Math.floor(rand() * list.length)];
+  const key = makeKey(parseNote(choose(TONICS[mode])), mode);
+  const phrase = text => parsePhrase(text, key, profile.beatsPerChord || 4);
+  const sameRoot = (a, b) => pc(a.root) === pc(b.root);
+  /** A phrase that does not start on the chord it follows, preferably not `avoid`. */
+  const choosePhrase = (list, after, avoid = null) => {
+    const fresh = list.filter(p => !sameRoot(phrase(p.replace('|', ' '))[0], after));
+    const other = fresh.filter(p => p.split('|')[0].trim() !== avoid);
+    return choose(other.length ? other : fresh.length ? fresh : list);
   };
-  /** n chords; the first is the tonic when `fromTonic`; the last is aimed at `next`. */
-  const phrase = (n, { fromTonic = false, next = null } = {}) => {
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      if (i === 0 && fromTonic) { out.push(cloneChord(tonic)); prev2 = prev; prev = out[0]; hist.push(out[0]); prevV = suggest(ctx(), { count: 12 }).find(r => isTonic(r.eff, key))?.voicing ?? prevV; continue; }
-      const position = { start: i * beats, beats, total: n * beats };
-      out.push(choose(i === n - 1 && next ? { next, position } : { position }, i === n - 1 && next ? [next] : []));
-    }
-    return out;
+  /** Phrases shorter than 8 bars are played twice. */
+  const twice = chords => beatsOf(chords) < 32 || chords.length === 2 ? [...chords, ...copy(chords)] : chords;
+
+  const hook = choose(style.verse);
+  const verse = twice(phrase(hook));
+  const intro = beatsOf(phrase(hook)) < 16 ? twice(phrase(hook)) : phrase(hook);
+  const lift = phrase(choosePhrase(style.lift, verse[verse.length - 1]));
+  const chorus = choosePhrase(style.chorus, lift[lift.length - 1], hook).split('|').flatMap(phrase);
+  const bridge = phrase(choosePhrase(style.bridge, chorus[chorus.length - 1]));
+
+  const section = (kind, chords) => makeSection(kind, key, chords, { texture: profile.texture ?? 1 });
+  return {
+    format: FORMAT, version: FORMAT_VERSION, title: 'Demo', tempo: profile.tempo, genre: genre.id,
+    sections: [
+      section('intro', intro.length > 8 ? copy(intro.slice(0, 4)) : copy(intro)),
+      section('verse', verse),
+      section('verse', leadInto(verse, lift[0], key, profile)),
+      section('prechorus', lift),
+      section('chorus', chorus),
+      section('bridge', bridge),
+    ],
   };
-
-  const intro = phrase(count(4), { fromTonic: true, next: tonic });
-  const verseBody = phrase(count(8) - 1, { fromTonic: true });
-  const afterBody = { prev, prevV };
-  const verseEnd1 = [choose({ next: verseBody[0] }, [verseBody[0]])];
-  ({ prev, prevV } = afterBody);
-  const pre = phrase(count(4));
-  const end = { prev, prevV };
-  ({ prev, prevV } = afterBody);
-  const verseEnd2 = [choose({ next: pre[0] }, [verseEnd1[0], pre[0]])];
-  ({ prev, prevV } = end);
-  const chorusN = count(8);
-  const chorus = [...phrase(chorusN - 1, { next: tonic }), cloneChord(tonic)];
-  prev = chorus[chorus.length - 1];
-  const bridge = phrase(count(4), { next: tonic });
-
-  const song = { format: FORMAT, version: FORMAT_VERSION, title: 'Demo', tempo: p.tempo, genre: g.id, sections: [] };
-  const add = (kind, chords, opts = {}) => song.sections.push(makeSection(kind, key, chords, { texture: tex, ...opts }));
-  add('intro', intro);
-  add('verse', [...verseBody, ...verseEnd1]);
-  add('verse', [...verseBody.map(c => cloneChord(c)), ...verseEnd2]);
-  add('prechorus', pre);
-  add('chorus', chorus);
-  add('bridge', bridge);
-  for (const s of song.sections) {
-    const total = () => s.chords.reduce((a, c) => a + c.beats, 0);
-    while (total() > MAX_SECTION_BEATS && s.chords.length > 2) s.chords.splice(s.chords.length - 1, 1);
-  }
-  return song;
 }
