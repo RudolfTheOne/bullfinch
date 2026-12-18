@@ -1,4 +1,5 @@
-// The pattern library. engine/patterns.js reads it and plays it.
+// The pattern library. engine/patterns.js reads it and plays it. Longer patterns have files of their own,
+// by origin: patterns-own.js, patterns-songs.js and patterns-improvisor.js.
 //
 // { id, name, group, fits, bars, lines | events, defaultSwing?, tags? }
 //
@@ -26,10 +27,14 @@
 //   [{ "id", "name", "kind": "held" | "pulse" | "arp" | "hands", "bars", "events" | "lines", … }]
 //   or { "groups": [{ "id", "kind", "name" }], "patterns": [ … ] }
 
+import { OWN_PATTERNS } from './patterns-own.js';
+import { SONG_PATTERNS } from './patterns-songs.js';
+import { IMPROVISOR_PATTERNS } from './patterns-improvisor.js';
+
 export const PATTERN_GROUPS = [
   { id: 'sustained', kind: 'held', name: 'Sustained' }, { id: 'swells', kind: 'held', name: 'Swells' },
   { id: 'steady', kind: 'pulse', name: 'Steady' }, { id: 'syncopated', kind: 'pulse', name: 'Syncopated' },
-  { id: 'slow', kind: 'arp', name: 'Slow' }, { id: 'broken', kind: 'arp', name: 'Broken chords' }, { id: 'fast', kind: 'arp', name: 'Fast' },
+  { id: 'slow', kind: 'arp', name: 'Slow' }, { id: 'broken', kind: 'arp', name: 'Broken chords' }, { id: 'fast', kind: 'arp', name: 'Fast' }, { id: 'motifs', kind: 'arp', name: 'Motifs' },
   { id: 'ballad', kind: 'hands', name: 'Ballad' }, { id: 'classic', kind: 'hands', name: 'Classic' }, { id: 'jazz', kind: 'hands', name: 'Jazz' },
   { id: 'latin', kind: 'hands', name: 'Latin' }, { id: 'groove', kind: 'hands', name: 'Groove' },
 ];
@@ -117,4 +122,6 @@ export const PATTERNS = [
   P('groove', 'hands-funk', 'Funk', { b: 'X..x ..x. ..x. 8.5.', c: '.... x..x .x.. x...' }, ['rnb.funk', 'rnb', 'hiphop.boombap']),
   P('latin', 'hands-montuno', 'Montuno', { b: '...X --x- ...x --x-', a: '1.23 .12. 3.12 .31.' }, ['afrolatin.salsa', 'jazz']),
   P('groove', 'hands-synth', 'Rolling bass', { b: 'X.xx .xxx X.xx .xxx', c: HOLD }, ['retro', 'techno', 'breaks', 'edm']),
+
+  ...OWN_PATTERNS, ...SONG_PATTERNS, ...IMPROVISOR_PATTERNS,
 ];

@@ -75,7 +75,7 @@ export function addUserPatterns(files) {
 }
 
 // ------------------------------------------------------------------ choosing
-const FIT_MOST = 15;
+const FIT_MOST = 15, FIT_OWN = 10;   // the whole list; patterns made for the subgenre itself
 
 /**
  * A short list to start from: patterns tagged with the subgenre itself, then those of its family, taking
@@ -83,9 +83,9 @@ const FIT_MOST = 15;
  */
 export function patternsFor(genreId, patterns = PATTERNS) {
   const family = genreId.split('.')[0], out = [];
-  for (const tag of [genreId, family]) {
+  for (const [tag, most] of [[genreId, FIT_OWN], [family, FIT_MOST]]) {
     const queues = PATTERN_KINDS.map(kind => patterns.filter(p => p.kind === kind && p.fits.includes(tag) && !out.includes(p)));
-    while (out.length < FIT_MOST && queues.some(q => q.length)) for (const q of queues) if (q.length && out.length < FIT_MOST) out.push(q.shift());
+    while (out.length < most && queues.some(q => q.length)) for (const q of queues) if (q.length && out.length < most) out.push(q.shift());
   }
   return out;
 }

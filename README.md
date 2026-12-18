@@ -83,7 +83,8 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 | `tests` | Tests for the engine (Node) and the plugin (C++). |
 
 New playing patterns are easy to add: `web/engine/data/patterns-library.js` describes both ways to write them,
-as a grid of text or as notes with free timing and loudness. Please add only patterns you made yourself.
+as a grid of text or as notes with free timing and loudness. Please add only patterns you made yourself or took
+from a source whose license allows it, and name that source.
 Patterns for your own use need no change here: under **Playing patterns → My patterns**, open the folder and put
 JSON files in the same format there. They stay on your computer.
 
@@ -117,3 +118,10 @@ cases in plain chord names, so they are a good place to show a suggestion that s
 ## License
 
 [GNU AGPL v3](LICENSE). Bullfinch uses [JUCE](https://juce.com) under the same license.
+
+Some playing patterns come from other open projects:
+
+- Piano figures from nineteenth-century songs: [OpenScore Lieder Corpus](https://github.com/OpenScore/Lieder),
+  CC0.
+- Jazz, Latin and rock chord rhythms: [Impro-Visor](https://github.com/Impro-Visor/Impro-Visor), copyright
+  Robert Keller and Harvey Mudd College, GNU GPL version 2 or later.
