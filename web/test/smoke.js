@@ -19,6 +19,11 @@ export async function run(cc) {
   const errors = [];
   window.addEventListener('error', e => errors.push(e.message));
   try {
+    // The song map starts closed; the rest of the test needs its cards.
+    const mapClosed = $('#sectionMap').hidden;
+    if (mapClosed) click($('#mapBtn'));
+    ok('song map opens', !$('#sectionMap').hidden);
+
     // Section switching through the map.
     click(document.querySelector('[data-sec="1"]'));
     ok('switch to verse', S.si === 1);
@@ -100,8 +105,8 @@ export async function run(cc) {
 
     // Zoom slider: the element survives redraws, so a drag is never cut.
     const zEl = $('#zoom'), ppb0 = S.geometry.ppb;
-    zEl.value = String(ppb0 + 12); zEl.dispatchEvent(new Event('input', { bubbles: true }));
-    ok('zoom slider keeps working', $('#zoom') === zEl && S.geometry.ppb === ppb0 + 12, ppb0 + ' → ' + S.geometry.ppb);
+    zEl.value = '30'; zEl.dispatchEvent(new Event('input', { bubbles: true }));
+    ok('zoom slider keeps working', $('#zoom') === zEl && S.geometry.ppb === 30, ppb0 + ' → ' + S.geometry.ppb);
     S.zoom = null;
 
     // "+ chord" at the end of the section opens insert branches.
@@ -177,7 +182,7 @@ export async function run(cc) {
       S.si = 2; S.sel = null; cc.render();
       const chip = document.querySelector('#stage .exit-chip');
       ok('ending in words', !!chip && /→/.test(chip.textContent) && !document.querySelector('#stage .phrase-badge'), chip?.textContent);
-      ok('repeated kinds numbered', /2/.test(document.querySelector('#stageHead h2').textContent));
+      ok('repeated kinds numbered', /2/.test(document.querySelector('#viewBar h2').textContent));
       const an = document.querySelector('#stage .anchor-mark');
       an.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       await new Promise(r => setTimeout(r, 400));
@@ -227,7 +232,9 @@ export async function run(cc) {
     const beforeCap = S.song.sections[1].chords.length;
     click(document.querySelector('#sidePanel [data-circle="outer:1"]'));
     ok('section capped at 16 bars', S.song.sections[1].chords.length === beforeCap);
-    ok('stage scrolls horizontally', $('#stageScroll').scrollWidth > $('#stageScroll').clientWidth);
+    S.zoom = 40; cc.render();
+    ok('zoomed in, the stage scrolls', $('#stageScroll').scrollWidth > $('#stageScroll').clientWidth);
+    S.zoom = null;
 
     // Section key change keeps degrees.
     click(document.querySelector('[data-sec="0"]'));
@@ -280,6 +287,15 @@ export async function run(cc) {
     click($('#repeatBtn'));
     ok('repeat switches off', !S.repeat && $('#repeatBtn').textContent.includes('off'));
     click($('#repeatBtn'));
+
+    // More room for the stage: without the map and the panel, and with a long section fitted.
+    click($('#mapBtn'));
+    ok('song map closes', $('#sectionMap').hidden);
+    click($('#sideBtn'));
+    ok('side panel closes', getComputedStyle($('.side')).display === 'none');
+    click($('#sideBtn'));
+    S.zoom = null; S.sel = null; S.ghostsOpen = false; cc.render();
+    ok('a full 16-bar section fits', S.viewModel.totalBeats >= 60 && $('#stageScroll').scrollWidth <= $('#stageScroll').clientWidth + 1, S.viewModel.totalBeats + ' beats, ' + $('#stageScroll').scrollWidth + '/' + $('#stageScroll').clientWidth);
 
     // Playing patterns: the other view of a section.
     S.si = 1; S.sel = null; cc.render();

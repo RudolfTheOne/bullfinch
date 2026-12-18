@@ -53,8 +53,9 @@ export function renderRoll({ nodes, g, sel, playing, playBeat }) {
     s += `<rect x="${f(x0)}" y="0" width="${f(x1 - x0)}" height="${H}" fill="${isPlay ? 'rgba(255,255,255,0.08)' : isSel ? 'rgba(255,255,255,0.045)' : 'transparent'}"/>`;
     s += `<line x1="${f(x0)}" y1="0" x2="${f(x0)}" y2="${H}" stroke="rgba(255,255,255,${n.startBeat % 4 === 0 ? 0.12 : 0.05})"/>`;
     s += `<rect x="${f(x0 + 2)}" y="3" width="${f(x1 - x0 - 4)}" height="${head - 6}" rx="4" fill="${rgba(col, isSel ? 0.3 : 0.04)}" stroke="${isSel ? '#fff' : rgba(col, 0.16)}"/>`;
-    s += `<rect x="${f(x0 + 8)}" y="${f(head / 2 - 3.5)}" width="7" height="7" rx="1.5" transform="rotate(45 ${f(x0 + 11.5)} ${f(head / 2)})" fill="${chordCol}"/>`;
-    s += `<text x="${f(x0 + 20)}" y="${head - 7}" class="roll-chord">${esc(n.name)}</text></g>`;
+    const narrow = x1 - x0 < 64, clip = `roll-name-${n.idx}`;
+    if (!narrow) s += `<rect x="${f(x0 + 8)}" y="${f(head / 2 - 3.5)}" width="7" height="7" rx="1.5" transform="rotate(45 ${f(x0 + 11.5)} ${f(head / 2)})" fill="${chordCol}"/>`;
+    s += `<clipPath id="${clip}"><rect x="${f(x0 + 2)}" y="0" width="${f(x1 - x0 - 4)}" height="${head}"/></clipPath><text x="${f(x0 + (narrow ? 6 : 20))}" y="${head - 7}" clip-path="url(#${clip})" class="roll-chord${narrow ? ' narrow' : ''}">${esc(n.name)}</text></g>`;
     const v = n.voicing;
     if (!v) return;
     const next = n.nextNode?.voicing;

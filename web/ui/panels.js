@@ -25,7 +25,7 @@ export function secName(s) { const song = songOf(), i = song?.sections.indexOf(s
 
 // ---------------------------------------------------------------- section map
 /** A MIDI clip to drag into the host, drawn with the notes it contains. */
-function renderClip(scope, label, { start, beats }, notes) {
+export function renderClip(scope, label, { start, beats }, notes) {
   const own = notes.filter(n => n[0] >= start && n[0] < start + beats);
   const pitches = own.map(n => n[2]), lo = Math.min(...pitches), span = Math.max(1, Math.max(...pitches) - lo);
   const bars = own.map(([at, length, pitch]) => `<rect x="${((at - start) / beats * 100).toFixed(2)}" y="${(1 + (1 - (pitch - lo) / span) * 15).toFixed(1)}" width="${Math.max(0.3, length / beats * 100 - 0.4).toFixed(2)}" height="1.6"/>`).join('');
@@ -34,7 +34,7 @@ function renderClip(scope, label, { start, beats }, notes) {
 
 /** clips: the compiled sequence when sections can be dragged into a host, else null. */
 export function renderSectionMap(song, activeSi, playingSi, clips = null) {
-  let h = `<div class="map-head"><strong title="${esc(t('sec.mapHint'))}">${esc(t('sec.map'))} <span class="info">ⓘ</span></strong>${clips?.notes.length ? renderClip('song', t('midi.song') + ' · ' + t('midi.drag'), { start: 0, beats: clips.sections.reduce((sum, x) => sum + x.beats, 0) }, clips.notes) : ''}</div><div class="map-cards">`;
+  let h = '<div class="map-cards">';
   song.sections.forEach((s, i) => {
     const sum = sectionSummary(song, i);
     const st = s.chords.length ? sectionState(song, i) : null;
@@ -62,7 +62,7 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
       ${clips && s.chords.length ? renderClip(i, t('midi.drag'), clips.sections[i], clips.notes) : ''}
     </div>`;
   });
-  h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'].map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select></div></div>`;
+  h += `<div class="sec-add"><select id="secAdd"><option value="">${esc(t('sec.add'))}</option>${['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'].map(k => `<option value="${k}">${esc(t('sec.' + k))}</option>`).join('')}</select>${clips?.notes.length ? renderClip('song', t('midi.song') + ' · ' + t('midi.drag'), { start: 0, beats: clips.sections.reduce((sum, x) => sum + x.beats, 0) }, clips.notes) : ''}</div></div>`;
   return h;
 }
 
@@ -84,14 +84,16 @@ export function keyOptions(key) {
 // ---------------------------------------------------------------- stage head
 export function renderStageHead(song, si, view, opts = {}) {
   const s = song.sections[si];
-  const tex = s.texture ?? 1;
   return `<div class="sh-left">
-      <h2>${esc(secName(s))}</h2>${opts.viewSwitch}
       <label class="mini" title="${esc(t('key.section'))}"><select id="keySel">${keyOptions(s.key)}</select></label>
       <button class="toggle small check${opts.keyScope === 'song' ? ' on' : ''}" data-keyscope="1" role="checkbox" aria-checked="${opts.keyScope === 'song'}" title="${esc(t('key.transposeTip'))}">${opts.keyScope === 'song' ? '☑' : '☐'} ${esc(t('key.transposeSong'))}</button>
       <label class="mini">${esc(t('sec.repeats'))} <button data-rep="-1">−</button><b>×${s.repeats}</b><button data-rep="1">+</button></label>
-      <span class="seg" title="${esc(t('tex.tip'))}"><span class="seg-label">${esc(t('sec.texture'))}</span>${[0, 1, 2].map(v => `<button class="${tex === v ? 'on' : ''}" data-sectex="${v}">${esc(t('tex.' + v))}</button>`).join('')}</span>
     </div>`;
+}
+
+/** Texture of the section, in the corner the sloping stage leaves free. */
+export function renderTexture(section) {
+  return `<span data-tip="${esc(t('tex.tip'))}">${esc(t('sec.texture'))}</span><div class="seg">${[0, 1, 2].map(v => `<button class="${(section.texture ?? 1) === v ? 'on' : ''}" data-sectex="${v}">${esc(t('tex.' + v))}</button>`).join('')}</div>`;
 }
 
 // ---------------------------------------------------------------- chord editor

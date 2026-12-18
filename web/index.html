@@ -42,16 +42,19 @@
     </div>
   </header>
   <section id="sectionMap" class="section-map"></section>
+  <nav id="viewBar" class="view-bar"></nav>
   <main class="work">
     <div class="center">
       <div class="stage-head">
         <div id="stageHead" class="sh-dyn"></div>
         <div class="view-ctl">
           <label class="mini"><span data-i18n="stage.snap"></span> <select id="snapSel"><option value="1"></option><option value="2"></option><option value="4"></option></select></label>
-          <label class="mini" data-i18n-title="stage.zoom">🔍 <input type="range" id="zoom" min="22" max="70"></label>
+          <label class="mini" data-i18n-title="stage.zoom">🔍 <input type="range" id="zoom" min="8" max="70"></label>
+          <button id="fitBtn" class="small" data-i18n="stage.fit" data-i18n-title="stage.fitTip"></button>
+          <button id="sideBtn" class="small"></button>
         </div>
       </div>
-      <div id="stageScroll" class="stage-scroll"><div id="stage"></div></div>
+      <div class="stage-box"><div id="stageScroll" class="stage-scroll"><div id="stage"></div></div><div id="textureBox" class="texture-box"></div></div>
       <div id="stageLegend" class="stage-legend"></div>
       <div id="chordPop" class="chord-pop" hidden></div>
       <div id="editor" class="editor"></div>

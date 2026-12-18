@@ -16,10 +16,14 @@ import { mixOklch } from './colors.js';
 export const FRONT = -0.2;
 export const GEO = { ox: 150, dxz: 64, dyz: -118, dyh: -150, liftPx: 7, tileDz: 0.065, r: 16, top: 34 };
 
-export function makeGeometry({ ppb = 40, totalBeats = 16, height = 440, lift = 0, extraRight = 0, minBeats = 8, rightPad = 210, lead = 0 } = {}) {
+export function makeGeometry({ ppb = 40, totalBeats = 16, height = 440, lift = 0, extraRight = 0, minBeats = 8, rightPad = 210, lead = 0, chords = 0 } = {}) {
   const g = { ...GEO, ppb, height, lift, totalBeats, lead };
   // lead = beats of room left of bar 1 for the previous section's last chord (drawn as a real crystal).
   g.ox = GEO.ox + lead * ppb;
+  // Many chords on a narrow stage: smaller crystals and names, so that neighbours stay apart.
+  const spacing = chords ? totalBeats * ppb / chords : 80;
+  g.r = GEO.r * Math.max(0.6, Math.min(1, spacing / 62));
+  g.dense = spacing < 54;
   // Height and depth scale with the stage height so the map fits smaller screens.
   // The back row (z ≈ 1) with full tension (h = 1) plus labels must fit under the top:
   // shrink the depth/height scale to the stage, and grow the stage only if that is not enough.
@@ -95,8 +99,8 @@ function crystal(n, g, x, y, ground, opts = {}) {
     const disc = `<radialGradient id="${id}h"><stop offset="40%" stop-color="${col}" stop-opacity="${f2(dop)}"/><stop offset="80%" stop-color="${col}" stop-opacity="${f2(dop * 0.8)}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
     const corona = `<radialGradient id="${id}w"><stop offset="48%" stop-color="${col}" stop-opacity="0"/><stop offset="74%" stop-color="${col}" stop-opacity="${f2(dop * 0.75)}"/><stop offset="86%" stop-color="${col}" stop-opacity="${f2(dop * 0.3)}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
     out.aura += `<defs>${core}${tex >= 1 ? disc : ''}${tex >= 2 ? corona : ''}</defs>`;
-    if (tex >= 2) out.aura += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 50)}" fill="url(#${id}w)" opacity="${hk}"/>`;
-    if (tex >= 1) out.aura += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 20)}" fill="url(#${id}h)" opacity="${hk}"/>`;
+    if (tex >= 2) out.aura += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 50 * r / GEO.r)}" fill="url(#${id}w)" opacity="${hk}"/>`;
+    if (tex >= 1) out.aura += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r + 20 * r / GEO.r)}" fill="url(#${id}h)" opacity="${hk}"/>`;
     out.aura += `<circle class="aura${opts.playing ? ' pulse' : ''}" cx="${f(x)}" cy="${f(y)}" r="${f(r + (tex === 0 ? 7 : 10))}" fill="url(#${id}a)" opacity="${hk}"/>`;
   }
   // Gem.
@@ -147,9 +151,9 @@ function crystal(n, g, x, y, ground, opts = {}) {
   }
   // Name above the crystal, numeral under the name: the dashed line down to the floor stays free.
   // (Below the crystal only when asked: a suggestion whose name would sit on a neighbouring suggestion.)
-  const ly = opts.labelBelow ? y + r * 1.18 + 14 + (bassName ? 14 : 0) : y - r * (slim ? 1.34 : 1.18) - 18;
+  const ly = opts.labelBelow ? y + r * 1.18 + 14 + (bassName ? 14 : 0) : y - r * (slim ? 1.34 : 1.18) - (g.dense && !opts.selected ? 7 : 18);
   out.label += `<text x="${f(x)}" y="${f(ly)}" text-anchor="middle" class="chord-name${opts.selected ? ' sel' : ''}${ghost ? ' ghost' : ''}">${esc(n.name)}</text>`;
-  if (!ghost && opts.scale !== 0.7) out.label += `<text x="${f(x)}" y="${f(ly + 12)}" text-anchor="middle" class="roman" fill="${mixLight(col)}">${esc(n.roman)}</text>`;
+  if (!ghost && opts.scale !== 0.7 && (!g.dense || opts.selected)) out.label += `<text x="${f(x)}" y="${f(ly + 12)}" text-anchor="middle" class="roman" fill="${mixLight(col)}">${esc(n.roman)}</text>`;
   return out;
 }
 
@@ -376,7 +380,7 @@ export function renderStage(m) {
     if (m.playBeat != null && m.playBeat >= 0) L.river += `<path d="${d}" fill="none" stroke="#fff" stroke-width="${rv.core}" stroke-opacity="0.55" stroke-dasharray="3 22" stroke-linecap="round" class="river-live"/>`;
     const pairs = vb.pairs?.length ? vb.pairs : [];
     const held = pairs.filter(([m0, m1]) => m0 === m1).length;
-    if (held) {
+    if (held && !g.dense) {
       // On the ribbon itself, at the first point along it that is clear of every chord name and crystal.
       const bez = u => { const v = 1 - u; return [v * v * v * x1 + 3 * v * v * u * mx + 3 * v * u * u * mx + u * u * u * x2, v * v * v * a.air.y + 3 * v * v * u * a.air.y + 3 * v * u * u * b.air.y + u * u * u * b.air.y]; };
       const clear = ([x, y]) => all.every(p => {
@@ -563,7 +567,7 @@ export function renderStage(m) {
   }
 
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${g.width}" height="${g.height}" viewBox="0 0 ${g.width} ${g.height}" class="stage-svg">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${g.width}" height="${g.height}" viewBox="0 0 ${g.width} ${g.height}" class="stage-svg${g.dense ? ' dense' : ''}">
     <rect x="0" y="0" width="${g.width}" height="${g.height}" fill="transparent" data-act="bg"/>
     ${L.under}${L.floor}<g pointer-events="none">${L.shadows}</g>${L.tiles}<g pointer-events="none">${L.columns}${L.river}${L.aura}</g>${L.gems}${L.labels}${L.marks}${L.ports}${L.top}${L.overlay}${L.ghosts}${L.portTop}
   </svg>`;

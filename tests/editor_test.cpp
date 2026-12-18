@@ -34,7 +34,7 @@ public:
         addStep ("the page loads", "!!window.__bullfinch && !document.querySelector('#followBtn').hidden");
         addStep ("the song reaches the processor", "true", [this] { return plugin->getSavedState().song.isNotEmpty(); });
         addStep ("no tempo field: the host sets the tempo", "document.querySelector('.tempo').hidden");
-        addStep ("every section and the song can be dragged as a clip", "document.querySelectorAll('.clip').length === window.__bullfinch.S.song.sections.length + 1");
+        addStep ("every section and the song can be dragged as a clip", "document.querySelectorAll('#sectionMap .clip').length === window.__bullfinch.S.song.sections.length + 1 && !!document.querySelector('#viewBar .clip')");
         addStep ("play starts a preview", "document.querySelector('#playSec').click() || true", [this] { return plugin->getPosition().previewPlaying; });
         addStep ("the preview moves the playhead", "window.__bullfinch.S.playBeat > 0.5");
         addStep ("stop ends it", "document.querySelector('#playSec').click() || true", [this] { return ! plugin->getPosition().previewPlaying; });

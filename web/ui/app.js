@@ -12,19 +12,19 @@ import { cloneChord, chordSymbol, QUALITIES, newChordId, parseChord } from '../e
 import { brightness, brightnessToZ } from '../engine/brightness.js';
 import { getGenre, GENRE_FAMILIES } from '../engine/genres.js';
 import { sectionView, stageNodes } from './view-model.js';
-import { renderStage, makeGeometry, FRONT, slotSpan } from './scene.js';
+import { renderStage, makeGeometry, GEO, FRONT, slotSpan } from './scene.js';
 import { renderRoll } from './pianoroll.js';
 import { renderGrid, renderCircle, gridChord, circleChord } from './palette.js';
-import { renderSectionMap, renderStageHead, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, esc } from './panels.js';
+import { renderSectionMap, renderStageHead, renderTexture, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, esc } from './panels.js';
 import { genreDemo } from '../engine/demo.js';
 import { renderSampler } from './sampler.js';
-import { renderPatterns, viewSwitch } from './patterns.js';
+import { renderPatterns, renderViewBar } from './patterns.js';
 import { getPattern } from '../engine/patterns.js';
 import { createHost } from '../audio/host.js';
 import { sectionName } from './names.js';
 import { installTooltips } from './tooltip.js';
 
-const THEME_KEY = 'theme', HOVER_KEY = 'hover';   // preference names, see host.getPref
+const THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side';   // preference names, see host.getPref
 
 const $ = sel => document.querySelector(sel);
 const host = createHost();
@@ -34,7 +34,7 @@ const S = {
   song: null, si: 0, sel: null, ghostsOpen: false, ghosts: [], hoverGhost: null, sugList: [], replaceList: [],
   tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, hoverPath: null,
   // edMode: what the branches do for the selected chord: 'replace' it (default on click) or 'insert' after it.
-  mainView: 'chords', patternKind: 'fit',
+  mainView: 'chords', patternKind: 'fit', mapOpen: false, sideOpen: true,
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
@@ -236,7 +236,7 @@ function closeGhosts() { S.ghostsOpen = false; S.hoverGhost = null; S.sel = null
 function insertSuggestion(r) {
   const s = sec();
   const chord = cloneChord(r.chord, { beats: r.chord.beats || prof().beatsPerChord || 4, tex: null });
-  if (totalBeats(s) + chord.beats > MAX_SECTION_BEATS) { S.message = t('sec.bars', { n: 16 }) + ' max'; render(); return; }
+  if (totalBeats(s) + chord.beats > MAX_SECTION_BEATS) { S.message = t('sec.full'); render(); return; }
   commit(() => {
     let part = 'body', idx = s.chords.length;
     if (S.sel) { part = S.sel.part; idx = S.sel.idx + 1; }
@@ -393,6 +393,10 @@ function render() {
   syncPlayback();
   renderHeader();
   $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.play ? S.si : null, clips());
+  drawViewBar();
+  $('#sectionMap').hidden = !S.mapOpen;
+  $('.work').classList.toggle('no-side', !S.sideOpen);
+  $('#sideBtn').textContent = t(S.sideOpen ? 'side.hide' : 'side.show');
   const patterns = S.mainView === 'patterns';
   $('.work').hidden = patterns;
   $('#patterns').hidden = !patterns;
@@ -433,13 +437,19 @@ function renderHeader() {
 
 function geometryFor(view) {
   const scroll = $('#stageScroll');
-  const avail = (scroll?.clientWidth || 1000) - 150 - 64 - 220 - (view.prevPort ? 70 : 0);
+  const rightPad = view.nextPort ? 185 : 150;
+  const avail = (scroll?.clientWidth || 1000) - GEO.ox - GEO.dxz - rightPad - (view.prevPort ? 70 : 0);
   const total = Math.max(view.totalBeats + (S.ghostsOpen && !(S.sel && S.edMode === 'replace') ? (prof().beatsPerChord || 4) + 2 : 0), 8);
-  const auto = Math.max(18, Math.min(56, avail / total));
-  const ppb = S.zoom ?? Math.round(auto);
+  const ppb = S.zoom ?? Math.max(8, Math.min(56, avail / total));   // without a zoom the whole section fits
   const inserting = S.ghostsOpen && !(S.sel && S.edMode === 'replace');
   const extra = inserting ? slotSpan(prof().beatsPerChord || 4, ppb) * ppb + 80 : 0;
-  return makeGeometry({ ppb, totalBeats: view.totalBeats, height: Math.round(Math.max(290, Math.min(440, window.innerHeight - 600))), lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
+  return makeGeometry({ ppb, totalBeats: view.totalBeats, chords: view.body.length, rightPad, height: Math.round(Math.max(290, Math.min(520, window.innerHeight - (S.mapOpen ? 590 : 465)))), lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
+}
+
+function drawViewBar() {
+  const section = sec(), own = clips();
+  $('#viewBar').innerHTML = renderViewBar({ song: S.song, section, view: S.mainView, mapOpen: S.mapOpen,
+    clip: own && !S.mapOpen && section.chords.length ? { range: own.sections[S.si], notes: own.notes } : null, voicing: voiceSong(S.song)[S.si].body[0] });
 }
 
 function renderPatternView() {
@@ -457,7 +467,8 @@ function renderMain() {
   S.viewModel = view;
   const g = geometryFor(view);
   S.geometry = g;
-  $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, viewSwitch: viewSwitch('chords') });
+  $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope });
+  $('#textureBox').innerHTML = renderTexture(sec());
   syncViewCtl();
   drawStage();
   const selNode = findNode(view, S.sel);
@@ -530,7 +541,7 @@ function renderLive(stepChanged) {
   if (S.mainView === 'patterns') return;
   const view = sectionView(S.song, S.si);
   view.homeZ = S.viewModel?.homeZ;
-  if (view.section !== S.viewModel?.section) { S.viewModel = view; S.geometry = geometryFor(view); $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, viewSwitch: viewSwitch('chords') }); syncViewCtl(); }
+  if (view.section !== S.viewModel?.section) { S.viewModel = view; S.geometry = geometryFor(view); $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope }); syncViewCtl(); }
   S.viewModel = view;
   drawStage();
   drawRoll();
@@ -733,10 +744,9 @@ function bind() {
 
   // Stage head.
   $('#stageHead').addEventListener('click', e => {
-    const rep = e.target.closest('[data-rep]'), tex = e.target.closest('[data-sectex]');
+    const rep = e.target.closest('[data-rep]');
     if (e.target.closest('[data-keyscope]')) { S.keyScope = S.keyScope === 'song' ? 'section' : 'song'; renderMain(); return; }
     if (rep) commit(() => { const s = sec(); s.repeats = Math.max(1, Math.min(4, s.repeats + +rep.dataset.rep)); });
-    if (tex) commit(() => { sec().texture = +tex.dataset.sectex; });
   });
   $('#stageHead').addEventListener('change', e => {
     if (e.target.id !== 'keySel') return;
@@ -744,6 +754,13 @@ function bind() {
     if (S.keyScope === 'song') transposeSong(k); else setSectionKeyCmd(k);
   });
   $('#zoom').addEventListener('input', e => { S.zoom = +e.target.value; redrawZoom(); });
+  $('#fitBtn').addEventListener('click', () => { S.zoom = null; renderMain(); });
+  $('#sideBtn').addEventListener('click', () => { S.sideOpen = !S.sideOpen; host.setPref(SIDE_KEY, S.sideOpen ? '1' : '0'); render(); });
+  $('#viewBar').addEventListener('click', e => {
+    if (e.target.closest('#mapBtn')) { S.mapOpen = !S.mapOpen; host.setPref(MAP_KEY, S.mapOpen ? '1' : '0'); render(); }
+    if (e.target.closest('[data-clip]')) { S.message = t('midi.how'); render(); }
+  });
+  $('#textureBox').addEventListener('click', e => { const tex = e.target.closest('[data-sectex]'); if (tex) commit(() => { sec().texture = +tex.dataset.sectex; }); });
   $('#snapSel').addEventListener('change', e => { S.snap = +e.target.value; });
 
   // Stage.
@@ -864,7 +881,7 @@ function bind() {
     const s = sec(), from = m.from, k = m.to;
     if (m.copy) {
       const c = s.chords[from];
-      if (totalBeats(s) + c.beats > MAX_SECTION_BEATS) { S.message = t('sec.bars', { n: 16 }) + ' max'; render(); return; }
+      if (totalBeats(s) + c.beats > MAX_SECTION_BEATS) { S.message = t('sec.full'); render(); return; }
       commit(() => { s.chords.splice(k, 0, { ...JSON.parse(JSON.stringify(c)), id: newChordId() }); S.sel = { part: 'body', idx: k }; }, t('move.copied', { chord: S.viewModel.body[from].name }));
       return;
     }
@@ -1186,6 +1203,8 @@ export async function boot() {
   S.song = song || demoSong();
   applyTheme(params.get('theme') || host.getPref(THEME_KEY) || DEFAULT_THEME, { save: params.has('theme') });
   S.hover = host.getPref(HOVER_KEY) !== '0';
+  S.mapOpen = host.getPref(MAP_KEY) === '1';
+  S.sideOpen = host.getPref(SIDE_KEY) !== '0';
   S.si = Math.min(+(params.get('sec') ?? (song ? 0 : 1)), S.song.sections.length - 1);
   if (params.has('sel')) { const [p, i] = params.get('sel').split(':'); S.sel = { part: p === 'body' ? 'body' : +p, idx: +i }; S.ghostsOpen = true; }
   if (params.get('mode')) S.edMode = params.get('mode');
