@@ -126,7 +126,8 @@ private:
         if (++ticks % 10 != 0)
             return;
 
-        if (ticks > 800)
+        // The very first start of a web view can take long on a fresh computer.
+        if (ticks > (step == 0 ? 6000 : 800))
             finish (false);
         else if (scriptPassed)
         {
