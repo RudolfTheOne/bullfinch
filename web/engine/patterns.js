@@ -142,10 +142,17 @@ export function hitsPerBar(pattern) {
 }
 export const busyLevel = pattern => BUSY_LEVELS.findIndex(most => hitsPerBar(pattern) <= most);
 
-/** Triplets already divide the beat in three; swinging them would only bend them out of shape. */
+const NEAR_THIRD = 1 / 24;   // beats; half the way from a third of the beat to the nearest sixteenth
+
+/**
+ * Triplets, and shuffles written out at 2/3 of the beat, already divide it in three; swinging them would only
+ * bend them out of shape. Hits at 1/3 without any at 2/3 are swung sixteenths, not triplets, and a pattern
+ * that asks for swing is taken at its word.
+ */
 export function isTriplet(pattern) {
-  const hits = patternHits(pattern) ?? [], near = (x, y) => Math.abs(x - y) < 0.05;
-  return hits.filter(h => near(h.start % 1, 1 / 3) || near(h.start % 1, 2 / 3)).length > hits.length / 4;
+  if (pattern.defaultSwing) return false;
+  const hits = patternHits(pattern) ?? [], at = third => hits.filter(h => Math.abs(h.start % 1 - third) < NEAR_THIRD).length;
+  return at(2 / 3) > 0 && at(1 / 3) + at(2 / 3) > hits.length / 4;
 }
 
 // ------------------------------------------------------------------ pitches
@@ -187,7 +194,10 @@ function pitchesOf(hit, voicing, scale) {
 // ------------------------------------------------------------------ playing
 const SHORTEST = 0.04;      // beats; shorter notes are dropped
 const SHORTEST_AGAIN = 0.2; // a held note is struck again on a new chord only if this much of it is left
-const EARLY = 0.08;         // a note this close before a chord change already belongs to the next chord
+const EARLY = 0.08;         // a note this close before a chord change may already belong to the next chord
+
+/** An early note goes to the chord in which most of it sounds, so exactly one of the two chords plays it. */
+const announces = (from, ends, change) => from < change && change - from <= EARLY && ends - change >= change - from;
 
 /** Moves the off-beat eighths later: at full swing a pair of eighths becomes 2 : 1. */
 function swung(beat, amount) {
@@ -225,23 +235,22 @@ export function playChord(pattern, voicing, at, barOffset = 0, swing = 0, contex
   const length = pattern.bars * 4, out = [], amount = isTriplet(pattern) ? 0 : swing;
   let known = null;
   const scale = () => known ??= scaleFrom(voicing, context);
-  // One cycle earlier too: its last notes may ring into this chord or announce it.
-  for (let cycle = Math.max(0, Math.floor(barOffset / length) - 1) * length; cycle < end; cycle += length) {
+  // One cycle earlier too: its last notes may ring into this chord or announce it. Nothing rings into the
+  // start of the section, but the pattern's early downbeat belongs there as in every later cycle.
+  for (let cycle = (Math.floor(barOffset / length) - 1) * length; cycle < end; cycle += length) {
     for (const hit of hits) {
+      if (hit.end - hit.start < SHORTEST - 1e-9) continue;
       let from = cycle + hit.start;
       const ends = cycle + hit.end, to = Math.min(ends, end);
-      if (from >= end - EARLY && ends > end + SHORTEST) continue;
-      let shortest = SHORTEST;
+      if (announces(from, ends, end)) continue;
       if (from < barOffset) {
-        const early = barOffset - from <= EARLY;
-        if (hit.role !== 'b' && hit.role !== 'c' && !early) continue;
-        if (!early) shortest = SHORTEST_AGAIN;
+        const heldOver = cycle >= 0 && (hit.role === 'b' || hit.role === 'c') && to - barOffset >= SHORTEST_AGAIN - 1e-9;
+        if (!announces(from, ends, barOffset) && !heldOver) continue;
         from = barOffset;
       }
-      if (to - from < shortest - 1e-9) continue;
       const start = swung(from, amount), stop = to === end ? end : swung(to, amount);
       for (const note of pitchesOf(hit, voicing, scale)) out.push({ start: at.start + start - barOffset, beats: stop - start, note, velocity: hit.velocity, bass: hit.role === 'b' });
     }
   }
-  return untangle(out.sort((a, b) => a.start - b.start || a.note - b.note)).filter(n => n.beats >= SHORTEST / 2);
+  return untangle(out.sort((a, b) => a.start - b.start || a.note - b.note)).filter(n => n.beats >= SHORTEST / 4);
 }

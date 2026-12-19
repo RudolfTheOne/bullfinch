@@ -660,6 +660,21 @@ test('chord changes: early notes go to the next chord, tails do not stutter', ()
   assert.equal(notesFor([['c', 'x', 0, 8, 0.7]], { ...two, at: { start: 4, beats: 4 }, offset: 4 }).length, 3, 'a held chord is');
 });
 
+test('chord changes: exactly one chord plays a note on the border, however short', () => {
+  for (const swing of [0, 0.5, 1]) for (let start = 3.9; start < 4; start += 0.005) for (const beats of [0.04, 0.06, 0.08, 0.09, 0.12, 0.25]) {
+    const events = [['a', 1, start, beats, 0.7]], two = { bars: 2, swing };
+    const count = notesFor(events, two).length + notesFor(events, { ...two, at: { start: 4, beats: 4 }, offset: 4 }).length;
+    assert.equal(count, 1, `${start.toFixed(3)} + ${beats}, swing ${swing}`);
+  }
+});
+
+test('an early downbeat at the end of the pattern is also played at the start of the section', () => {
+  const early = [['c', 'x', 3.96, 1, 0.7]];
+  const starts = offset => [...new Set(notesFor(early, { at: { start: offset, beats: 4 }, offset }).map(n => n.start))];
+  assert.deepEqual([starts(0), starts(4)], [[0], [4]]);
+  assert.equal(notesFor([['b', 'x', 3, 3, 0.7]]).length, 1, 'other notes of the cycle before do not ring in');
+});
+
 test('the same pitch never sounds twice at once', () => {
   const notes = notesFor([['c', 'x', 0, 4, 0.5], ['a', 1, 0, 1, 0.9], ['a', 2, 2, 1, 0.8]]);
   assert.deepEqual(notes.map(n => [n.note, n.start, n.beats, n.velocity]), [[57, 0, 4, 0.9], [60, 0, 2, 0.5], [64, 0, 4, 0.5], [60, 2, 1, 0.8]]);
@@ -688,6 +703,11 @@ test('swing: the section decides, else the pattern; triplets stay as they are', 
   assert.ok(isTriplet(getPattern('arp-triplet')) && !isTriplet(getPattern('arp-up')));
   const starts = swing => played('arp-triplet', { start: 0, beats: 4 }, 0, swing).map(n => n.start);
   assert.deepEqual(starts(1), starts(0));
+  const at = (places, more) => isTriplet(custom(places.map(p => ['a', 1, p, 0.2, 0.7]), more));
+  assert.ok(at([0, 0.67, 1, 1.66]), 'a shuffle written out is not swung again');
+  assert.ok(!at([0, 0.29, 0.5, 0.71]), 'sixteenths played loosely');
+  assert.ok(!at([0, 0.33, 0.5, 0.83]), 'swung sixteenths');
+  assert.ok(!at([0, 0.33, 0.67], { defaultSwing: 0.5 }), 'the pattern asks for swing itself');
   const old = JSON.parse(toJSON(demoSong()));
   old.version = 1; old.sections.forEach(s => { s.swing = 0; });
   assert.equal(fromJSON(old).sections[0].swing, null, 'older songs had 0 without anyone choosing it');
