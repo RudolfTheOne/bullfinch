@@ -404,7 +404,7 @@ export async function run(cc) {
     click(document.querySelector('[data-patternfor="2"]'));
     click(document.querySelector('[data-kind="pulse"]'));
     click(document.querySelector('[data-pattern="pulse-quarters"]'));
-    ok('the view says what the choice is for', /only for/.test($('.pat-now').textContent) && $('.pat-now').textContent.includes('bar 3'), $('.pat-now').textContent);
+    ok('the view says what the choice is for', document.querySelectorAll('.pat-for .on').length === 1 && /bar 3 · Quarters/.test($('.pat-for .on').textContent) && /only/.test($('#patterns').textContent), $('.pat-for .on').textContent);
     ok('a pattern for one chord', S.song.sections[1].chords[2].pattern === 'pulse-quarters' && S.song.sections[1].pattern === 'arp-up' && document.querySelector('[data-patternfor="2"] small') && $('#viewBar').textContent.includes('+ 1 other'));
     click(document.querySelector('[data-patternreset]'));
     ok('and back to the one of the section', !S.song.sections[1].chords[2].pattern && !document.querySelector('[data-patternreset]'));

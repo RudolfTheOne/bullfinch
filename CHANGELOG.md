@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Playing patterns: what the choice is for and what it plays now share one line.
+
 ## 0.2.1
 
 - Choose how a chord is played right where you select it: **Playing** under the stage lists the patterns that suit the genre.

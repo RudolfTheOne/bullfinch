@@ -459,16 +459,13 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 /* Playing patterns */
 .patterns { display: flex; flex-direction: column; min-height: 0; margin: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .pat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
-.pat-now { margin-right: auto; padding: 4px 10px; border-left: 3px solid var(--line2); color: var(--dim); }
-.pat-now.one { border-left-color: var(--c-amber); background: rgba(235, 231, 223, 0.07); border-radius: 0 6px 6px 0; }
-.pat-now b { color: var(--text); }
-.pat-for { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.pat-for { display: flex; flex: 1 1 420px; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pat-for > span { color: var(--dim); flex: none; }
 .pat-for button { flex: none; white-space: nowrap; }
 :root .pat-for button.on { background: #d9d4c8; border-color: #d9d4c8; color: #1a1816; font-weight: 600; }
 :root .pat-for button.on small { color: inherit; }
 .pat-for button small { color: var(--dim); margin-left: 5px; }
-.pat-for .pat-reset { margin-left: auto; }
+.pat-for .pat-reset { border-style: dashed; color: var(--dim); }
 .pat-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); flex: 1; min-height: 0; }
 .pat-body h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; font-weight: 600; }
 .pat-body h3 i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #d9d4c8; color: #1a1816; font-size: 12px; font-style: normal; }
