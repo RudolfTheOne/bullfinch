@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Choose how a chord is played right where you select it: **Playing** under the stage lists the patterns that suit the genre.
 - A chord selected on the stage stays selected in Playing patterns, and the other way round.
