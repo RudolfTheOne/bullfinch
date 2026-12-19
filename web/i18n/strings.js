@@ -69,7 +69,7 @@ const STRINGS = {
   'pat.swing': 'Swing', 'pat.swing.0': 'none', 'pat.swing.1': 'light', 'pat.swing.2': 'full', 'pat.swingTip': 'Moves the notes between the beats later, as in jazz, shuffle and lo-fi. Auto = what the pattern asks for. Triplet patterns do not change.',
   'file.lastSong': 'This is the song you worked on last. “+ New song” starts an empty one.',
   'piano.on': '🎹 Piano: on', 'piano.off': '🎹 Piano: off',
-  'piano.tip': 'The built-in piano on this track. Turn it off when another track plays the chords through MIDI From. Previews of single chords still use it.',
+  'piano.tip': 'The built-in piano on this track; a MIDI keyboard plays it too. Turn it off when another track plays the chords through MIDI From. Previews of single chords still use it.',
   'midi.drag': 'Drag to track', 'midi.song': 'Whole song',
   'midi.tip': 'MIDI clip: press, hold and drag it onto a MIDI track in your DAW.',
   'midi.how': 'Press and hold the clip, then drag it onto a MIDI track in your DAW.',

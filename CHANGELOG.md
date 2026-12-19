@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A MIDI keyboard on the Bullfinch track plays the built-in piano, with the sustain pedal. Its notes are not passed on to other tracks.
+
 ## 0.1.1
 
 - A chord can have a playing pattern of its own: choose it above the patterns.

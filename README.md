@@ -63,6 +63,9 @@ To play another instrument live, set that track's **MIDI From** to the Bullfinch
 (not Post FX) in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or
 you will hear both.
 
+A MIDI keyboard on the Bullfinch track plays the built-in piano, so you can try a melody over the chords. Those
+notes never reach other tracks.
+
 ## Development
 
 The interface is plain HTML, CSS and JavaScript with no dependencies and no build step. It also runs in a

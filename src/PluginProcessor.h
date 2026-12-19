@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <bitset>
 #include "Piano.h"
 #include "RealtimeHandoff.h"
 #include "Sequence.h"
@@ -14,7 +15,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
-    void reset() override { piano.reset(); }
+    void reset() override;
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -70,7 +71,7 @@ public:
     Position getPosition() const;
 
 private:
-    enum Source { followSource, previewSource, auditionSource };
+    enum Source { followSource, previewSource, auditionSource, keyboardSource };
     using PianoEvent = Piano::Event;
     struct NoteSink;
 
@@ -82,6 +83,8 @@ private:
     void processFollow (const Transport&, juce::MidiBuffer&, int numSamples);
     void processPreview (const Transport&, juce::MidiBuffer&, int numSamples);
     void processAudition (juce::MidiBuffer& unused, int numSamples);
+    /** Notes played on this track sound on the piano and are never passed on as MIDI. */
+    void processKeyboard (const juce::MidiBuffer&, int numSamples);
     void queue (PianoEvent);
 
     static double playableTempo (double bpm) { return std::isfinite (bpm) ? juce::jlimit (20.0, 999.0, bpm) : 120.0; }
@@ -108,6 +111,8 @@ private:
     int playingPreviewId = 0;
     double previewBeat = 0, auditionBeat = 0;
     bool previewRunning = false;
+    bool pedalDown = false;
+    std::bitset<128> heldByPedal;
 
     std::atomic<bool> uiHostPlaying { false }, uiPreviewPlaying { false };
     std::atomic<double> uiHostBpm { 0 }, uiSongBeat { -1 }, uiPreviewBeat { 0 };

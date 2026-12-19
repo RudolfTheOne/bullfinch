@@ -32,6 +32,13 @@ void BullfinchProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     piano.prepare (sampleRate, samplesPerBlock);
 }
 
+void BullfinchProcessor::reset()
+{
+    piano.reset();
+    pedalDown = false;
+    heldByPedal.reset();
+}
+
 //==============================================================================
 /** Sends notes to the MIDI output and the piano, which strums notes struck together. */
 struct BullfinchProcessor::NoteSink
@@ -79,8 +86,12 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
-    midi.clear();
     numPianoEvents = 0;
+
+    if (numSamples > 0)
+        processKeyboard (midi, numSamples);
+
+    midi.clear();
 
     if (numSamples == 0 || buffer.getNumChannels() == 0 || getSampleRate() <= 0)
         return;
@@ -204,6 +215,53 @@ void BullfinchProcessor::processAudition (juce::MidiBuffer& unused, int numSampl
     const double beatsPerSample = audition.bpm / (60.0 * getSampleRate());
     auditionPlayer.process (audition.sequence, audition.sequence.whole(), false, auditionBeat, beatsPerSample, 0, numSamples, sink);
     auditionBeat += numSamples * beatsPerSample;
+}
+
+void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, int numSamples)
+{
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        const int sample = juce::jlimit (0, numSamples - 1, metadata.samplePosition);
+        const auto release = [&] (int note) { queue ({ sample, keyboardSource, note, 0, 0, false }); };
+        const auto releasePedal = [&]
+        {
+            for (int note = 0; note < 128; ++note)
+                if (heldByPedal[(size_t) note])
+                    release (note);
+
+            heldByPedal.reset();
+            pedalDown = false;
+        };
+
+        if (message.isNoteOn())
+        {
+            heldByPedal.reset ((size_t) message.getNoteNumber());
+
+            if (pianoOn)
+                queue ({ sample, keyboardSource, message.getNoteNumber(), message.getFloatVelocity(), 0, true });
+        }
+        else if (message.isNoteOff())
+        {
+            if (pedalDown)
+                heldByPedal.set ((size_t) message.getNoteNumber());
+            else
+                release (message.getNoteNumber());
+        }
+        else if (message.isSustainPedalOn())
+        {
+            pedalDown = true;
+        }
+        else if (message.isSustainPedalOff())
+        {
+            releasePedal();
+        }
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+        {
+            heldByPedal.set();
+            releasePedal();
+        }
+    }
 }
 
 //==============================================================================

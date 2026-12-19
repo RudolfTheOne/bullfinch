@@ -42,6 +42,7 @@ struct Rig
     float peak = 0;
     bool finite = true;
     std::vector<Note> notes;
+    juce::MidiBuffer keyboard;    // arrives with the next block
 
     explicit Rig (int size) : blockSize (size)
     {
@@ -58,6 +59,8 @@ struct Rig
 
         for (const double end = clock + seconds * sampleRate; clock < end; clock += blockSize)
         {
+            midi.swapWith (keyboard);
+            keyboard.clear();
             plugin.processBlock (audio, midi);
 
             for (const auto m : midi)
@@ -308,6 +311,47 @@ void testPianoSwitch()
     check (rig.peak > 0.02f, "auditions still sound");
 }
 
+void testKeyboard()
+{
+    using M = juce::MidiMessage;
+    Rig rig (256);
+    const auto send = [&rig] (const M& message, double seconds)
+    {
+        rig.keyboard.addEvent (message, 10);
+        rig.run (seconds);
+    };
+    const auto level = [&rig]
+    {
+        rig.peak = 0;
+        rig.run (0.05);
+        return rig.peak;
+    };
+
+    send (M::noteOn (3, 60, 0.8f), 0.5);
+    check (level() > 0.01f, "a key played on the track sounds");
+    send (M::noteOff (3, 60), 4);
+    check (level() < 0.0005f, "and stops when it is let go, level " + juce::String (rig.peak));
+
+    send (M::controllerEvent (1, 64, 127), 0.1);
+    send (M::noteOn (1, 48, 0.8f), 0.2);
+    send (M::noteOff (1, 48), 2);
+    check (level() > 0.005f, "the pedal holds it, level " + juce::String (rig.peak));
+    send (M::controllerEvent (1, 64, 0), 4);
+    check (level() < 0.0005f, "until the pedal goes up");
+
+    send (M::noteOn (1, 48, 0.8f), 0.2);
+    send (M::allNotesOff (1), 4);
+    check (level() < 0.0005f, "the host can end every note");
+
+    send (M::noteOn (1, 48, 0.8f), 0.2);
+    rig.plugin.setPlayback ({ .piano = false });
+    send (M::noteOff (1, 48), 4);
+    check (level() < 0.0005f, "a key held while the piano is turned off still ends");
+    send (M::noteOn (1, 60, 0.8f), 0.2);
+    check (level() < 0.0005f, "keys are silent with the piano off");
+    check (rig.notes.empty(), "keys are not passed on as MIDI");
+}
+
 void testState()
 {
     Rig saved (128), restored (128);
@@ -364,6 +408,7 @@ int main()
     testPianoAtRest();
     testSameSoundEachTime();
     testPianoSwitch();
+    testKeyboard();
     testState();
     testMidiFile();
 
