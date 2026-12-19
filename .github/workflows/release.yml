@@ -1,0 +1,62 @@
+# Started by hand. Builds the version in CMakeLists.txt and puts it into a draft release, which
+# nobody else sees until it is signed (scripts/sign-release.sh) and published.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - run: node --test tests/engine.test.js
+      - run: scripts/fetch-juce.sh
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j 3
+      - run: ctest --test-dir build --output-on-failure
+      - run: |
+          VST3=build/Bullfinch_artefacts/Release/VST3/Bullfinch.vst3
+          codesign --force --deep --sign - "$VST3"
+          codesign --verify --strict "$VST3"
+          ditto -c -k --norsrc --keepParent "$VST3" "Bullfinch-$(scripts/version.sh)-macOS.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: Bullfinch-*-macOS.zip
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - run: ./scripts/fetch-windows.ps1
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release -j 4
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - shell: bash
+        run: |
+          ROOT="$PWD"
+          cd build/Bullfinch_artefacts/Release/VST3
+          7z a -tzip "$ROOT/Bullfinch-$("$ROOT/scripts/version.sh")-Windows.zip" Bullfinch.vst3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: Bullfinch-*-Windows.zip
+
+  draft:
+    needs: [macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - run: gh run download "$GITHUB_RUN_ID" --dir packages
+      - run: |
+          VERSION="$(scripts/version.sh)"
+          scripts/version.sh --notes > notes.md
+          gh release create "v$VERSION" packages/*/*.zip --draft --target "$GITHUB_SHA" --title "Bullfinch $VERSION" --notes-file notes.md

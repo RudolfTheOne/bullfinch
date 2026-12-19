@@ -55,7 +55,8 @@ target_sources(Bullfinch PRIVATE
   src/Piano.cpp
   src/PluginEditor.cpp
   src/PluginProcessor.cpp
-  src/Song.cpp)
+  src/Song.cpp
+  src/Updater.cpp)
 
 target_compile_definitions(Bullfinch PUBLIC
   JUCE_WEB_BROWSER=1
@@ -64,13 +65,17 @@ target_compile_definitions(Bullfinch PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0)
 
 target_link_libraries(Bullfinch
-  PRIVATE BullfinchWeb juce::juce_audio_utils juce::juce_dsp juce::juce_gui_extra
+  PRIVATE BullfinchWeb juce::juce_audio_utils juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+
+if(APPLE)
+  target_link_libraries(Bullfinch PRIVATE "-framework Security")
+endif()
 
 option(BULLFINCH_TESTS "Build the C++ tests" ON)
 if(BULLFINCH_TESTS)
   enable_testing()
-  foreach(name IN ITEMS plugin editor)
+  foreach(name IN ITEMS plugin updater editor)
     set(target bullfinch_${name}_test)
     juce_add_console_app(${target})
     target_sources(${target} PRIVATE tests/${name}_test.cpp)

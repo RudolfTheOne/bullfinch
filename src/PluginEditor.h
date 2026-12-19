@@ -2,6 +2,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
+#include "Updater.h"
 
 /** Shows the web interface and connects it to the processor; the calls are listed in web/audio/host.js. */
 class BullfinchEditor : public juce::AudioProcessorEditor,
@@ -24,6 +25,7 @@ private:
 
     juce::var describeState() const;
     juce::var readUserPatterns() const;
+    juce::var describeUpdate() const;
     void dragMidi (int section);
     void saveFile (const juce::String& name, const juce::String& text, Completion);
 
@@ -35,6 +37,8 @@ private:
     juce::ZipFile pages;
     std::unique_ptr<juce::FileChooser> chooser;
     BullfinchProcessor::Position lastSent;
+    juce::SharedResourcePointer<Updater> updater;    // one for all open windows
+    int lastUpdateRevision = 0;
     juce::WebBrowserComponent web;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BullfinchEditor)

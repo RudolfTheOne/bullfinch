@@ -60,7 +60,11 @@ export function createPluginHost() {
     saveFile: (name, text) => call('saveFile', name, text),
     dragMidi(section) { call('dragMidi', section ?? -1); },
     openPatternsFolder() { call('openPatternsFolder'); },
+    checkForUpdates() { call('checkForUpdates'); },
+    installUpdate() { call('installUpdate'); },
+    openReleases() { call('openReleases'); },
     getPref, setPref,
+    onUpdate(fn) { backend().addEventListener('update', fn); },
     onTransport(fn) { backend().addEventListener('transport', fn); },
     onStateLoaded(fn) { backend().addEventListener('stateLoaded', s => { lastPlayback = ''; fn(s); }); },
   };

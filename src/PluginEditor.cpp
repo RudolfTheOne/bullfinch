@@ -71,6 +71,7 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
             lastSent = {};
             const auto state = describeState();
             state.getDynamicObject()->setProperty ("userPatterns", readUserPatterns());
+            state.getDynamicObject()->setProperty ("update", describeUpdate());
             done (state);
         })
         .withNativeFunction ("saveState", [this] (const Arguments& a, Completion done)
@@ -108,6 +109,21 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
             const auto folder = bullfinch.getPatternsFolder();
             folder.createDirectory();
             folder.startAsProcess();
+            done ({});
+        })
+        .withNativeFunction ("checkForUpdates", [this] (const Arguments&, Completion done)
+        {
+            updater->check();
+            done ({});
+        })
+        .withNativeFunction ("installUpdate", [this] (const Arguments&, Completion done)
+        {
+            updater->install();
+            done ({});
+        })
+        .withNativeFunction ("openReleases", [] (const Arguments&, Completion done)
+        {
+            juce::URL ("https://github.com/RudolfTheOne/bullfinch/releases").launchInDefaultBrowser();
             done ({});
         })
         .withNativeFunction ("dragMidi", [this] (const Arguments& a, Completion done)
@@ -169,6 +185,21 @@ juce::var BullfinchEditor::readUserPatterns() const
     return files;
 }
 
+juce::var BullfinchEditor::describeUpdate() const
+{
+    static const char* const stages[] { "idle", "checking", "upToDate", "available", "downloading", "installed", "failed" };
+    const auto status = updater->getStatus();
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("stage", stages[(size_t) status.stage]);
+    o->setProperty ("version", updater->getVersion());
+    o->setProperty ("latest", status.latest);
+    o->setProperty ("notes", status.notes);
+    o->setProperty ("problem", status.problem);
+    o->setProperty ("progress", status.progress);
+    o->setProperty ("canInstall", updater->canInstall());
+    return o;
+}
+
 void BullfinchEditor::dragMidi (int section)
 {
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Bullfinch");
@@ -215,6 +246,12 @@ void BullfinchEditor::timerCallback()
     }
 
     lastSent = now;
+
+    if (const auto revision = updater->getStatus().revision; revision != lastUpdateRevision)
+    {
+        lastUpdateRevision = revision;
+        web.emitEventIfBrowserIsVisible ("update", describeUpdate());
+    }
 }
 
 void BullfinchEditor::changeListenerCallback (juce::ChangeBroadcaster*)

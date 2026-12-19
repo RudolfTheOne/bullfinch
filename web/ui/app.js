@@ -15,7 +15,7 @@ import { sectionView, stageNodes } from './view-model.js';
 import { renderStage, makeGeometry, GEO, FRONT, slotSpan } from './scene.js';
 import { renderRoll } from './pianoroll.js';
 import { renderGrid, renderCircle, gridChord, circleChord } from './palette.js';
-import { renderSectionMap, renderStageHead, renderTexture, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, esc } from './panels.js';
+import { renderSectionMap, renderStageHead, renderTexture, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, renderUpdate, esc } from './panels.js';
 import { genreDemo } from '../engine/demo.js';
 import { renderSampler } from './sampler.js';
 import { renderPatterns, renderPatternColumns, renderViewBar } from './patterns.js';
@@ -661,8 +661,14 @@ function bind() {
   });
   // "More" menu: closes after a choice and on a click elsewhere.
   const menu = $('#moreMenu');
-  menu.addEventListener('click', e => { if (e.target.closest('button')) menu.removeAttribute('open'); });
-  document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.removeAttribute('open'); });
+  menu.addEventListener('click', e => { if (e.target.closest('button:not([data-keepopen])')) menu.removeAttribute('open'); });
+  document.addEventListener('click', e => { if (menu.open && !e.composedPath().includes(menu)) menu.removeAttribute('open'); });
+  $('#updateBox').addEventListener('click', e => {
+    const action = e.target.closest('[data-update]')?.dataset.update;
+    if (action === 'check') host.checkForUpdates();
+    if (action === 'install') host.installUpdate();
+    if (action === 'page') host.openReleases();
+  });
   document.querySelectorAll('.view-tab').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.view; host.stop(); S.play = null; render(); }));
   document.querySelectorAll('.side-tab').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; renderSide(); }));
 
@@ -1223,6 +1229,11 @@ function usePlayback({ mode, section, follow, repeat, piano }) {
   S.playMode = mode; S.playTarget = section; S.follow = follow; S.repeat = repeat; S.piano = piano;
   S.si = Math.max(0, Math.min(section, S.song.sections.length - 1));
 }
+function showUpdate(state) {
+  const box = $('#updateBox');
+  box.hidden = false;
+  box.innerHTML = renderUpdate(state);
+}
 export async function boot() {
   const initial = await host.init();
   const { problems } = addUserPatterns(initial.userPatterns ?? []);   // before the song, which may use them
@@ -1254,6 +1265,8 @@ export async function boot() {
   persist();
   render();
   host.onTransport(onTransport);
+  if (initial.update) showUpdate(initial.update);
+  host.onUpdate?.(showUpdate);
   host.onStateLoaded(({ state, playback }) => {
     const loaded = readSong(state);
     if (!loaded) return;

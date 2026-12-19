@@ -260,6 +260,24 @@ export function renderModPanel(song, si, target, paths, hoverPath) {
   return h;
 }
 
+// ---------------------------------------------------------------- updates
+/** state = what host.onUpdate reports. Looking for a new version and installing it are two separate clicks. */
+export function renderUpdate(u) {
+  const button = (action, key) => `<button data-update="${action}" data-keepopen="1">${esc(t(key))}</button>`;
+  const latest = { version: u.latest };
+  const head = `<hr><b>Bullfinch ${esc(u.version)}</b>`;
+  switch (u.stage) {
+    case 'checking': return `${head}<p>${esc(t('update.checking'))}</p>`;
+    case 'upToDate': return `${head}<p>${esc(t('update.upToDate'))}</p>${button('check', 'update.again')}`;
+    case 'available': return `${head}<p>${esc(t('update.available', latest))}</p>${u.notes ? `<p class="update-notes">${esc(u.notes)}</p>` : ''}`
+      + (u.canInstall ? `${button('install', 'update.install')}<p>${esc(t('update.installHow'))}</p>` : button('page', 'update.page'));
+    case 'downloading': return `${head}<p>${esc(t('update.downloading', latest))}</p><progress value="${u.progress}" max="1"></progress>`;
+    case 'installed': return `${head}<p>${esc(t('update.installed', latest))}</p>`;
+    case 'failed': return `${head}<p>${esc(t('update.problem.' + u.problem))}</p>${button('check', 'update.again')}${u.problem === 'unpublished' ? '' : button('page', 'update.page')}`;
+    default: return `${head}${button('check', 'update.check')}`;
+  }
+}
+
 // ---------------------------------------------------------------- status bar
 export function renderStatus(song, si, view, extra) {
   let h = '';

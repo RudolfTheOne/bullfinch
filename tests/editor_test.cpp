@@ -78,6 +78,7 @@ public:
         });
         addStep ("closing without saving the project", "true", [this] { editor.reset(); createPlugin(); openEditor(); return true; });
         addStep ("a new instance brings back the last song", "window.__bullfinch?.S.song.sections.some(s => s.pattern === 'arp-up') && document.querySelector('#status').textContent.includes('worked on last')");
+        addStep ("the menu shows the version and waits for a click to look for updates", "document.querySelector('#updateBox b').textContent.startsWith('Bullfinch ') && !!document.querySelector('[data-update=check]')");
         addStep ("preferences can be stored", "(() => { localStorage.setItem('t', '1'); return localStorage.getItem('t') === '1'; })()");
     }
 

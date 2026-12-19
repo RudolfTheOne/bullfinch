@@ -4,7 +4,8 @@
 //   isPlugin                                      true inside the plugin
 //   init()                                        → { state, playback, isLastSong }: saved song JSON or null; isLastSong =
 //                                                 not from this project but the one edited last;
-//                                                 userPatterns: [{ name, text }], the user's JSON files
+//                                                 userPatterns: [{ name, text }], the user's JSON files;
+//                                                 update: what onUpdate reports
 //   audition(pitches, { dur, quiet })             one chord, cuts the previous audition
 //   auditionNotes(notes, tempo)                   a short passage; notes = [{ start, beats, note, velocity }]
 //   stopAudition()
@@ -16,8 +17,12 @@
 //   saveFile(name, text)                          → true when the file was written
 //   dragMidi(section | null)                      starts a native drag of a section or the whole song
 //   openPatternsFolder()                          plugin only: where those files are kept
+//   checkForUpdates(), installUpdate()            plugin only: each runs only when called from a click
+//   openReleases()                                plugin only: the download page in the browser
 //   getPref(key), setPref(key, value)             per computer, not per song
 //   onTransport(fn), onStateLoaded(fn)
+//   onUpdate(fn)                                  { stage, version, latest, notes, problem, progress, canInstall },
+//                                                 see Updater.h
 
 import { createWebHost } from './web-host.js';
 import { createPluginHost, insidePlugin } from './plugin-host.js';

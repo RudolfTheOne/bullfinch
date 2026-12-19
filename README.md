@@ -49,6 +49,12 @@ powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1
 
 Then rescan plugins in your DAW. In Live: **Settings → Plug-Ins → Rescan**.
 
+### Updates
+
+**More → Check for updates** looks for a newer release. On macOS a second click installs it, and it is in use
+after you restart the DAW; on Windows it opens the download page. Bullfinch never goes online on its own, and
+it installs only releases signed with the project's key.
+
 ## First steps
 
 1. Load Bullfinch on a MIDI track. The first time it opens with an example song, later with the
@@ -98,8 +104,16 @@ npm test                                   # engine; needs Node 18 or newer, ins
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test-dir build
 ```
 
-The `editor` test opens a window, so it needs a desktop session. Opening
+The `updater` test runs a small web server on your computer. The `editor` test opens a window, so it needs a desktop session. Opening
 `http://127.0.0.1:8765/?selftest=1&fresh=1` runs a smoke test of the interface in the browser.
+
+### Making a release
+
+1. Raise the version in `CMakeLists.txt` and describe it in `CHANGELOG.md`.
+2. Run the **Release** workflow on GitHub. It builds and tests both platforms and leaves a draft release.
+3. Run `scripts/sign-release.sh` on the computer that has the private key. The key is never in this repository
+   or on GitHub.
+4. Publish the draft.
 
 ## Models behind the engine
 
