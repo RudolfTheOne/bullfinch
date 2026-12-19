@@ -49,6 +49,11 @@ export function bindKeyMenu({ S, sec, renderMain, setKey, hoverAudition, leaveHo
     const choice = e.target.closest('[data-setkey]');
     if (choice && !choice.contains(e.relatedTarget)) leaveHover();
   });
-  document.addEventListener('pointerdown', e => { if (S.modeMenu && !e.target.closest('.mode-menu')) close(); });
+  // Only the menu goes: redrawing the stage here would take away what is being pressed.
+  document.addEventListener('pointerdown', e => {
+    if (!S.modeMenu || e.target.closest('.mode-menu')) return;
+    S.modeMenu = false; leaveHover();
+    head.querySelector('.mode-pop')?.remove();
+  });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 }

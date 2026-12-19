@@ -18,9 +18,9 @@ export function cancelHover() { clearTimeout(hoverTimer); }
 export function hoverChord(notes) { hoverAudition(() => host.audition(notes, { dur: 1.1 })); }
 
 /** The first bars of the section in another pattern, or from the chord whose pattern is being chosen. */
-export function auditionPattern(id) {
+export function auditionPattern(id, at = S.patternChord) {
   if (S.play || following() || !sec().chords.length) return;
-  const song = cloneSong(S.song), section = song.sections[S.si], at = S.patternChord;
+  const song = cloneSong(S.song), section = song.sections[S.si];
   if (at == null) section.pattern = id; else section.chords[at].pattern = id;
   const events = timeline(song, { mode: 'section', sectionIdx: S.si }).events.slice(at ?? 0), first = events[0].startBeat;
   // Long patterns get four bars, so that more than the opening is heard.

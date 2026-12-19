@@ -57,7 +57,7 @@ it installs only releases signed with the project's key.
 2. Click a chord to see what could replace it, or **+ chord** to continue the section.
 3. Press play in your DAW. The section on the stage loops in time.
 4. Switch from **Chord progression** to **Playing patterns** and choose how the section, or one of its chords,
-   is played.
+   is played. The same choice for a selected chord is under the stage.
 5. Drag the clip in the top right corner onto a MIDI track to keep the result.
 6. Open the **Song map** when one section is not enough. The clip of the whole song is there too.
 

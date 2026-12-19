@@ -3,7 +3,7 @@
 import { t } from '../i18n/strings.js';
 import { renderCircle, renderGrid } from './palette.js';
 import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, secName, useSongForNames } from './panels.js';
-import { renderPatterns, renderViewBar } from './patterns.js';
+import { ownPattern, renderPatternMenu, renderPatterns, renderViewBar } from './patterns.js';
 import { renderRoll, rollPlayhead } from './pianoroll.js';
 import { renderSampler } from './sampler.js';
 import { FRONT, GEO, makeGeometry, renderStage, slotSpan, stagePlayhead } from './scene.js';
@@ -96,15 +96,15 @@ function drawViewBar() {
 /** What a chosen pattern is for: the section, or one of its chords. */
 export const patternTarget = () => sec().chords[S.patternChord] ?? sec();
 
-export function patternState() {
-  const section = sec(), at = S.patternChord ?? 0, voicing = voiceSong(S.song)[S.si].body[at];
+export function patternState(target = S.patternChord) {
+  const section = sec(), at = target ?? 0, voicing = voiceSong(S.song)[S.si].body[at];
   return { song: S.song, section, kind: S.patternKind, filter: S.patternFilter, favourites: S.favourites, canAdd: !!host.openPatternsFolder,
-    target: S.patternChord, chordNames: section.chords.map(c => chordSymbol(eff(c, section))),
+    target, chordNames: section.chords.map(c => chordSymbol(eff(c, section))),
     preview: voicing ? { voicing, context: { chord: eff(section.chords[at], section), key: section.key } } : null };
 }
 
 function renderPatternView() {
-  $('#chordPop').hidden = true;
+  $('#chordPop').hidden = $('#patternPop').hidden = true;
   const scrolled = $('#patterns .busy-cols')?.scrollTop ?? 0, typing = document.activeElement?.id === 'patternSearch' ? document.activeElement.selectionStart : null;
   $('#patterns').innerHTML = renderPatterns(patternState());
   $('#patterns .busy-cols').scrollTop = scrolled;
@@ -128,8 +128,9 @@ export function renderMain() {
   const selNode = findNode(view, S.sel);
   const legendKeys = ['anchorClamp', 'height', 'colour', 'drama', 'bass', 'dim', 'home', 'drag'];
   $('#stageLegend').innerHTML = legendKeys.map(k => `<span data-tip="${esc(t('legend.' + k).replace(/<[^>]+>/g, ''))}">${t('legendS.' + k)}</span>`).join('');
-  $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode });
+  $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode, patternMenu: S.patternMenu, pattern: selNode && ownPattern(selNode.chord, sec())?.name });
   placeChordPop(selNode);
+  placePatternPop();
   drawRoll();
 }
 
@@ -149,7 +150,7 @@ export function redrawZoom() {
 /** The replacement pop-up under the selected chord (replace mode only). */
 export function placeChordPop(node) {
   const pop = $('#chordPop');
-  const html = S.sel && S.edMode === 'replace' && !S.play ? renderChordPop(node, S.ghostList, S.hoverGhost) : '';
+  const html = S.sel && S.edMode === 'replace' && !S.play && !S.patternMenu ? renderChordPop(node, S.ghostList, S.hoverGhost) : '';
   if (!html) { pop.hidden = true; pop.innerHTML = ''; return; }
   pop.innerHTML = html; pop.hidden = false;
   // Under the floor's front edge at the chord's x: it never covers the chord or its neighbours' crystals.
@@ -162,6 +163,22 @@ export function placeChordPop(node) {
   pop.style.left = Math.round(x) + 'px';
   pop.style.top = Math.round(r.top + front.y + 26) + 'px';
   pop.style.visibility = r.left + front.x < w.left || r.left + front.x > w.right ? 'hidden' : '';
+}
+
+/** The patterns for the selected chord, above the editor. */
+function placePatternPop() {
+  const pop = $('#patternPop');
+  S.patternMenu &&= !!S.sel;
+  pop.hidden = !S.patternMenu;
+  if (!S.patternMenu) { pop.innerHTML = ''; return; }
+  const scrolled = pop.scrollTop, editor = $('#editor').getBoundingClientRect();
+  pop.innerHTML = renderPatternMenu(patternState(S.sel.idx));
+  // On the side of the stage away from the chord, so that the chord stays in view.
+  const gem = document.querySelector('#stage .gem.sel')?.getBoundingClientRect(), left = gem && gem.left > (editor.left + editor.right) / 2;
+  pop.style.left = Math.round(left ? editor.left : editor.right - pop.offsetWidth) + 'px';
+  pop.style.bottom = Math.round(window.innerHeight - editor.top + 6) + 'px';
+  pop.style.maxHeight = Math.round(Math.min(460, editor.top - 20)) + 'px';
+  pop.scrollTop = scrolled;
 }
 
 export function drawStage() {

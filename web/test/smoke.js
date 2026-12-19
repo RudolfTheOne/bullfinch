@@ -355,6 +355,26 @@ export async function run(cc) {
     ok('pointing at a pattern plays it on the chords', heard?.length > 12 && S.song.sections[1].pattern === null);
     click(document.querySelector('[data-pattern="arp-up"]'));
     ok('click uses it in this section only', S.song.sections[1].pattern === 'arp-up' && S.song.sections[2].pattern === null && !!document.querySelector('.pattern.on[data-pattern="arp-up"]'));
+    // The same from the stage: the selected chord has a short list of its own.
+    {
+      click(document.querySelector('[data-mainview="chords"]'));
+      const chord = i => S.song.sections[1].chords[i], pop = $('#patternPop');
+      click(document.querySelector('#stage .gem[data-idx="3"]'));
+      click($('[data-patternmenu]'));
+      ok('patterns open for the selected chord', !pop.hidden && pop.querySelectorAll('[data-pattern]').length >= 10 && $('#chordPop').hidden && pop.textContent.includes(S.viewModel.body[3].name));
+      const choice = pop.querySelector('[data-pattern]:not([data-pattern="arp-up"])').dataset.pattern;
+      click(pop.querySelector(`[data-pattern="${choice}"]`));
+      ok('a pattern chosen on the stage', chord(3).pattern === choice && S.song.sections[1].pattern === 'arp-up' && !$('.ed-pattern').textContent.includes('as section') && !!pop.querySelector('.pattern.on'));
+      click(pop.querySelector('[data-samepattern]'));
+      ok('and given back to the section', !chord(3).pattern);
+      click(pop.querySelector('[data-allpatterns]'));
+      ok('the selected chord goes along to all patterns', S.mainView === 'patterns' && S.patternChord === 3 && !!document.querySelector('[data-patternfor="3"].on'));
+      click(document.querySelector('[data-mainview="chords"]'));
+      ok('and back', S.sel?.idx === 3 && pop.hidden);
+      click($('#undoBtn')); click($('#undoBtn'));
+      S.sel = null; S.ghostsOpen = false;
+      click(document.querySelector('[data-mainview="patterns"]'));
+    }
     // One chord can have a pattern of its own.
     click(document.querySelector('[data-patternfor="2"]'));
     click(document.querySelector('[data-kind="pulse"]'));

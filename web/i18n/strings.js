@@ -68,7 +68,7 @@ const STRINGS = {
   'pat.swingAuto': 'auto: {swing}',
   'pat.none': 'None in this group.', 'pat.now': '{section} is played as', 'pat.inUse': 'In use in this section',
   'pat.for': 'Choose for', 'pat.forSection': 'Whole section', 'pat.forChord': 'Only this chord. Bar {bar}, beat {beat}. Played as: {name}',
-  'pat.forSectionTip': 'Every chord that has no pattern of its own', 'pat.nowChord': '{chord} is played as', 'pat.reset': 'Same as the section',
+  'pat.forSectionTip': 'Every chord that has no pattern of its own', 'pat.nowChord': '{chord} is played as', 'pat.reset': 'Same as the section', 'pat.showAll': 'All patterns →',
   'pat.useAll': 'Use in every section', 'pat.usedAll': '{name} is now used in every section',
   'pat.swing': 'Swing', 'pat.swing.0': 'none', 'pat.swing.1': 'light', 'pat.swing.2': 'full', 'pat.swingTip': 'Moves the notes between the beats later, as in jazz, shuffle and lo-fi. Auto = what the pattern asks for. Triplet patterns do not change.',
   'file.lastSong': 'This is the song you worked on last. “+ New song” starts an empty one.',
@@ -127,7 +127,7 @@ const STRINGS = {
   'phrase.toNext': 'into {name}', 'phrase.toRepeat': 'back to the start', 'phrase.toEnd': 'end of song (loops)',
 
   'edit.bar': 'bar {bar}, beat {beat}',
-  'edit.length': 'Length', 'edit.beats': '{n|beat|beats}', 'edit.barsLen': '{n|bar|bars}', 'edit.texture': 'Texture',
+  'edit.length': 'Length', 'edit.beats': '{n|beat|beats}', 'edit.barsLen': '{n|bar|bars}', 'edit.texture': 'Texture', 'edit.pattern': 'Playing', 'edit.patternTip': 'How this chord is played: a pattern only for it, or the one of the section.',
   'edit.insert': '+ Insert after', 'edit.delete': '✕ Delete', 'edit.replaceWith': 'Replace {chord} with…', 'edit.change': '⇄ Replace',
   'edit.replaceSub': 'Rated against the chords before and after it.', 'edit.insertSub': 'Rated against the chord before and after the new place.',
 

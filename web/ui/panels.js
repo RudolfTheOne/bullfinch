@@ -118,6 +118,7 @@ export function renderEditor(node, opts) {
       <span class="seg ed-mode"><button class="${opts.mode === 'replace' ? 'on' : ''}" data-edmode="replace">${esc(t('edit.change'))}</button><button class="${opts.mode === 'insert' ? 'on' : ''}" data-edmode="insert">${esc(t('edit.insert'))}</button></span>
       <label class="mini">${esc(t('edit.length'))} <button data-len="-1">−</button><b>${esc(lengthText(node.beats))}</b><button data-len="1">+</button></label>
       <label class="mini" title="${esc(t('tex.tip'))}">${esc(t('edit.texture'))} <select id="chordTex">${texOpts.map(([v, l]) => `<option value="${v}"${(chordTex == null ? 'inherit' : String(chordTex)) === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <span class="mini">${esc(t('edit.pattern'))} <button class="ed-pattern" data-patternmenu="1" aria-expanded="${!!opts.patternMenu}" data-tip="${esc(t('edit.patternTip'))}"><span>${esc(opts.pattern ?? t('tex.inherit'))}</span> ▾</button></span>
       <button class="danger" data-act-delete="1">${esc(t('edit.delete'))}</button>
     </div></div>`;
 }

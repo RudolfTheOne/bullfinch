@@ -12,7 +12,7 @@ export const S = {
   song: null, si: 0, sel: null, ghostsOpen: false, ghosts: [], hoverGhost: null, sugList: [], replaceList: [],
   tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, hoverPath: null,
   // edMode: what the branches do for the selected chord: 'replace' it (default on click) or 'insert' after it.
-  mainView: 'chords', patternKind: 'fit', patternFilter: { group: null, length: null, search: '' }, patternChord: null, favourites: new Set(), mapOpen: false, sideOpen: true,
+  mainView: 'chords', patternKind: 'fit', patternFilter: { group: null, length: null, search: '' }, patternChord: null, patternMenu: false, favourites: new Set(), mapOpen: false, sideOpen: true,
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', modeMenu: false, hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.

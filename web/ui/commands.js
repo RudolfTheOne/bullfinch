@@ -17,6 +17,7 @@ import { render, renderMain, renderSide } from './view.js';
 export function selectChord(part, idx, { audition = true } = {}) {
   part = part === 'body' ? 'body' : Number(part);
   S.sel = { part, idx: Number(idx) };
+  S.patternMenu = false;
   S.ghostsOpen = true;
   S.edMode = 'replace';
   S.hoverGhost = null;

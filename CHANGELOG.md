@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Choose how a chord is played right where you select it: **Playing** under the stage lists the patterns that suit the genre.
+- A chord selected on the stage stays selected in Playing patterns, and the other way round.
+
 ## 0.2.0
 
 - Four more scales: Lydian, Mixolydian, Dorian and Phrygian. The menu next to the tonic lists all six from bright to dark, and pointing at one plays the move it is known by. Chords change only where the new scale needs it.

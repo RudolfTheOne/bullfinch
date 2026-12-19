@@ -63,7 +63,7 @@ function badgesOf(pattern) {
 }
 
 function card(pattern, { preview, current, favourites, showKind }) {
-  const on = pattern.id === current.id, liked = favourites.has(pattern.id);
+  const on = pattern.id === current?.id, liked = favourites.has(pattern.id);
   return `<div class="pattern${on ? ' on' : ''}${pattern.bars > 2 ? ' goes-on' : ''}" role="button" tabindex="0" data-pattern="${pattern.id}" aria-pressed="${on}">
     <span class="pattern-name"><b>${esc(pattern.name)}</b>${badgesOf(pattern)}<em${on ? ` data-tip="${esc(t('pat.inUse'))}"` : ''}>${on ? '✓' : showKind ? esc(t('pat.kind.' + pattern.kind)) : ''}</em>
       <button class="like${liked ? ' on' : ''}" data-like="${pattern.id}" aria-pressed="${liked}" data-tip="${esc(t(liked ? 'pat.unlike' : 'pat.like'))}">${liked ? '★' : '☆'}</button></span>
@@ -83,7 +83,7 @@ function progressionIcon(nodes) {
 const ARPEGGIO_ICON = `<svg viewBox="0 0 60 28" aria-hidden="true">${[22, 16, 10, 4, 10, 16, 22].map((y, i) => `<rect x="${3 + i * 8}" y="${y}" width="6" height="4" rx="2"/>`).join('')}</svg>`;
 
 /** A chord's pattern when it is not the section's, else null. */
-const ownPattern = (chord, section) => chord.pattern && getPattern(chord.pattern) !== getPattern(section.pattern) ? getPattern(chord.pattern) : null;
+export const ownPattern = (chord, section) => chord.pattern && getPattern(chord.pattern) !== getPattern(section.pattern) ? getPattern(chord.pattern) : null;
 
 /** The bar above both views: the section, its two views, and its clip. clip = { range, notes } or null. */
 export function renderViewBar({ song, section, view, nodes, clip }) {
@@ -139,6 +139,19 @@ function renderTargets(section, target, chordNames) {
   }).join('');
   return `<div class="pat-for"><span>${esc(t('pat.for'))}</span><button class="${target == null ? 'on' : ''}" data-patternfor="section" aria-pressed="${target == null}" data-tip="${esc(t('pat.forSectionTip'))}">${esc(t('pat.forSection'))}</button>${chords}
     ${section.chords[target]?.pattern ? `<button class="pat-reset" data-patternreset="1">${esc(t('pat.reset'))}</button>` : ''}</div>`;
+}
+
+/**
+ * A short list for the selected chord, shown over the stage: what suits the genre, after the user's favourites.
+ * Its state is that of the whole view, with the chord as the target.
+ */
+export function renderPatternMenu({ song, section, target, preview, favourites, chordNames }) {
+  const own = ownPattern(section.chords[target], section), fits = patternsFor(song.genre);
+  const shown = [...new Set([...(own ? [own] : []), ...PATTERNS.filter(p => favourites.has(p.id)), ...fits])];
+  const options = { preview: preview ?? FALLBACK, current: own, favourites, showKind: true };
+  return `<header><b>${esc(t('pat.nowChord', { chord: chordNames[target] }))}</b><span>${esc(t('pat.how'))}</span><button data-allpatterns="1">${esc(t('pat.showAll'))}</button></header>
+    <button class="same${own ? '' : ' on'}" data-samepattern="1" aria-pressed="${!own}">${esc(t('pat.reset'))} <small>${esc(getPattern(section.pattern).name)}</small></button>
+    <div class="pattern-grid">${shown.map(p => card(p, options)).join('')}</div>`;
 }
 
 /**
