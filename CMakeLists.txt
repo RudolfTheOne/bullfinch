@@ -32,6 +32,8 @@ juce_add_plugin(Bullfinch
   PLUGIN_CODE Bfch
   PRODUCT_NAME "Bullfinch"
   DESCRIPTION "Chord progressions with suggestions, voice leading and modulation"
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon-1024.png"
+  ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon-128.png"
   FORMATS VST3 Standalone
   VST3_CATEGORIES Instrument
   IS_SYNTH TRUE
@@ -44,7 +46,7 @@ juce_add_plugin(Bullfinch
 # The interface is packed into one archive, so files keep their folders.
 set(WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/web")
 set(WEB_ZIP "${CMAKE_CURRENT_BINARY_DIR}/web.zip")
-file(GLOB_RECURSE WEB_FILES CONFIGURE_DEPENDS "${WEB_DIR}/*.html" "${WEB_DIR}/*.js" "${WEB_DIR}/*.css")
+file(GLOB_RECURSE WEB_FILES CONFIGURE_DEPENDS "${WEB_DIR}/*.html" "${WEB_DIR}/*.js" "${WEB_DIR}/*.css" "${WEB_DIR}/*.png")
 add_custom_command(OUTPUT "${WEB_ZIP}"
   COMMAND ${CMAKE_COMMAND} -E tar cf "${WEB_ZIP}" --format=zip index.html audio engine i18n ui
   WORKING_DIRECTORY "${WEB_DIR}"

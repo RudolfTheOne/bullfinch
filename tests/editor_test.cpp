@@ -34,6 +34,7 @@ public:
         startTimer (10);
 
         addStep ("the page loads", "!!window.__bullfinch && !document.querySelector('#followBtn').hidden");
+        addStep ("the icon is shown", "document.querySelector('.brand img').naturalWidth > 0");
         addStep ("the song reaches the processor", "true", [this] { return plugin->getSavedState().song.isNotEmpty(); });
         addStep ("no tempo field: the host sets the tempo", "document.querySelector('.tempo').hidden");
         addStep ("start with the song map closed", "(() => { if (!document.querySelector('#sectionMap').hidden) document.querySelector('#mapBtn').click(); return true; })()");

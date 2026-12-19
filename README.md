@@ -1,3 +1,5 @@
+<img src="assets/icon-128.png" alt="" width="96" align="right">
+
 # Bullfinch
 
 A chord progression plugin that suggests what could come next, tells you why, and plays it in time with
@@ -7,14 +9,12 @@ your DAW.
 
 > **Early development.** Bullfinch is a VST3 for macOS and Windows, tried out so far in Ableton Live 12 on a
 > Mac. The Windows version is built and tested automatically but has not been used in a DAW yet, so
-> [reports](https://github.com/RudolfTheOne/bullfinch/issues) are welcome. There are no releases yet; you
-> build it with one script. Windows builds are also attached to each run under
-> [Actions](https://github.com/RudolfTheOne/bullfinch/actions).
+> [reports](https://github.com/RudolfTheOne/bullfinch/issues) are welcome.
 
 ## Features
 
 - **Suggestions with reasons.** Every suggestion is a concrete voicing, rated against the chords around
-  it, the key, the place in the phrase and the genre. Point at one to hear it.
+  it, the key, the place in the phrase and the typical progressions of 69 styles. Point at one to hear it.
 - **A map of the progression.** Left to right is time, front to back is dark to bright, height is tension.
 - **Songs made of sections.** Each section can have its own key, with ready paths between keys: pivot
   chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
@@ -27,25 +27,18 @@ your DAW.
 
 ## Install
 
-You need Git, [CMake](https://cmake.org) 3.22 or newer and a C++ compiler. The scripts fetch
-[JUCE](https://juce.com) and the other dependencies at pinned versions, build the VST3 and install it.
+Download the newest version from [Releases](https://github.com/RudolfTheOne/bullfinch/releases/latest) and unzip
+it.
 
-**macOS** 11 or newer on Apple silicon, with the Xcode command line tools (`xcode-select --install`):
+**macOS** 11 or newer on Apple silicon: move `Bullfinch.vst3` to `~/Library/Audio/Plug-Ins/VST3` (in Finder:
+**Go → Go to Folder**). macOS blocks plugins downloaded with a browser that Apple has not checked, and Bullfinch
+is not registered with Apple. To allow this one plugin, run in Terminal:
 
 ```sh
-git clone https://github.com/RudolfTheOne/bullfinch.git
-cd bullfinch
-scripts/install-macos.sh
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Bullfinch.vst3
 ```
 
-**Windows** 10 or newer with Visual Studio 2022 (Desktop development with C++), in PowerShell run as
-administrator:
-
-```powershell
-git clone https://github.com/RudolfTheOne/bullfinch.git
-cd bullfinch
-powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1
-```
+**Windows** 10 or newer, 64-bit: move `Bullfinch.vst3` to `C:\Program Files\Common Files\VST3`.
 
 Then rescan plugins in your DAW. In Live: **Settings → Plug-Ins → Rescan**.
 
@@ -96,6 +89,27 @@ JSON files in the same format there. They stay on your computer.
 
 All music theory lives in JavaScript. The plugin receives finished notes and stores them with the project,
 so it keeps playing when its window is closed.
+
+### Build
+
+You need Git, [CMake](https://cmake.org) 3.22 or newer and a C++ compiler. The scripts fetch
+[JUCE](https://juce.com) and the other dependencies at pinned versions, build the VST3 and install it.
+
+**macOS**, with the Xcode command line tools (`xcode-select --install`):
+
+```sh
+git clone https://github.com/RudolfTheOne/bullfinch.git
+cd bullfinch
+scripts/install-macos.sh
+```
+
+**Windows**, with Visual Studio 2022 (Desktop development with C++), in PowerShell run as administrator:
+
+```powershell
+git clone https://github.com/RudolfTheOne/bullfinch.git
+cd bullfinch
+powershell -ExecutionPolicy Bypass -File scripts/install-windows.ps1
+```
 
 ### Tests
 

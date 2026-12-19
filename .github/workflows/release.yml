@@ -58,5 +58,5 @@ jobs:
       - run: gh run download "$GITHUB_RUN_ID" --dir packages
       - run: |
           VERSION="$(scripts/version.sh)"
-          scripts/version.sh --notes > notes.md
+          { scripts/version.sh --notes; cat .github/install.md; } > notes.md
           gh release create "v$VERSION" packages/*/*.zip --draft --target "$GITHUB_SHA" --title "Bullfinch $VERSION" --notes-file notes.md

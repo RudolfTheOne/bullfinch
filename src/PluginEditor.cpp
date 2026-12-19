@@ -8,6 +8,7 @@ const char* mimeTypeOf (const juce::String& path)
     if (path.endsWith (".html")) return "text/html";
     if (path.endsWith (".js"))   return "text/javascript";
     if (path.endsWith (".css"))  return "text/css";
+    if (path.endsWith (".png"))  return "image/png";
     return "application/octet-stream";
 }
 
