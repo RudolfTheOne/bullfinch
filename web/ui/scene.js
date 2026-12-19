@@ -29,7 +29,7 @@ export function makeGeometry({ ppb = 40, totalBeats = 16, height = 440, lift = 0
   // shrink the depth/height scale to the stage, and grow the stage only if that is not enough.
   const room = h => h - 84 - 62;
   const span = 1.08 * -GEO.dyz + -GEO.dyh;
-  const k = Math.max(0.62, Math.min(1.15, height / 390, room(height) / span));
+  const k = Math.max(0.36, Math.min(1.15, height / 390, room(height) / span));
   g.dyz = GEO.dyz * k; g.dyh = GEO.dyh * k; g.k = k;
   g.height = height = Math.max(height, Math.ceil(84 + 62 + span * k));
   g.oy = height - 84;

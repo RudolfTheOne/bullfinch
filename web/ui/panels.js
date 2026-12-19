@@ -110,10 +110,10 @@ export function renderEditor(node, opts) {
   const chordTex = node.chord.tex;
   const texOpts = [['inherit', t('tex.inherit')], ...[0, 1, 2].map(v => [String(v), t('tex.' + v)])];
   return `<div class="ed-row">
-    <div class="ed-title" title="${esc(t('edit.notes'))}: ${esc(notes)}"><span class="ed-dot" style="background:${col}"></span><strong>${esc(node.name)}</strong><span class="ed-roman">${esc(node.roman)}</span>
+    <div class="ed-title" title="${esc(t('edit.bar', { bar, beat }))} · ${esc(t('edit.notes'))}: ${esc(notes)}"><span class="ed-dot" style="background:${col}"></span><strong>${esc(node.name)}</strong><span class="ed-roman">${esc(node.roman)}</span>
       ${kind ? `<span class="badge">${esc(kind)}</span>` : ''}<span class="badge${node.dramatic ? ' crimson' : ''}" data-tip="${esc(t('edit.tension', { v: pct(node.tension) }))} / 100">${esc(t('edit.tensionW', { w: t('lvl.' + level(node.tension)) }))}</span>
       <span class="badge" data-tip="${esc(t('edit.brightness', { v: pct(node.z) }))} / 100 · ${esc(t('edit.brightTip'))}">${esc(t('edit.brightW', { w: t('lvlB.' + level(node.z)) }))}</span>
-      <span class="ed-pos">${esc(t('edit.bar', { bar, beat }))}</span></div>
+    </div>
     <div class="ed-actions">
       <span class="seg ed-mode"><button class="${opts.mode === 'replace' ? 'on' : ''}" data-edmode="replace">${esc(t('edit.change'))}</button><button class="${opts.mode === 'insert' ? 'on' : ''}" data-edmode="insert">${esc(t('edit.insert'))}</button></span>
       <label class="mini">${esc(t('edit.length'))} <button data-len="-1">−</button><b>${esc(lengthText(node.beats))}</b><button data-len="1">+</button></label>

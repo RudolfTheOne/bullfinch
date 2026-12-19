@@ -4,6 +4,11 @@
 
 - Choose how a chord is played right where you select it: **Playing** under the stage lists the patterns that suit the genre.
 - A chord selected on the stage stays selected in Playing patterns, and the other way round.
+- Playing patterns says clearly whether the choice is for the section or for one chord.
+- Your own patterns that suit the genre have places of their own in **Fits**.
+- A higher window first shows the whole piano roll, then a larger stage.
+- Right click on a section in the song map: duplicate, move or delete it.
+- Sections of the example songs are chosen to lead into each other.
 
 ## 0.2.0
 

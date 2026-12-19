@@ -85,6 +85,9 @@ function bind() {
     if (document.activeElement?.matches('button, summary, select')) document.activeElement.blur();
   });
 
+  // The browser's own menu offers to reload the page, which means nothing in a plugin.
+  if (host.isPlugin) document.addEventListener('contextmenu', e => { if (!e.target.matches('input, textarea')) e.preventDefault(); });
+
   // Keyboard.
   document.addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea')) return;

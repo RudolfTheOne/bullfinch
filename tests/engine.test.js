@@ -13,7 +13,7 @@ import { suggest, suggestReplace } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
 import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
-import { genreDemo, parsePhrase, seeded } from '../web/engine/demo.js';
+import { genreDemo, parsePhrase, seeded, seamFit } from '../web/engine/demo.js';
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
 import { styleOf } from '../web/engine/progressions.js';
 import { parseRoman } from '../web/engine/idioms.js';
@@ -347,6 +347,21 @@ test('example songs: every genre has its own progressions, whole bars and a chor
   }
 });
 
+test('example songs: each section leads into the next', () => {
+  const key = K('Am');
+  assert.ok(seamFit(C('E'), C('Am'), key) > seamFit(C('E'), C('F'), key) && seamFit(C('E'), C('F'), key) > seamFit(C('E'), C('Dm'), key));
+  for (const { subgenres } of GENRE_FAMILIES) for (const { id } of subgenres) {
+    const seams = [], songs = new Set();
+    for (let i = 0; i < 12; i++) {
+      const { sections } = genreDemo(id, seeded(i * 7919));
+      songs.add(sections.map(s => s.chords.map(c => chordSymbol(c)).join(' ')).join('|'));
+      for (const [from, to] of [[3, 4], [5, 4]]) seams.push(seamFit(sections[from].chords.at(-1), sections[to].chords[0], sections[from].key));
+    }
+    assert.ok(seams.reduce((a, b) => a + b) / seams.length >= 0.8, `${id}: ${seams.map(s => s.toFixed(1))}`);
+    assert.ok(songs.size >= 5, `${id}: only ${songs.size} different songs in 12`);
+  }
+});
+
 test('example songs: the progressions are spelled in the key', () => {
   const spell = (id, key, text) => parsePhrase(text, K(key), getGenre(id).profile.beatsPerChord).map(c => chordSymbol(c, c.q, { ascii: true }) + ':' + c.beats).join(' ');
   assert.equal(spell('film.games', 'F', 'ii bVI bVII I'), 'Gm:4 Db:4 Eb:4 F:4');
@@ -600,6 +615,13 @@ test('pattern lists: 10 to 15 for every genre, its own first, every kind present
     const exact = list.map(p => p.fits.includes(id));
     assert.ok(exact.lastIndexOf(true) < exact.filter(Boolean).length, id + ': exact matches come first');
   }
+});
+
+test('pattern lists: the user\'s own patterns have their own places after the built-in ones', () => {
+  const own = Array.from({ length: 40 }, (_, i) => ({ ...getPattern('arp-up'), id: 'own-' + i, own: true, fits: i < 30 ? ['pop.modern'] : ['jazz'] }));
+  const plain = patternsFor('pop.modern'), list = patternsFor('pop.modern', [...own, ...PATTERNS]);
+  assert.deepEqual(list.slice(0, plain.length), plain);
+  assert.equal(list.length, plain.length + 10);
 });
 
 test('pattern filters: group, length and every word of the search', () => {

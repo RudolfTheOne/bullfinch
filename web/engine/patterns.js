@@ -83,9 +83,13 @@ const FIT_MOST = 15, FIT_OWN = 10;   // the whole list; patterns made for the su
 
 /**
  * A short list to start from: patterns tagged with the subgenre itself, then those of its family, taking
- * turns between the kinds so that no kind crowds out the others.
+ * turns between the kinds so that no kind crowds out the others. The user's own patterns have a list of the
+ * same size after the built-in ones; in one queue they would hardly ever get their turn.
  */
 export function patternsFor(genreId, patterns = PATTERNS) {
+  return [false, true].flatMap(own => shortList(genreId, patterns.filter(p => !!p.own === own)));
+}
+function shortList(genreId, patterns) {
   const family = genreId.split('.')[0], out = [];
   for (const [tag, most] of [[genreId, FIT_OWN], [family, FIT_MOST]]) {
     const queues = PATTERN_KINDS.map(kind => patterns.filter(p => p.kind === kind && p.fits.includes(tag) && !out.includes(p)));

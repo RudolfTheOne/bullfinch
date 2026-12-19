@@ -2,19 +2,61 @@
 
 import { t } from '../i18n/strings.js';
 import { makeSection, moveSection } from '../engine/song.js';
+import { esc, secName } from './panels.js';
 import { switchSection } from './commands.js';
 import { commit } from './edits.js';
 import { $, S, host, prof, sec } from './state.js';
 import { render } from './view.js';
 
+const shift = (i, by) => commit(() => { const active = sec(); moveSection(S.song, i, i + by); S.si = S.song.sections.indexOf(active); });
+const duplicate = i => commit(() => {
+  const c = JSON.parse(JSON.stringify(S.song.sections[i]));
+  c.id += 'd' + Date.now().toString(36); c.arrival = null;
+  S.song.sections.splice(i + 1, 0, c);
+  S.si = i + 1; S.sel = null;
+});
+function remove(i) {
+  if (S.song.sections.length <= 1) return;
+  commit(() => { const active = sec(); S.song.sections.splice(i, 1); S.si = Math.max(0, S.song.sections.indexOf(active)); if (!S.song.sections.includes(active)) { S.si = Math.min(i, S.song.sections.length - 1); S.sel = null; } });
+}
+
+/** Right click on a section: what its small buttons do, in words. */
+function bindSectionMenu(map) {
+  const menu = $('#sectionMenu');
+  let at = null;
+  const close = () => { menu.hidden = true; };
+  map.addEventListener('contextmenu', e => {
+    const card = e.target.closest('[data-sec]');
+    if (!card) return;
+    e.preventDefault();
+    at = +card.dataset.sec;
+    const last = S.song.sections.length - 1, item = (act, off = false) => `<button role="menuitem" data-secact="${act}"${off ? ' disabled' : ''}>${esc(t('sec.' + act))}</button>`;
+    menu.innerHTML = `<b>${esc(secName(S.song.sections[at]))}</b>${item('duplicate')}${item('moveLeft', at === 0)}${item('moveRight', at === last)}<hr>${item('delete', last === 0)}`;
+    menu.hidden = false;
+    menu.style.left = Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 6) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 6) + 'px';
+  });
+  menu.addEventListener('click', e => {
+    const act = e.target.closest('[data-secact]')?.dataset.secact;
+    if (!act) return;
+    close();
+    ({ duplicate: () => duplicate(at), moveLeft: () => shift(at, -1), moveRight: () => shift(at, 1), delete: () => remove(at) })[act]();
+  });
+  menu.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  window.addEventListener('blur', close);
+}
+
 export function bindSectionMap() {
   // Section map.
   const map = $('#sectionMap');
+  bindSectionMenu(map);
   map.addEventListener('click', e => {
     const mv = e.target.closest('[data-secmove]'), dup = e.target.closest('[data-secdup]'), del = e.target.closest('[data-secdel]');
-    if (mv) { const [i, d] = mv.dataset.secmove.split(':').map(Number); commit(() => { moveSection(S.song, i, i + d); if (S.si === i) S.si = Math.max(0, Math.min(S.song.sections.length - 1, i + d)); }); return; }
-    if (dup) { const i = +dup.dataset.secdup; commit(() => { const c = JSON.parse(JSON.stringify(S.song.sections[i])); c.id = c.id + 'd' + Date.now().toString(36); c.arrival = null; S.song.sections.splice(i + 1, 0, c); S.si = i + 1; }); return; }
-    if (del) { const i = +del.dataset.secdel; if (S.song.sections.length <= 1) return; commit(() => { S.song.sections.splice(i, 1); S.si = Math.min(S.si, S.song.sections.length - 1); S.sel = null; }); return; }
+    if (mv) { shift(...mv.dataset.secmove.split(':').map(Number)); return; }
+    if (dup) { duplicate(+dup.dataset.secdup); return; }
+    if (del) { remove(+del.dataset.secdel); return; }
     if (e.target.closest('[data-clip]')) { S.message = t('midi.how'); render(); return; }
     const card = e.target.closest('[data-sec]');
     if (card) switchSection(+card.dataset.sec);

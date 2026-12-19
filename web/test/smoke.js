@@ -241,6 +241,31 @@ export async function run(cc) {
     ok('zoomed in, the stage scrolls', $('#stageScroll').scrollWidth > $('#stageScroll').clientWidth);
     S.zoom = null;
 
+    // Right click on a section: the same as its small buttons.
+    {
+      const menu = $('#sectionMenu'), names = () => S.song.sections.map(s => s.kind).join(), before = names(), count = S.song.sections.length, active = S.song.sections[S.si].id;
+      const open = i => { const card = document.querySelector(`[data-sec="${i}"]`); return card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 200 })); };
+      ok('section menu opens instead of the browser\'s', !open(0) && !menu.hidden && menu.querySelector('[data-secact="moveLeft"]').disabled);
+      click(menu.querySelector('[data-secact="duplicate"]'));
+      ok('duplicate from the menu', menu.hidden && S.song.sections.length === count + 1 && S.si === 1 && S.song.sections[0].kind === S.song.sections[1].kind);
+      open(1); click(menu.querySelector('[data-secact="delete"]'));
+      ok('delete from the menu', names() === before);
+      S.si = S.song.sections.findIndex(s => s.id === active); cc.render();
+      open(0); click(menu.querySelector('[data-secact="moveRight"]'));
+      ok('moving keeps the open section', names() !== before && S.song.sections[S.si].id === active);
+      click($('#undoBtn')); click($('#undoBtn')); click($('#undoBtn'));
+      S.si = S.song.sections.findIndex(s => s.id === active); cc.render();
+    }
+    // The piano roll comes first: the stage gets only what is left of the panel.
+    {
+      const panel = $('.center'), stage = $('#stage').offsetHeight;
+      panel.style.flex = 'none'; panel.style.height = '1100px'; cc.render();
+      const high = $('#stage').offsetHeight;
+      ok('a higher window: the whole piano roll, then a larger stage', high > stage && panel.scrollHeight <= panel.clientHeight + 1, `${stage} → ${high}, ${panel.scrollHeight} / ${panel.clientHeight}`);
+      panel.style.height = '760px'; cc.render();
+      ok('at a middle height the roll still fits', panel.scrollHeight <= panel.clientHeight + 1, `${$('#stage').offsetHeight}, ${panel.scrollHeight} / ${panel.clientHeight}`);
+      panel.style.flex = panel.style.height = ''; cc.render();
+    }
     // Section key change keeps degrees.
     click(document.querySelector('[data-sec="0"]'));
     const k = $('#keyTonic'), intro = () => S.song.sections[0], written = JSON.stringify(intro().chords);
@@ -379,6 +404,7 @@ export async function run(cc) {
     click(document.querySelector('[data-patternfor="2"]'));
     click(document.querySelector('[data-kind="pulse"]'));
     click(document.querySelector('[data-pattern="pulse-quarters"]'));
+    ok('the view says what the choice is for', /only for/.test($('.pat-now').textContent) && $('.pat-now').textContent.includes('bar 3'), $('.pat-now').textContent);
     ok('a pattern for one chord', S.song.sections[1].chords[2].pattern === 'pulse-quarters' && S.song.sections[1].pattern === 'arp-up' && document.querySelector('[data-patternfor="2"] small') && $('#viewBar').textContent.includes('+ 1 other'));
     click(document.querySelector('[data-patternreset]'));
     ok('and back to the one of the section', !S.song.sections[1].chords[2].pattern && !document.querySelector('[data-patternreset]'));

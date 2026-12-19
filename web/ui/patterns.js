@@ -56,6 +56,7 @@ function badgesOf(pattern) {
     if (pattern.bars === 0.5) list.push(t('pat.halfBar'));
     if (pattern.bars >= 4) list.push(t('pat.bars', { n: pattern.bars }));
     if (patternHits(pattern)?.some(h => h.role === 's')) list.push(t('pat.scale'));
+    if (pattern.own) list.push(t('pat.own'));
     if (isTriplet(pattern)) list.push(t('pat.triplets')); else if (pattern.defaultSwing) list.push(t('pat.swings'));
     badges.set(pattern, list.map(b => `<i class="badge">${esc(b)}</i>`).join(''));
   }
@@ -128,6 +129,7 @@ function renderFilters({ song, kind, filter, favourites }) {
     ${chips('group', filter.group, groups)}${chips('length', filter.length, long)}</div>`;
 }
 
+const barOf = (section, index) => Math.floor(section.chords.slice(0, index).reduce((sum, c) => sum + c.beats, 0) / 4) + 1;
 /** What the next choice is for: the whole section or one of its chords. Chords with a pattern of their own show its name. */
 function renderTargets(section, target, chordNames) {
   if (!section.chords.length) return '';
@@ -169,10 +171,10 @@ export function renderPatterns(state) {
     + PATTERN_KINDS.map(k => entry(k, drawing(getPattern(ICONS[k]), FALLBACK, 30), t('pat.kind.' + k), t('pat.kindWhat.' + k))).join('');
   const choice = (value, label) => `<button class="${section.swing === value ? 'on' : ''}" data-swing="${value ?? 'auto'}">${esc(label)}</button>`;
   return `<div class="pat-head">
-      <span class="pat-now">${esc(chord ? t('pat.nowChord', { chord: chordNames[target] }) : t('pat.now', { section: secName(section) }))} <b>${esc(current.name)}</b></span>
+      <span class="pat-now${chord ? ' one' : ''}"><b>${esc(chord ? t('pat.onlyFor', { chord: chordNames[target], bar: barOf(section, target) }) : t('pat.wholeFor', { section: secName(section) }))}</b> ${esc(t('pat.playedAs', { name: current.name }))}</span>
       <span class="seg" data-tip="${esc(t('pat.swingTip'))}"><span class="seg-label">${esc(t('pat.swing'))}</span>${choice(null, t('pat.swingAuto', { swing: t('pat.swing.' + SWING.indexOf(swingOf({ ...section, swing: null }))) }))}${SWING.map((v, i) => choice(v, t('pat.swing.' + i))).join('')}</span>
       ${chord ? '' : `<button data-patternall="1">${esc(t('pat.useAll'))}</button>`}</div>
     ${renderTargets(section, target, chordNames)}
     <div class="pat-body"><nav class="pat-kinds"><h3><i>1</i>${esc(t('pat.askKind'))}</h3>${kinds}</nav>
-      <div class="pat-busy"><h3><i>2</i>${esc(t('pat.askBusy'))}<span>${esc(t('pat.how'))}</span></h3>${renderFilters(state)}${kind === 'mine' && PATTERNS.some(p => p.own) ? `<p class="pat-folder"><button data-patternfolder="1">${esc(t('pat.openFolder'))}</button> ${esc(t('pat.folderNote'))}</p>` : ''}<div class="busy-cols">${renderPatternColumns(state)}</div></div></div>`;
+      <div class="pat-busy"><h3><i>2</i>${esc(t('pat.askBusy'))}<span>${esc(chord ? t('pat.howChord', { chord: chordNames[target] }) : t('pat.how'))}</span></h3>${renderFilters(state)}${kind === 'mine' && PATTERNS.some(p => p.own) ? `<p class="pat-folder"><button data-patternfolder="1">${esc(t('pat.openFolder'))}</button> ${esc(t('pat.folderNote'))}</p>` : ''}<div class="busy-cols">${renderPatternColumns(state)}</div></div></div>`;
 }

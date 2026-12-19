@@ -17,6 +17,16 @@ export function rollPlayhead(g, beat) {
   return `<line x1="${x}" y1="0" x2="${x}" y2="100%" stroke="#fff" stroke-width="1.5" opacity="0.7"/>`;
 }
 
+const SEMITONE = 6.4, HEAD = 22, TOP = HEAD + 12, UNDER = 52;   // px; UNDER = the bass lane and the space around it
+/** Height of the drawing for upper voices between two MIDI notes. */
+const heightFor = (low, high) => TOP + (high - low + 2) * SEMITONE + UNDER;
+/** Enough for every section of the song, so that the stage above does not jump from one to the next. */
+export function rollHeight(voiced) {
+  const ups = voiced.flatMap(v => v.body.flatMap(x => x.upper));
+  // In steps of three semitones: a chord replaced by its neighbour should not move everything either.
+  return ups.length ? heightFor(0, Math.ceil((Math.max(...ups) - Math.min(...ups)) / 3) * 3) : 70;
+}
+
 /** nodes: stage-order nodes with prevNode/nextNode (view-model stageNodes); g: stage geometry (ox, ppb, width). */
 export function renderRoll({ nodes, g, sel, playing, playBeat }) {
   const c = colors();
@@ -30,11 +40,11 @@ export function renderRoll({ nodes, g, sel, playing, playBeat }) {
     return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="70" class="roll-svg"><rect width="${W}" height="70" fill="${bg}"/><text x="${g.ox}" y="40" class="roll-lane" style="text-anchor:start">${esc(t('roll.empty'))}</text></svg>`, anchors: 0 };
   }
   const lo = Math.min(...ups) - 1, hi = Math.max(...ups) + 1;
-  const semi = 6.8, noteH = 10;
-  const head = 22, top = head + 12;
+  const semi = SEMITONE, noteH = 10;
+  const head = HEAD, top = TOP;
   const bot = top + (hi - lo) * semi;
   const bassY = bot + 22, bassH = 22;
-  const H = bassY + bassH + 8;
+  const H = heightFor(lo + 1, hi - 1);
   const yOf = m => bot - (m - lo) * semi;
   const x = beat => g.ox + beat * g.ppb;
   let s = `<rect x="0" y="0" width="${W}" height="${H}" fill="${bg}" data-act="bg"/>`;

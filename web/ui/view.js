@@ -4,7 +4,7 @@ import { t } from '../i18n/strings.js';
 import { renderCircle, renderGrid } from './palette.js';
 import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, secName, useSongForNames } from './panels.js';
 import { ownPattern, renderPatternMenu, renderPatterns, renderViewBar } from './patterns.js';
-import { renderRoll, rollPlayhead } from './pianoroll.js';
+import { renderRoll, rollHeight, rollPlayhead } from './pianoroll.js';
 import { renderSampler } from './sampler.js';
 import { FRONT, GEO, makeGeometry, renderStage, slotSpan, stagePlayhead } from './scene.js';
 import { sectionView, stageNodes } from './view-model.js';
@@ -84,8 +84,22 @@ function geometryFor(view) {
   const ppb = S.zoom ?? Math.max(8, Math.min(56, avail / total));   // without a zoom the whole section fits
   const inserting = S.ghostsOpen && !(S.sel && S.edMode === 'replace');
   const extra = inserting ? slotSpan(prof().beatsPerChord || 4, ppb) * ppb + 80 : 0;
-  return makeGeometry({ ppb, totalBeats: view.totalBeats, chords: view.body.length, rightPad, height: Math.round(Math.max(290, Math.min(520, window.innerHeight - (S.mapOpen ? 590 : 465)))), lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
+  const build = height => makeGeometry({ ppb, totalBeats: view.totalBeats, chords: view.body.length, rightPad, height, lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
+  const room = stageRoom(), first = build(room);
+  return build(Math.max(STAGE.least, room - (first.height - room)));   // the slope of the floor adds to the height asked for
 }
+
+const STAGE = { least: 150, most: 640 };
+let editorHeight = 82;   // until a chord has been selected
+/** What the window leaves for the stage once the whole piano roll is in view: only then does the stage grow. */
+function stageRoom() {
+  const box = id => $(id).offsetHeight, editor = $('#editor');
+  // The editor comes and goes with the selection; its place is always kept, so that the stage stays still.
+  if (editor.querySelector('.ed-row')) editorHeight = outerHeight(editor);
+  const others = document.querySelector('.stage-head').offsetHeight + box('#stageLegend') + box('#rollHead') + editorHeight;
+  return Math.round(Math.max(STAGE.least, Math.min(STAGE.most, $('.center').clientHeight - others - rollHeight(voiceSong(S.song)) - 8)));
+}
+const outerHeight = el => { const style = getComputedStyle(el); return el.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom); };
 
 function drawViewBar() {
   const section = sec(), own = clips();
@@ -119,16 +133,17 @@ export function renderMain() {
   const view = sectionView(S.song, S.si);
   view.homeZ = brightnessToZ(brightness(effectiveChord(tonicChord(sec().key), sec().key, sec().texture), sec().key), sec().key);
   S.viewModel = view;
-  const g = geometryFor(view);
-  S.geometry = g;
+  // Everything of a fixed height first: the stage takes what is left.
   $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, modeMenu: S.modeMenu });
   $('#textureBox').innerHTML = renderTexture(sec());
-  syncViewCtl();
-  drawStage();
   const selNode = findNode(view, S.sel);
   const legendKeys = ['anchorClamp', 'height', 'colour', 'drama', 'bass', 'dim', 'home', 'drag'];
   $('#stageLegend').innerHTML = legendKeys.map(k => `<span data-tip="${esc(t('legend.' + k).replace(/<[^>]+>/g, ''))}">${t('legendS.' + k)}</span>`).join('');
   $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode, patternMenu: S.patternMenu, pattern: selNode && ownPattern(selNode.chord, sec())?.name });
+  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}<i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
+  S.geometry = geometryFor(view);
+  syncViewCtl();
+  drawStage();
   placeChordPop(selNode);
   placePatternPop();
   drawRoll();
@@ -203,7 +218,6 @@ function drawRoll() {
   const nodes = stageNodes(view);
   const r = renderRoll({ nodes, g, sel: S.sel, playing: S.playing, playBeat: S.playBeat });
   $('#roll').innerHTML = r.svg;
-  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}<i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
   $('#status').innerHTML = renderStatus(S.song, S.si, view, { anchors: r.anchors, message: statusMessage() });
 }
 

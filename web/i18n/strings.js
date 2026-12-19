@@ -66,7 +66,7 @@ const STRINGS = {
   'pat.loadProblems': '{n|pattern|patterns} could not be read. First: {first}',
   'pat.halfBar': '½ bar', 'pat.bars': '{n} bars', 'pat.scale': 'scale', 'pat.triplets': 'triplets', 'pat.swings': 'swing',
   'pat.swingAuto': 'auto: {swing}',
-  'pat.none': 'None in this group.', 'pat.now': '{section} is played as', 'pat.inUse': 'In use in this section',
+  'pat.none': 'None in this group.', 'pat.wholeFor': 'Choosing for the whole {section}', 'pat.onlyFor': 'Choosing only for {chord} in bar {bar}', 'pat.playedAs': 'now: {name}', 'pat.howChord': 'Point to hear it, click to use it for {chord} only.', 'pat.own': 'mine', 'pat.inUse': 'In use in this section',
   'pat.for': 'Choose for', 'pat.forSection': 'Whole section', 'pat.forChord': 'Only this chord. Bar {bar}, beat {beat}. Played as: {name}',
   'pat.forSectionTip': 'Every chord that has no pattern of its own', 'pat.nowChord': '{chord} is played as', 'pat.reset': 'Same as the section', 'pat.showAll': 'All patterns →',
   'pat.useAll': 'Use in every section', 'pat.usedAll': '{name} is now used in every section',
