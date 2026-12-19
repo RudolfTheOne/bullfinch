@@ -324,6 +324,7 @@ button.on, .seg button.on { background: rgba(255, 255, 255, 0.09); border-color:
 /* Moving a chord on the stage */
 #moveMark { position: fixed; z-index: 60; width: 2px; background: #e6e8ef; border-radius: 1px; pointer-events: none; box-shadow: 0 0 8px rgba(230,232,239,0.6); }
 #moveLabel { position: fixed; z-index: 61; padding: 3px 8px; border-radius: 5px; background: #e6e8ef; color: #0d1018; font-size: 12px; font-weight: 600; pointer-events: none; }
+:root #stage .gem.carried, :root #stage .lbl.carried { transition: none; pointer-events: none; }
 body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 #stage .gem[data-act="chord"], #stage .tile { cursor: grab; }
 

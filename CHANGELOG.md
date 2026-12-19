@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A MIDI keyboard on the Bullfinch track plays the built-in piano, with the sustain pedal. Its notes are not passed on to other tracks.
+- A chord dragged on the stage follows the pointer, and the label names the place where it lands.
 
 ## 0.1.1
 

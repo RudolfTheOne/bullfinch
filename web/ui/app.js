@@ -891,13 +891,20 @@ function bind() {
   stage.addEventListener('pointercancel', () => endResize(false));
 
   // Move a chord: grab its crystal or tile and drop it between two other chords (Alt/Option = copy, as in Live).
-  // A marker shows where it will land; the chords keep their lengths.
+  // The crystal follows the pointer and a marker shows where it will land; the chords keep their lengths.
   let move = null, moveJustEnded = false;
   const mark = document.createElement('div'); mark.id = 'moveMark'; mark.hidden = true; document.body.appendChild(mark);
   const label = document.createElement('div'); label.id = 'moveLabel'; label.hidden = true; document.body.appendChild(label);
   const gemCenters = () => [...stage.querySelectorAll('.gem[data-act="chord"]')]
     .map(el => { const r = el.getBoundingClientRect(); return { idx: +el.dataset.idx, x: r.left + r.width / 2 }; })
     .sort((a, b) => a.idx - b.idx);
+  const carry = (from, dx, dy) => {
+    const scale = $('#stage svg').getScreenCTM()?.a || 1;
+    for (const el of stage.querySelectorAll(`.gem[data-idx="${from}"], .lbl[data-idx="${from}"]`)) {
+      el.classList.toggle('carried', dx != null);
+      el.style.transform = dx == null ? '' : `translate(${dx / scale}px, ${dy / scale}px)`;
+    }
+  };
   const slotAt = (x, cs) => cs.filter(c => c.x < x).length;
   stage.addEventListener('pointerdown', e => {
     if (e.button !== 0 || dragging) return;
@@ -923,8 +930,9 @@ function bind() {
     const xm = k === 0 ? cs[0].x - 28 : k >= cs.length ? cs[cs.length - 1].x + 28 : (cs[k - 1].x + cs[k].x) / 2;
     Object.assign(mark.style, { left: Math.round(xm - 1) + 'px', top: Math.round(sr.top + 30) + 'px', height: Math.round(sr.height - 60) + 'px' });
     mark.hidden = noop;
+    carry(move.from, e.clientX - move.x0, e.clientY - move.y0);
     const name = S.viewModel.body[move.from]?.name || '';
-    label.textContent = noop ? name : t(copy ? 'move.copy' : 'move.to', { chord: name, n: k + 1 });
+    label.textContent = noop ? name : t(copy ? 'move.copy' : 'move.to', { chord: name, n: !copy && k > move.from ? k : k + 1 });
     Object.assign(label.style, { left: e.clientX + 14 + 'px', top: e.clientY + 14 + 'px' });
     label.hidden = false;
   });
@@ -934,6 +942,7 @@ function bind() {
     S.pointerBusy = false;
     mark.hidden = true; label.hidden = true; document.body.classList.remove('chord-moving');
     if (!m.started) return;
+    carry(m.from, null);
     moveJustEnded = true; setTimeout(() => { moveJustEnded = false; }, 0);
     if (!commitIt || m.to == null) return;
     const s = sec(), from = m.from, k = m.to;

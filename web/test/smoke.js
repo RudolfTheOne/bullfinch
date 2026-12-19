@@ -170,8 +170,11 @@ export async function run(cc) {
       const pe = (el, type, x, y, alt = false) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1, button: 0, altKey: alt }));
       pe(gem(0), 'pointerdown', x0, y0); pe($('#stage'), 'pointermove', (x3 + x4) / 2, y0);
       const markShown = !document.querySelector('#moveMark').hidden;
+      const carried = Math.abs(cx(gem(0))[0] - (x3 + x4) / 2) < 2, promised = document.querySelector('#moveLabel').textContent;
       pe($('#stage'), 'pointerup', (x3 + x4) / 2, y0);
       const after = S.song.sections[1].chords.map(c => c.root.l + c.q);
+      ok('the dragged crystal follows the pointer', carried);
+      ok('the label names the place it lands on', promised.endsWith('position 4'), promised);
       ok('drag chord to another place', markShown && after[3] === before[0] && after[0] === before[1] && after.length === before.length && S.sel?.idx === 3, after.join(' '));
       click($('#undoBtn'));
       const [y0b] = [cx(gem(0))[1]];
