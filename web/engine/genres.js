@@ -97,6 +97,56 @@ const ROCK_IDIOMS = [
   I('minorRockR', 'the minor loop', ['i', 'VII', 'VI', 'VII'], { loop: true, mode: 'minor', strictMode: true, w: 0.8 }),
 ];
 
+/** Some idioms of another bank, by id. */
+const pick = (bank, ...ids) => bank.filter(x => ids.includes(x.id));
+const GOSPEL_IDIOMS = [
+  I('gospelWalk', 'the gospel walk-up', ['IV', '#iv°7', 'I/5'], { mode: 'major', strictMode: true }),
+  I('gospelTurn', 'the gospel turn', ['I', 'V7/IV', 'IV', 'iv'], { mode: 'major', strictMode: true, w: 0.9 }),
+  I('threeSix', 'the 3–6–2–5–1', ['iii7', 'V7/ii', 'ii7', 'V7', 'I'], { mode: 'major', strictMode: true }),
+  I('amen', 'the Amen cadence', ['IV', 'I'], { mode: 'major', strictMode: true, w: 0.6 }),
+];
+const GOSPEL_VOCAB = { major: ['#iv°7', 'V7/IV', 'iv', 'iv7', 'bVII7', 'v7'], minor: ['v7', 'IV7'] };
+const FUNK_IDIOMS = [
+  I('funkDorian', 'the dorian vamp', ['i7', 'IV7'], { loop: true, mode: 'minor', strictMode: true }),
+  I('funkStep', 'the two-chord vamp', ['i7', 'VII'], { loop: true, mode: 'minor', strictMode: true, w: 0.8 }),
+  I('funkFour', 'the two-chord vamp', ['I7', 'IV7'], { loop: true, mode: 'major', strictMode: true, w: 0.9 }),
+  I('funkMixo', 'the mixolydian vamp', ['I7', 'bVII'], { loop: true, mode: 'major', strictMode: true, w: 0.8 }),
+];
+const BOSSA_IDIOMS = [
+  I('bossaOpening', 'the bossa opening', ['Imaj7', 'V7/V', 'ii7', 'bII7'], { mode: 'major', strictMode: true }),
+  I('bossaOpeningV', 'the bossa opening', ['Imaj7', 'V7/V', 'ii7', 'V7'], { mode: 'major', strictMode: true, w: 0.9 }),
+  ...pick(JAZZ_IDIOMS, 'iiVIj', 'tritone', 'passingDimJ', 'iiiVI', 'minorIiVj'),
+];
+const SALSA_IDIOMS = [
+  I('montunoMinor', 'the montuno loop', ['i', 'iv', 'V7', 'iv'], { loop: true, mode: 'minor', strictMode: true }),
+  I('montunoMajor', 'the montuno loop', ['I', 'IV', 'V', 'IV'], { loop: true, mode: 'major', strictMode: true }),
+  ...pick(FILM_IDIOMS, 'andalusian'), ...pick(JAZZ_IDIOMS, 'minorIiVj'),
+];
+const GROOVE_IDIOMS = [
+  I('mbube', 'the mbube loop', ['I', 'IV', 'I/5', 'V'], { loop: true, mode: 'major', strictMode: true, w: 0.9 }),
+  I('vampIii', 'the two-chord vamp', ['I', 'ii'], { loop: true, mode: 'major', strictMode: true, w: 0.8 }),
+  I('vampIIV', 'the two-chord vamp', ['I', 'IV'], { loop: true, mode: 'major', strictMode: true, w: 0.7 }),
+  I('vampiVII', 'the two-chord vamp', ['i', 'VII'], { loop: true, mode: 'minor', strictMode: true, w: 0.8 }),
+  ...pick(HYPNO_IDIOMS, 'vampiv'),
+];
+const TRAP_IDIOMS = [
+  I('darkLoop', 'the dark minor loop', ['i', 'VI', 'iv', 'V'], { loop: true, mode: 'minor', strictMode: true }),
+  I('darkCadence', 'the dark cadence', ['VI', 'V', 'i'], { mode: 'minor', strictMode: true, w: 0.9 }),
+  ...pick(HYPNO_IDIOMS, 'vampVI', 'vampiv', 'phrygian'),
+];
+const CLASSICAL_IDIOMS = [
+  I('authentic', 'the authentic cadence', ['IV', 'V', 'I'], { mode: 'major', strictMode: true, w: 0.9 }),
+  I('authenticMinor', 'the authentic cadence', ['iv', 'V', 'i'], { mode: 'minor', strictMode: true, w: 0.9 }),
+  I('sixFour', 'the cadential six-four', ['ii', 'I/5', 'V', 'I'], { mode: 'major', strictMode: true }),
+  I('sixFourMinor', 'the cadential six-four', ['iv', 'i/5', 'V', 'i'], { mode: 'minor', strictMode: true }),
+  I('circle', 'the circle of fifths', ['I', 'IV', 'vii°', 'iii', 'vi', 'ii', 'V', 'I'], { mode: 'major', strictMode: true }),
+  I('circleMinor', 'the circle of fifths', ['i', 'iv', 'VII', 'III', 'VI', 'ii°', 'V', 'i'], { mode: 'minor', strictMode: true }),
+  I('lament', 'the lament bass', ['i', 'v/3', 'iv/3', 'V'], { mode: 'minor', strictMode: true, w: 0.9 }),
+  I('folia', 'La Folia', ['i', 'V', 'i', 'VII', 'III', 'VII', 'i', 'V'], { mode: 'minor', strictMode: true, w: 0.8 }),
+  I('neapolitan', 'the Neapolitan cadence', ['bII', 'V', 'i'], { mode: 'minor', strictMode: true, w: 0.8 }),
+  ...pick(BALLAD_IDIOMS, 'canon'),
+];
+
 export const GENRE_FAMILIES = [
   // Pop: diatonic four-chord loops (I V vi IV), triads plus add9/sus colour, few borrowings.
   {
@@ -171,7 +221,7 @@ export const GENRE_FAMILIES = [
       { id: 'retro.synthwave', name: 'Synthwave / outrun', profile: { ...HYPNO, dominantPull: 0.5, cadence: 0.5,} },
       {
         id: 'retro.darksynth', name: 'Darksynth',
-        profile: {
+        profile: { idioms: [...TRAP_IDIOMS, ...pick(FILM_IDIOMS, 'andalusian'), ...pick(HYPNO_IDIOMS, 'hypnoLoop2')], vocab: { minor: ['bII'] },
           tempo: 115, texture: 0, adventure: 0.35,
           quality: { triad: 1.4, seventh: 0.6, dim: 0.8, aug: 0.8 },
           degree: { bII: 1.4, V: 1.1, 'ii°': 0.8, iv: 1.3 },
@@ -180,7 +230,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'retro.synthpop', name: '80s synth-pop',
-        profile: {
+        profile: { idioms: [...POP_IDIOMS, ...pick(ROCK_IDIOMS, 'mixoLoop')],
           tempo: 118, mode: 'major', texture: 0,
           quality: { sus: 1.3 },
           degree: { I: 1.3, IV: 1.3, V: 1.3, vi: 1.4 },
@@ -200,7 +250,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'retro.chillwave', name: 'Chillwave / vaporwave',
-        profile: {
+        profile: { idioms: [...pick(SOUL_IDIOMS, 'soulDesc', 'soulLoop', 'minorVamp'), ...pick(ROCK_IDIOMS, 'ivI')],
           tempo: 90, mode: 'major', texture: 2, adventure: 0.4,
           quality: { triad: 0.7, seventh: 1.5, ninth: 1.4, add9: 1.4, sus: 1.3 },
           degree: { IV: 1.3, iii: 1.2, iv: 1.3, II: 1.2 },
@@ -224,7 +274,7 @@ export const GENRE_FAMILIES = [
     subgenres: [
       {
         id: 'hiphop.boombap', name: 'Boom bap / jazzy hip-hop',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB,
           adventure: 0.4,
           quality: { triad: 0.7, seventh: 1.6, ninth: 1.4, sixth: 1.2 },
           degree: { iv: 1.4, VI: 1.4, IV: 1.3, 'ii°': 1.0, ii: 1.3 },
@@ -233,7 +283,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'hiphop.trap', name: 'Trap',
-        profile: {
+        profile: { idioms: TRAP_IDIOMS, vocab: { minor: ['bII'] }, cadence: 0.6,
           tempo: 140, beatsPerChord: 8, texture: 0, adventure: 0.25,
           register: { center: 66, bassCenter: 33 },
           quality: { triad: 1.3, seventh: 0.8, ninth: 0.6, dim: 1.1 },
@@ -243,7 +293,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'hiphop.drill', name: 'Drill (UK / NY)',
-        profile: {
+        profile: { idioms: TRAP_IDIOMS, vocab: { minor: ['bII'] }, cadence: 0.6,
           tempo: 142, beatsPerChord: 8, texture: 0, adventure: 0.3,
           register: { center: 66, bassCenter: 33 },
           quality: { triad: 1.3, seventh: 0.8, ninth: 0.6, dim: 1.2 },
@@ -253,7 +303,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'hiphop.melodic', name: 'Melodic rap / pluggnb',
-        profile: {
+        profile: { idioms: [...POP_IDIOMS, ...pick(SOUL_IDIOMS, 'soulDesc')], cadence: 0.7,
           tempo: 145, adventure: 0.35,
           quality: { seventh: 1.5, ninth: 1.3 },
           degree: { IV: 1.2, VI: 1.4, III: 1.3, VII: 1.2 },
@@ -279,7 +329,7 @@ export const GENRE_FAMILIES = [
     subgenres: [
       {
         id: 'rnb.motown', name: 'Classic soul / Motown',
-        profile: {
+        profile: { idioms: [...SOUL_IDIOMS, ...pick(POP_IDIOMS, 'doowop')], vocab: SOUL_VOCAB,
           tempo: 110, texture: 0, adventure: 0.3,
           quality: { triad: 1.2, seventh: 1.1, ninth: 0.7 },
           degree: { I: 1.3, IV: 1.4, V: 1.3, vi: 1.3, ii: 1.2, 'V/V': 1.3 },
@@ -287,7 +337,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'rnb.contemporary', name: 'Contemporary R&B',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB,
           tempo: 90, mode: 'minor', adventure: 0.4,
           degree: { i: 1.3, iv: 1.4, VI: 1.3, III: 1.2, VII: 1.1, IV: 1.2, v: 1.2 },
           motion: { static: 1.2 },
@@ -307,7 +357,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'rnb.gospel', name: 'Gospel',
-        profile: { passing: 1.8, tritoneSub: 1.3, inversion: 1.4,
+        profile: { idioms: [...GOSPEL_IDIOMS, ...SOUL_IDIOMS], vocab: GOSPEL_VOCAB, passing: 1.8, tritoneSub: 1.3, inversion: 1.4,
           tempo: 76, beatsPerChord: 2, adventure: 0.65,
           quality: { seventh: 1.6, ninth: 1.6, sixth: 1.7, dim: 2.0, aug: 1.1 },
           degree: {
@@ -319,7 +369,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'rnb.funk', name: 'Funk',
-        profile: {
+        profile: { idioms: FUNK_IDIOMS, vocab: { major: ['I7', 'IV7', 'bVII'], minor: ['v7', 'IV7'] }, dominantPull: 0.6, cadence: 0.6,
           tempo: 105, beatsPerChord: 8, mode: 'minor', adventure: 0.35,
           quality: { seventh: 1.7, ninth: 1.6, sus: 1.2 },
           degree: { i: 1.6, IV: 1.8, iv: 0.8, VII: 1.2, v: 1.0 },
@@ -328,7 +378,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'rnb.disco', name: 'Disco / nu-disco / French house',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB,
           tempo: 120, mode: 'minor', adventure: 0.4,
           quality: { seventh: 1.6, ninth: 1.3 },
           degree: { i: 1.4, iv: 1.4, VII: 1.3, VI: 1.3, III: 1.2, IV: 1.2 },
@@ -410,7 +460,7 @@ export const GENRE_FAMILIES = [
     subgenres: [
       {
         id: 'house.piano', name: 'Classic / piano house',
-        profile: {
+        profile: { idioms: [...POP_IDIOMS, ...pick(SOUL_IDIOMS, 'soulDesc')],
           mode: 'major', adventure: 0.3,
           quality: { triad: 1.0, seventh: 1.4, sixth: 1.1, add9: 1.2 },
           degree: { I: 1.3, IV: 1.5, V: 1.3, vi: 1.4, ii: 1.3, iii: 1.1, 'V/vi': 1.1 },
@@ -427,7 +477,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'house.soulful', name: 'Soulful / jazzy house',
-        profile: { passing: 0.9, tritoneSub: 0.9,
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB, passing: 0.9, tritoneSub: 0.9,
           tempo: 122, mode: 'major', texture: 2, adventure: 0.55,
           quality: { ninth: 1.8, sixth: 1.3 },
           degree: { ii: 1.6, V: 1.2, iii: 1.3, IV: 1.5, 'V/V': 1.3, 'V/vi': 1.3 },
@@ -523,7 +573,7 @@ export const GENRE_FAMILIES = [
   {
     id: 'edm',
     name: 'EDM & mainstage',
-    profile: { passing: 0.2, inversion: 0.6,
+    profile: { idioms: POP_IDIOMS, passing: 0.2, inversion: 0.6,
       tempo: 128, mode: 'minor', texture: 0, adventure: 0.15,
       register: { center: 66 },
       quality: { triad: 1.5, sus: 1.4, add9: 1.3, seventh: 0.6, ninth: 0.5, sixth: 0.6, dim: 0.3, aug: 0.3 },
@@ -548,7 +598,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'edm.futurebass', name: 'Future bass',
-        profile: {
+        profile: { idioms: JPOP_IDIOMS,
           tempo: 150, mode: 'major', texture: 2, adventure: 0.4,
           quality: { triad: 0.6, seventh: 1.7, ninth: 1.6, sus: 1.2, add9: 1.4 },
           degree: { I: 1.2, ii: 1.3, iii: 1.3, IV: 1.6, vi: 1.4, 'V/vi': 1.2, iv: 1.2 },
@@ -580,7 +630,7 @@ export const GENRE_FAMILIES = [
     subgenres: [
       {
         id: 'breaks.liquid', name: 'Liquid drum & bass',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB,
           texture: 2, adventure: 0.5,
           quality: { triad: 0.5, seventh: 1.8, ninth: 1.8, sixth: 1.1 },
           degree: { IV: 1.3, 'V/iv': 1.2, ii: 1.4, 'V/V': 1.2 },
@@ -589,7 +639,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'breaks.neuro', name: 'Dancefloor DnB / neurofunk',
-        profile: {
+        profile: { idioms: pick(HYPNO_IDIOMS, 'vampVI', 'vampiv', 'vampv', 'phrygian'), vocab: HYPNO.vocab, dominantPull: 0.4, cadence: 0.4,
           beatsPerChord: 16, texture: 0, adventure: 0.15,
           register: { center: 60, bassCenter: 33 },
           quality: { triad: 1.0, sus: 1.4, seventh: 0.7, ninth: 0.8 },
@@ -599,7 +649,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'breaks.ukg', name: 'UK garage / 2-step',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB,
           tempo: 132, beatsPerChord: 4, adventure: 0.4,
           quality: { triad: 0.4, seventh: 1.9, ninth: 1.6 },
           degree: { i: 1.5, iv: 1.5, v: 1.4, VI: 1.3, IV: 1.2 },
@@ -608,7 +658,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'breaks.futuregarage', name: 'Future garage / UK bass',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB, cadence: 0.6,
           tempo: 135, texture: 2, adventure: 0.4,
           quality: { seventh: 1.6, ninth: 1.7, sus: 1.4, add9: 1.3 },
           degree: { VI: 1.5, III: 1.3 },
@@ -681,7 +731,7 @@ export const GENRE_FAMILIES = [
     subgenres: [
       {
         id: 'afrolatin.afrobeats', name: 'Afrobeats / afropop',
-        profile: {
+        profile: { idioms: [...GROOVE_IDIOMS, ...pick(POP_IDIOMS, 'axis'), ...pick(SOUL_IDIOMS, 'soulDesc')], cadence: 0.7,
           adventure: 0.25,
           quality: { seventh: 1.4, ninth: 1.2, add9: 1.2 },
           degree: { IV: 1.6, ii: 1.5, vi: 1.4, iii: 1.2, V: 0.9 },
@@ -690,7 +740,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'afrolatin.amapiano', name: 'Amapiano',
-        profile: {
+        profile: { idioms: SOUL_IDIOMS, vocab: SOUL_VOCAB, cadence: 0.7,
           tempo: 113, mode: 'minor', texture: 2, adventure: 0.5,
           register: { center: 62, bassCenter: 36 },
           quality: { triad: 0.4, seventh: 1.9, ninth: 1.8, sixth: 1.2 },
@@ -700,7 +750,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'afrolatin.afrohouse', name: 'Afro house',
-        profile: {
+        profile: { idioms: [...pick(HYPNO_IDIOMS, 'hypnoLoop2', 'vampVI', 'vampv'), ...pick(SOUL_IDIOMS, 'minorVamp')], dominantPull: 0.5, cadence: 0.5,
           tempo: 122, beatsPerChord: 8, mode: 'minor', adventure: 0.25,
           register: { bassCenter: 36 },
           quality: { sus: 1.4, seventh: 1.4, ninth: 1.3 },
@@ -710,7 +760,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'afrolatin.reggaeton', name: 'Reggaeton / dembow',
-        profile: {
+        profile: { idioms: POP_IDIOMS,
           tempo: 95, mode: 'minor', texture: 0, adventure: 0.2,
           quality: { triad: 1.4, seventh: 0.8, ninth: 0.6, add9: 1.1, sus: 1.1 },
           degree: { i: 1.5, VI: 1.6, III: 1.4, VII: 1.6, iv: 1.3, V: 1.0 },
@@ -719,7 +769,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'afrolatin.bossa', name: 'Bossa nova / MPB',
-        profile: { passing: 1.2, tritoneSub: 1.5,
+        profile: { idioms: BOSSA_IDIOMS, dominantPull: 1.3, fn: { 'D>T': 1.2, 'PD>D': 1.2 }, passing: 1.2, tritoneSub: 1.5,
           tempo: 130, texture: 2, adventure: 0.65,
           register: { center: 62, bassCenter: 40 },
           quality: { triad: 0.3, seventh: 2.0, ninth: 1.8, sixth: 1.6, dim: 1.2, aug: 0.9 },
@@ -732,7 +782,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'afrolatin.salsa', name: 'Salsa / son / Latin pop',
-        profile: {
+        profile: { idioms: SALSA_IDIOMS, dominantPull: 1.3,
           tempo: 180, mode: 'minor',
           quality: { triad: 1.2, seventh: 1.3, sixth: 1.3, dim: 1.0 },
           degree: { i: 1.5, iv: 1.5, V: 1.8, VI: 1.1, 'ii°': 1.1, v: 0.5, I: 1.5, IV: 1.5, 'V/V': 1.2 },
@@ -741,7 +791,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'afrolatin.reggae', name: 'Reggae / dancehall',
-        profile: {
+        profile: { idioms: [...GROOVE_IDIOMS, ...pick(POP_IDIOMS, 'axis')], cadence: 0.6,
           tempo: 80, texture: 0, adventure: 0.15,
           quality: { triad: 1.4, seventh: 0.9, sus: 0.7, ninth: 0.5, dim: 0.3, aug: 0.3 },
           degree: { I: 1.5, IV: 1.6, ii: 1.3, bVII: 1.2, i: 1.5, iv: 1.4, VII: 1.4, v: 1.2 },
@@ -902,7 +952,7 @@ export const GENRE_FAMILIES = [
     subgenres: [
       {
         id: 'classical.baroque', name: 'Baroque (circle of fifths, Pachelbel)',
-        profile: {
+        profile: { idioms: CLASSICAL_IDIOMS, vocab: { minor: ['bII'] }, dominantPull: 1.4, fn: { 'D>T': 1.25, 'PD>D': 1.25, 'D>PD': 0.6 },
           beatsPerChord: 2, adventure: 0.25,
           quality: { triad: 2.0, sus: 0.4 },
           degree: { V: 1.9, 'V/V': 1.7, 'vii°': 1.5, ii: 1.4, vi: 1.3, iii: 1.0 },
@@ -911,7 +961,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'classical.romantic', name: 'Classical & Romantic era',
-        profile: {
+        profile: { idioms: [...CLASSICAL_IDIOMS, ...pick(FILM_IDIOMS, 'minorPlagal', 'mediantFlat')], vocab: { major: ['iv', 'bVI', 'III'], minor: ['bII'] }, dominantPull: 1.3, fn: { 'D>T': 1.2, 'PD>D': 1.2, 'D>PD': 0.7 },
           tempo: 80, texture: 1, adventure: 0.55,
           quality: { seventh: 1.3, ninth: 0.7, dim: 1.5, aug: 1.1 },
           degree: { 'V/V': 1.5, 'V/ii': 1.3, 'V/vi': 1.3, 'V/IV': 1.2, iv: 1.3, bVI: 1.3, bII: 1.3, 'ii°': 1.1 },
@@ -920,7 +970,7 @@ export const GENRE_FAMILIES = [
       },
       {
         id: 'classical.neoclassical', name: 'Neoclassical / minimalist piano (Einaudi-style)',
-        profile: {
+        profile: { idioms: [...pick(POP_IDIOMS, 'axis', 'minorRock'), ...pick(BALLAD_IDIOMS, 'minorDesc', 'canon'), ...pick(CLASSICAL_IDIOMS, 'lament'), ...pick(FILM_IDIOMS, 'riseMinor')],
           tempo: 72, mode: 'minor', texture: 1, adventure: 0.15,
           quality: { triad: 1.4, add9: 1.5, sus: 1.3, seventh: 0.9, dim: 0.4 },
           degree: { i: 1.5, VI: 1.7, III: 1.5, VII: 1.5, iv: 1.3, V: 0.9, 'ii°': 0.5 },

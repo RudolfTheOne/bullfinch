@@ -292,7 +292,10 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
   // on its own score.
   const top = Math.max(...res.map(r => r.raw), 1e-9);
   const lifted = res.filter(r => r.idiom).sort((a, b) => b.idiom.value - a.idiom.value || b.raw - a.raw)[0];
-  if (lifted) lifted.raw = Math.max(lifted.raw, top * (0.8 + 0.15 * lifted.idiom.value));
+  if (lifted) {
+    lifted.raw = Math.max(lifted.raw, top * (0.8 + 0.15 * lifted.idiom.value));
+    lifted.genreMove = true;
+  }
   const max = Math.max(...res.map(r => r.raw), 1e-9);
   res.forEach(r => { r.score = r.raw / max; });
   res.sort((a, b) => b.score - a.score);
@@ -338,13 +341,14 @@ function pickVaried(all, ctx, count) {
   // the second best chord overall.
   const reps = [], seenRoot = new Set();
   // The previous chord's own root is not a move either (C → Csus4, E7 → E7sus4, C → C/E): those
-  // colour variants stay in the palette.
-  const eligible = all.filter(r => !(ctx.prev && pc(r.eff.root) === pc(ctx.prev.root))
+  // colour variants stay in the palette. A genre's own step there is a move (F → Fm → C).
+  const eligible = all.filter(r => !(ctx.prev && pc(r.eff.root) === pc(ctx.prev.root) && !r.genreMove)
     // Nor the next chord's root, except a sus that resolves into it (C7 or Am7/G before Cmaj7 / Am7 do not move).
     && !(ctx.next && pc(r.eff.root) === pc(ctx.next.root) && !isSus(r.eff.q)));
   for (const r of eligible) {
     if (seenRoot.has(rootGroup(r))) continue;
-    seenRoot.add(rootGroup(r)); reps.push(r);
+    // The genre's own move stands for its root (C/G of F–F♯°7–C/G, not C7).
+    seenRoot.add(rootGroup(r)); reps.push(eligible.find(x => x.genreMove && rootGroup(x) === rootGroup(r)) ?? r);
   }
   all = reps;
   const picked = [], groups = new Set();

@@ -504,6 +504,35 @@ test('genre poles: each genre\'s classic move reaches 1st–2nd place and is nam
   }
 });
 
+test('every genre has typical progressions, all readable in both modes', () => {
+  for (const { id } of GENRE_FAMILIES.flatMap(f => f.subgenres)) {
+    const { idioms, vocab } = getGenre(id).profile;
+    assert.ok(idioms.length >= 4, `${id}: ${idioms.length}`);
+    assert.ok(idioms.some(x => x.mode === getGenre(id).profile.mode || !x.strictMode), id + ': one at least for its own mode');
+    for (const idiom of idioms) for (const numeral of idiom.seq) assert.ok(parseRoman(numeral, K(idiom.mode === 'minor' ? 'Am' : 'C')), `${idiom.id}: ${numeral}`);
+    for (const [mode, key] of [['major', 'C'], ['minor', 'Am']]) for (const numeral of vocab[mode]) assert.ok(parseRoman(numeral, K(key)), `${id}: ${numeral}`);
+  }
+});
+
+test('genre moves outside the poles: suggested among the first three and named', () => {
+  for (const [g, k, prevs, want, name, tex] of [
+    ['rnb.gospel', 'C', ['F', 'F#dim7'], 'C/G', 'the gospel walk-up', 0],
+    ['rnb.gospel', 'C', ['C', 'C7', 'F'], 'Fm7', 'the gospel turn', 0],
+    ['rnb.funk', 'Am', ['Am7', 'D7', 'Am7'], 'D7', 'the dorian vamp', 1],
+    ['afrolatin.bossa', 'C', ['Cmaj7', 'D7', 'Dm7'], 'D♭7', 'the bossa opening', 1],
+    ['afrolatin.salsa', 'Am', ['Am', 'Dm'], 'E7', 'the montuno loop', 1],
+    ['afrolatin.afrobeats', 'C', ['C', 'F', 'C/G'], 'G7', 'the mbube loop', 0],
+    ['hiphop.trap', 'Am', ['Am', 'F', 'Dm'], 'E', 'the dark minor loop', 0],
+    ['edm.bigroom', 'Am', ['Am', 'F', 'C'], 'G', 'the four-chord loop', 0],
+    ['classical.baroque', 'C', ['Dm', 'C/G'], 'G', 'the cadential six-four', 0],
+    ['classical.baroque', 'Am', ['Am', 'Dm', 'G'], 'C', 'the circle of fifths', 0],
+  ]) {
+    const three = top(g, k, prevs, null, tex).slice(0, 3), hit = three.find(r => chordSymbol(r.eff) === want);
+    assert.ok(hit, `${g} ${prevs.join(' ')} → ${want} in top 3: ${three.map(r => chordSymbol(r.eff))}`);
+    assert.equal(hit.idiom?.idiom.name, name, g);
+  }
+});
+
 test('genre poles: hypnotic genres drop the dominant, the same chords lead elsewhere in each genre', () => {
   const hyp = topSyms('techno.afterlife', 'Am', ['Am', 'G', 'F'], null, 0);
   assert.ok(!hyp.some(s => /^E(7)?$|°/.test(s)), 'techno: no V or diminished after Am G F: ' + hyp);
