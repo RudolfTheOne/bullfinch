@@ -16,7 +16,7 @@ constexpr auto releaseFeed = "https://github.com/RudolfTheOne/bullfinch/releases
 constexpr auto releaseKey = "04b2385fdf78fdeb0c6d86fa3e10b1bd2c0af48487227dfb3a16ecbd3597b81d53"
                             "4d8f2ea6781ffe0e390bb5be3c130fa4be098bbb973cd02c71ab0c506c9c1040";
 
-constexpr juce::int64 largestManifest = 256 * 1024, largestDownload = 200 * 1024 * 1024;
+constexpr juce::int64 largestManifest = 256 * 1024, largestDownload = 50 * 1024 * 1024;
 
 Updater::Source publishedReleases()
 {
@@ -134,9 +134,10 @@ void Updater::install()
 
 void Updater::start (Job next, Stage stage)
 {
-    if (isThreadRunning())
+    if (const auto now = getStatus().stage; now == Stage::checking || now == Stage::downloading)
         return;
 
+    stopThread (-1);    // the last job has reported its result and is just ending
     job = next;
     setStatus ([stage] (Status& s) { s.stage = stage; s.problem = {}; s.progress = 0; });
     startThread();
@@ -228,6 +229,7 @@ void Updater::runInstall()
     const auto fresh = source.workFolder.getChildFile ("new").getChildFile ("Bullfinch.vst3");
     const bool ok = source.workFolder.createDirectory().wasOk()
                  && zip.uncompressTo (fresh.getParentDirectory()).wasOk()
+                 && fresh.getChildFile ("Contents/MacOS/Bullfinch").setExecutePermission (true)    // JUCE does not restore it
                  && versionOf (fresh) == release.version
                  && replaceBundle (fresh);
 

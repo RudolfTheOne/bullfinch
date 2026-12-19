@@ -24,6 +24,8 @@ const MARKS = {
   b: m => ['x', '5', '8', '-5', '-8'].includes(m), c: m => m === 'x',
   a: m => Number.isInteger(m) && m >= 1, s: m => Number.isInteger(m),
 };
+/** What a line of text may hold. */
+const LINE_MARKS = { a: /^[1-9a-z.\s-]+$/i, b: /^[xo58.\s-]+$/i, c: /^[xo.\s-]+$/i };
 const isText = (x, most) => typeof x === 'string' && x.length > 0 && x.length <= most;
 
 /** What is wrong with a pattern, or null. The format is described in data/patterns-library.js. */
@@ -41,9 +43,11 @@ export function patternProblem(p) {
     return bad ? 'not a valid event: ' + JSON.stringify(bad) : null;
   }
   if (p.lines) {
-    const ok = Object.entries(p.lines).every(([role, lines]) => ['a', 'b', 'c'].includes(role)
-      && [lines].flat().every(l => typeof l === 'string' && [12, 16].includes(l.replace(/\s/g, '').length / p.bars)));
-    return ok ? null : 'a line must have 16 or 12 characters a bar';
+    for (const [role, lines] of Object.entries(p.lines)) for (const l of [lines].flat()) {
+      if (!Object.hasOwn(LINE_MARKS, role) || typeof l !== 'string' || ![12, 16].includes(l.replace(/\s/g, '').length / p.bars)) return 'a line must have 16 or 12 characters a bar';
+      if (!LINE_MARKS[role].test(l)) return `line ${role} has a character that means nothing`;
+    }
+    return null;
   }
   return p.id === DEFAULT_PATTERN ? null : 'lines or events are missing';
 }

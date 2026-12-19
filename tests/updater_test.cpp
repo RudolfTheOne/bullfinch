@@ -7,6 +7,7 @@
 
 #if JUCE_MAC
  #include <Security/Security.h>
+ #include <unistd.h>
 #endif
 
 namespace
@@ -158,20 +159,8 @@ Updater::Status waitFor (Updater& updater)
     return {};
 }
 
-/** A command is ignored while the one before is still ending, so ask until it is taken. */
-Updater::Status checkNow (Updater& updater)
-{
-    const auto before = updater.getStatus().revision;
-    for (int i = 0; i < 1000 && updater.getStatus().revision == before; ++i) { updater.check(); juce::Thread::sleep (2); }
-    return waitFor (updater);
-}
-
-Updater::Status installNow (Updater& updater)
-{
-    const auto before = updater.getStatus().revision;
-    for (int i = 0; i < 1000 && updater.getStatus().revision == before; ++i) { updater.install(); juce::Thread::sleep (2); }
-    return waitFor (updater);
-}
+Updater::Status checkNow (Updater& updater) { updater.check(); return waitFor (updater); }
+Updater::Status installNow (Updater& updater) { updater.install(); return waitFor (updater); }
 }
 
 int main()
@@ -243,6 +232,7 @@ int main()
         server.serve ("new.zip", archive);
         checkNow (updater);
         check (installNow (updater).stage == Stage::installed && code() == "code of 0.2.0", "a signed release replaces the plugin");
+        check (access (installed.getChildFile ("Contents/MacOS/Bullfinch").getFullPathName().toRawUTF8(), X_OK) == 0, "the new version may be run");
         check (! source.workFolder.exists() && installed.getParentDirectory().getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 1, "nothing is left behind");
     }
 

@@ -46,6 +46,9 @@ public:
         addStep ("the preview moves the playhead", "window.__bullfinch.S.playBeat > 0.5");
         addStep ("stop ends it", "document.querySelector('#playSec').click() || true", [this] { return ! plugin->getPosition().previewPlaying; });
         addStep ("the page knows it stopped", "!window.__bullfinch.S.play", [this] { transport.playing = true; return true; });
+        addStep ("a new instance stays silent and says so", "!window.__bullfinch.S.playing && document.querySelector('#status').textContent.includes('after your first change')");
+        addStep ("the first change makes it join in", "document.querySelector('#demoBtn').click() || window.__bullfinch.S.follow && !window.__bullfinch.S.waiting",
+                 [this] { const auto p = plugin->getSavedState().playback; return p.follow && ! p.waiting; });
         addStep ("the page follows the transport", "window.__bullfinch.S.playing && window.__bullfinch.S.playBeat > 0.5");
         addStep ("choosing the song", "document.querySelector('#playSong').click() || true",
                  [this] { return plugin->getSavedState().playback.mode == Playback::Mode::song; });

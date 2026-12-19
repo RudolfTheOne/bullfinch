@@ -127,7 +127,7 @@ void testFollowing (int blockSize)
     {
         Rig rig (blockSize);
         rig.plugin.setSong ("{}", testSequence());
-        rig.plugin.setPlayback ({ Playback::Mode::song, 0, true, true });
+        rig.plugin.setPlayback ({ .mode = Playback::Mode::song });
         rig.transport.playing = true;
         rig.run (9.9);
         check (rig.onsets() == "60@0 62@96000 64@192000 64@240000 65@288000 60@384000", "whole song in order, then again" + label + ": " + rig.onsets());
@@ -135,7 +135,7 @@ void testFollowing (int blockSize)
     {
         Rig rig (blockSize);
         rig.plugin.setSong ("{}", testSequence());
-        rig.plugin.setPlayback ({ Playback::Mode::song, 0, true, false });
+        rig.plugin.setPlayback ({ .mode = Playback::Mode::song, .repeatSong = false });
         rig.transport.playing = true;
         rig.run (12);
         check (rig.onsets() == "60@0 62@96000 64@192000 64@240000 65@288000" && rig.balanced() && rig.plugin.getPosition().songBeat < 0,
@@ -212,9 +212,84 @@ void testPreviewAndAudition()
     rig.transport.playing = true;
     rig.run (0.1);
     check (! rig.plugin.getPosition().previewPlaying, "the transport takes over from the preview");
-    rig.plugin.setPlayback ({ Playback::Mode::section, 0, false, true });
+    rig.plugin.setPlayback ({ .follow = false });
     rig.run (0.1);
     check (rig.balanced() && rig.plugin.getPosition().songBeat < 0, "silent when not following");
+}
+
+void testReopenedWindow()
+{
+    Rig rig (256);
+    rig.plugin.startPreview (sequenceFromVar (testSequence()), 100, false, 1);
+    rig.run (0.5);
+    rig.plugin.stopPreview();
+    rig.plugin.startPreview (sequenceFromVar (testSequence()), 100, false, 1);    // a new window counts from 1 again
+    rig.run (0.5);
+    check (rig.onsets().startsWith ("60@0 60@") && rig.plugin.getPosition().previewPlaying, "a reopened window starts its own preview: " + rig.onsets());
+}
+
+void testHostileInput()
+{
+    const auto seq = sequenceFromVar (juce::JSON::parse (R"({ "notes": [[4, 1, 62, 9], [0, 1, 60, -3], [1, -2, 61, 0.7], [-5, 1, 61, 0.7], [0, 1e-12, 61, 0.7], [0, 1e300, 61, 0.7], [2, 1, 400, 0.7], "x", null],
+        "sections": [{ "start": 0, "beats": 8 }, { "start": -1, "beats": 1e-30 }] })"));
+    check (seq.notes.size() == 2 && seq.notes[0].note == 60 && seq.notes[1].velocity <= 1.0f && seq.notes[0].velocity > 0, "only playable notes, in order");
+    check (seq.sections.size() == 2 && juce::exactlyEqual (seq.sections[1].beats, 0.0), "a broken section is empty");
+
+    Rig rig (256);
+    rig.plugin.startPreview (seq, std::nan (""), true, 1);
+    rig.plugin.audition (seq, -1);
+    rig.run (1);
+    check (rig.finite && rig.peak > 0, "a tempo that is none does no harm");
+
+    BullfinchProcessor unprepared;
+    juce::AudioBuffer<float> audio (2, 64), none (0, 64);
+    juce::MidiBuffer midi;
+    unprepared.setSong ("{}", testSequence());
+    unprepared.processBlock (audio, midi);
+    rig.plugin.processBlock (none, midi);
+    check (true, "processing before preparing, or without channels, returns");
+}
+
+/** Seconds of computing for a minute of audio. */
+double costOf (BullfinchProcessor& plugin)
+{
+    juce::AudioBuffer<float> audio (2, 256);
+    juce::MidiBuffer midi;
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    for (int i = 0; i < 60 * 48000 / 256; ++i)
+        plugin.processBlock (audio, midi);
+    return (juce::Time::getMillisecondCounterHiRes() - start) / 1000;
+}
+
+void testPianoAtRest()
+{
+    Rig rig (256);
+    const double cost = costOf (rig.plugin);
+    check (cost < 0.05, "a silent piano costs next to nothing: " + juce::String (cost * 1000 / 60, 3) + " ms per second");
+    rig.plugin.audition ({ { { 0, 0.5, 60, 0.7f } }, {} }, 60);
+    rig.run (0.5);
+    check (rig.peak > 0.02f, "and wakes up for a note");
+}
+
+void testSameSoundEachTime()
+{
+    const auto render = []
+    {
+        Rig rig (512);
+        rig.plugin.prepareToPlay (48000, 512);
+        rig.plugin.audition ({ { { 0, 0.1, 60, 0.9f } }, {} }, 60);
+        juce::AudioBuffer<float> audio (2, 512);
+        juce::MidiBuffer midi;
+        double room = 0;
+        for (int block = 0; block < 60; ++block)
+        {
+            rig.plugin.processBlock (audio, midi);
+            if (block > 45)    // the string is damped by now, what is left is the room
+                room += audio.getRMSLevel (0, 0, 512);
+        }
+        return room;
+    };
+    check (render() > 1.0e-4, "the room sounds from the very first note");
 }
 
 void testPianoSwitch()
@@ -238,7 +313,7 @@ void testState()
     Rig saved (128), restored (128);
     const juce::String song (juce::CharPointer_UTF8 ("{\"title\":\"B\xe2\x99\xad \\\"quoted\\\"\"}"));
     saved.plugin.setSong (song, testSequence());
-    saved.plugin.setPlayback ({ Playback::Mode::section, 1, true, false });
+    saved.plugin.setPlayback ({ .section = 1, .waiting = true, .repeatSong = false });
     saved.plugin.setEditorSize (1400, 900);
 
     juce::MemoryBlock block;
@@ -246,7 +321,7 @@ void testState()
     restored.plugin.setStateInformation (block.getData(), (int) block.getSize());
 
     const auto state = restored.plugin.getSavedState();
-    check (state.song == song && state.playback.section == 1 && ! state.playback.repeatSong && state.editorWidth == 1400, "state survives saving and loading");
+    check (state.song == song && state.playback.section == 1 && ! state.playback.repeatSong && state.playback.waiting && state.editorWidth == 1400, "state survives saving and loading");
     restored.transport.playing = true;
     restored.run (0.5);
     check (restored.onsets() == "64@0", "a restored state plays without a window");
@@ -284,6 +359,10 @@ int main()
     }
 
     testPreviewAndAudition();
+    testReopenedWindow();
+    testHostileInput();
+    testPianoAtRest();
+    testSameSoundEachTime();
     testPianoSwitch();
     testState();
     testMidiFile();

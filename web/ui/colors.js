@@ -18,7 +18,12 @@ export const COLOR_ROLES = Object.keys(DEFAULT_COLORS);
 
 let current = { ...DEFAULT_COLORS };
 export function themeDefaults() { return { ...DEFAULT_COLORS, ...theme().colors }; }
-export function setColors(over = {}) { current = { ...themeDefaults(), ...over }; applyCss(); }
+/** The values end up in the markup of the stage, so nothing but plain hex colours is accepted. */
+export function setColors(over = {}) {
+  current = themeDefaults();
+  for (const role of COLOR_ROLES) if (/^#[0-9a-f]{6}$/i.test(over[role])) current[role] = over[role];
+  applyCss();
+}
 export function colors() { return current; }
 
 function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }

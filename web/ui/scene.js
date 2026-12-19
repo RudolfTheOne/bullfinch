@@ -46,6 +46,12 @@ export function makeGeometry({ ppb = 40, totalBeats = 16, height = 440, lift = 0
   return g;
 }
 
+/** The mark of the playing position, on its own so that it can move without the rest. */
+export function stagePlayhead(g, beat) {
+  const a = g.P(beat, FRONT), b = g.P(beat, 1.08);
+  return `<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" stroke="#fff" stroke-width="2" opacity="0.75"/><circle cx="${f(a.x)}" cy="${f(a.y)}" r="4" fill="#fff"/>`;
+}
+
 /**
  * Width (in beats) of the slot where suggestions for the next chord stand: the chord's length, but at
  * least ~75 px per suggestion on screen, so five options for one bar do not cover each other when the
@@ -490,11 +496,7 @@ export function renderStage(m) {
   }
 
   // Playhead.
-  if (m.playBeat != null && m.playBeat >= 0) {
-    const a = P(m.playBeat, FRONT), b = P(m.playBeat, 1.08);
-    L.top += `<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" stroke="#fff" stroke-width="2" opacity="0.75"/>`;
-    L.top += `<circle cx="${f(a.x)}" cy="${f(a.y)}" r="4" fill="#fff"/>`;
-  }
+  if (m.playBeat != null && m.playBeat >= 0) L.top += `<g class="playhead" pointer-events="none">${stagePlayhead(g, m.playBeat)}</g>`;
 
   // ---------------------------------------------------------------- ghosts
   // Replacement preview (one candidate, in place).

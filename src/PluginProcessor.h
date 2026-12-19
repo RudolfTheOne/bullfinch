@@ -14,6 +14,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override { piano.reset(); }
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -37,8 +38,11 @@ public:
     //==============================================================================
     // Message thread.
     SavedState getSavedState() const;
-    void setSong (const juce::String& json, const juce::var& sequence);
+    /** edited = false when the window only opened the song that the host already has. */
+    void setSong (const juce::String& json, const juce::var& sequence, bool edited = true);
     void setPlayback (Playback);
+    /** The same, chosen in the window: the host learns that its project has changed. */
+    void choosePlayback (Playback);
     void setEditorSize (int width, int height);
 
     /** The song edited last on this computer, offered by an instance that has no saved state yet. */
@@ -53,7 +57,7 @@ public:
     /** Plays a sequence without the host's transport, on the piano and as MIDI. */
     void startPreview (Sequence, double bpm, bool loop, int id);
     void stopPreview();
-    void setPreviewTempo (double bpm) { previewBpm = bpm; }
+    void setPreviewTempo (double bpm) { previewBpm = playableTempo (bpm); }
 
     struct Position
     {
@@ -67,10 +71,10 @@ public:
 
 private:
     enum Source { followSource, previewSource, auditionSource };
-    struct PianoEvent { int sample, source, note; float velocity; int delay; bool on; };
+    using PianoEvent = Piano::Event;
     struct NoteSink;
 
-    struct Preview { Sequence sequence; bool loop = false; int id = 0; };
+    struct Preview { Sequence sequence; bool loop = false; int id = 0, request = 0; };    // id is the window's own name for it
     struct Audition { Sequence sequence; double bpm = 120; int id = 0; };
 
     struct Transport { bool playing = false, looping = false; double bpm = 0, beat = 0, loopStart = 0, loopEnd = 0; };
@@ -79,6 +83,8 @@ private:
     void processPreview (const Transport&, juce::MidiBuffer&, int numSamples);
     void processAudition (juce::MidiBuffer& unused, int numSamples);
     void queue (PianoEvent);
+
+    static double playableTempo (double bpm) { return std::isfinite (bpm) ? juce::jlimit (20.0, 999.0, bpm) : 120.0; }
 
     juce::File settingsFolder;
     mutable juce::CriticalSection stateLock;
@@ -99,6 +105,7 @@ private:
     std::array<PianoEvent, 512> pianoEvents;
     int numPianoEvents = 0;
     int playingPreview = 0, playingAudition = 0;
+    int playingPreviewId = 0;
     double previewBeat = 0, auditionBeat = 0;
     bool previewRunning = false;
 

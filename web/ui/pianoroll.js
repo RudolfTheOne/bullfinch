@@ -11,6 +11,12 @@ import { theme } from './theme.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f = n => n.toFixed(1);
 
+/** The mark of the playing position, on its own so that it can move without the rest. */
+export function rollPlayhead(g, beat) {
+  const x = f(g.ox + beat * g.ppb);
+  return `<line x1="${x}" y1="0" x2="${x}" y2="100%" stroke="#fff" stroke-width="1.5" opacity="0.7"/>`;
+}
+
 /** nodes: stage-order nodes with prevNode/nextNode (view-model stageNodes); g: stage geometry (ox, ppb, width). */
 export function renderRoll({ nodes, g, sel, playing, playBeat }) {
   const c = colors();
@@ -100,6 +106,6 @@ export function renderRoll({ nodes, g, sel, playing, playBeat }) {
     // One short bar per common tone, across the bar line between the two blocks of the note.
     s += `<rect x="${f(b.x - 8)}" y="${f(b.y - 1.4)}" width="16" height="2.8" rx="1.4" fill="${c.anchor}" stroke="${theme().scene.labelStroke}" stroke-width="0.8"><title>${esc(t('roll.anchorTip'))}</title></rect>`;
   }
-  if (playBeat != null && playBeat >= 0) s += `<line x1="${f(x(playBeat))}" y1="0" x2="${f(x(playBeat))}" y2="${H}" stroke="#fff" stroke-width="1.5" opacity="0.7"/>`;
+  if (playBeat != null && playBeat >= 0) s += `<g class="playhead" pointer-events="none">${rollPlayhead(g, playBeat)}</g>`;
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" class="roll-svg">${s}</svg>`, anchors };
 }

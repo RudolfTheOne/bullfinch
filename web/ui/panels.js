@@ -63,7 +63,7 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
         ${st ? `<span class="state-chip" style="--st:${col}" title="${esc(t('phrase.' + st.state))}">${PHRASE_ICON[st.state]}</span>` : ''}</div>
       <svg viewBox="0 0 ${W} ${H}" class="sec-curve"><line x1="0" y1="${H - 3}" x2="${W}" y2="${H - 3}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3"/>${d ? `<path d="${d}" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.4"/>` : ''}${dots}</svg>
       <div class="sec-bar" style="background:linear-gradient(90deg, ${grad})"></div>
-      <div class="sec-foot"><span>${s.chords.length ? esc(t('sec.bars', { n: +(sectionBeats(s, s.repeats) / 4).toFixed(1) })) : esc(t('sec.empty'))}</span>
+      <div class="sec-foot"><span>${s.chords.length ? esc(t('sec.bars', { n: +(sectionBeats(s) / 4).toFixed(1) })) : esc(t('sec.empty'))}</span>
         <span class="sec-tools"><button data-secmove="${i}:-1" title="${esc(t('sec.moveLeft'))}">◀</button><button data-secmove="${i}:1" title="${esc(t('sec.moveRight'))}">▶</button><button data-secdup="${i}" title="${esc(t('sec.duplicate'))}">⧉</button><button data-secdel="${i}" title="${esc(t('sec.delete'))}">✕</button></span></div>
       ${clips && s.chords.length ? renderClip(i, t('midi.drag'), clips.sections[i], clips.notes) : ''}
     </div>`;

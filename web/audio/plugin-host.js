@@ -56,7 +56,7 @@ export function createPluginHost() {
       const key = JSON.stringify(p);
       if (key !== lastPlayback) { lastPlayback = key; call('setPlayback', p); }
     },
-    saveState(json, sequence) { call('saveState', json, sequence); },
+    saveState(json, sequence, edited = true) { call('saveState', json, sequence, edited); },
     saveFile: (name, text) => call('saveFile', name, text),
     dragMidi(section) { call('dragMidi', section ?? -1); },
     openPatternsFolder() { call('openPatternsFolder'); },

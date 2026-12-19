@@ -148,9 +148,10 @@ export async function run(cc) {
       f.querySelector('input').value = 'Xq7'; f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       ok('typed chord: unknown name is reported', S.typedError && S.song.sections[S.si].chords.length === n);
       const f2 = document.querySelector('#sidePanel [data-chordtype]');
-      f2.querySelector('input').value = 'Bb7'; f2.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      f2.querySelector('input').value = 'Dm'; f2.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       const last = S.song.sections[S.si].chords.at(-1);
-      ok('typed chord inserted', S.song.sections[S.si].chords.length === n + 1 && last.root.l === 6 && last.root.a === -1, JSON.stringify(last.root) + last.q);
+      ok('a typed chord stays as written', last.tex === 0 && (sec => sec.texture > 0)(S.song.sections[S.si]) && S.viewModel.body.at(-1).name === 'Dm', S.viewModel.body.at(-1).name);
+      ok('typed chord inserted', S.song.sections[S.si].chords.length === n + 1 && last.root.l === 1 && last.root.a === 0, JSON.stringify(last.root) + last.q);
       click($('#undoBtn'));
     }
     // Grab a chord on the stage and drop it between two others: it moves; Alt copies.
@@ -266,9 +267,9 @@ export async function run(cc) {
     ok('move section', S.song.sections[S.si].kind === 'outro');
 
     // JSON round-trip through the real serializer.
-    const { toJSON, fromJSON } = await import('../engine/song.js');
+    const { toJSON, fromJSON, compileSequence } = await import('../engine/song.js');
     const back = fromJSON(toJSON(S.song));
-    ok('json round-trip', JSON.stringify(back.sections) === JSON.stringify(S.song.sections));
+    ok('json round-trip', toJSON(fromJSON(toJSON(back))) === toJSON(back) && JSON.stringify(compileSequence(back)) === JSON.stringify(compileSequence(S.song)));
 
     // Playback (no sound needed): steps advance and stop.
     click(document.querySelector('[data-sec="1"]'));
@@ -301,6 +302,29 @@ export async function run(cc) {
     S.zoom = null; S.sel = null; S.ghostsOpen = false; cc.render();
     ok('a full 16-bar section fits', S.viewModel.totalBeats >= 60 && $('#stageScroll').scrollWidth <= $('#stageScroll').clientWidth + 1, S.viewModel.totalBeats + ' beats, ' + $('#stageScroll').scrollWidth + '/' + $('#stageScroll').clientWidth);
 
+    // Between two chords the playhead moves over a drawing that stays.
+    S.si = 1; S.sel = null; cc.render();
+    click($('#playSec'));
+    await waitAudio(cc.host, 0.3);
+    const still = $('#stage svg'), headAt = () => $('#stage .playhead line')?.getAttribute('x1'), head0 = headAt();
+    await waitAudio(cc.host, 0.4);
+    ok('only the playhead is redrawn between chords', !!head0 && $('#stage svg') === still && headAt() !== head0, head0 + ' → ' + headAt());
+    click($('#playSec'));
+    // From a later chord the playhead starts at that chord.
+    S.sel = { part: 'body', idx: 2 }; cc.render();
+    click($('#playSong'));
+    await waitAudio(cc.host, 0.3);
+    ok('song from a chord: the playhead is at that chord', S.playBeat >= S.song.sections[1].chords.slice(0, 2).reduce((a, c) => a + c.beats, 0), String(S.playBeat));
+    click($('#playSong'));
+    // A resize that the system interrupts leaves nothing behind.
+    S.sel = null; cc.render();
+    { const h = document.querySelector('#stage [data-act="resize"]'), r = h.getBoundingClientRect(), b0 = S.song.sections[1].chords[+h.dataset.idx].beats;
+      const ev = (type, x) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: r.top + 2, pointerId: 1 }));
+      const stage = $('#stage'), capture = stage.setPointerCapture; stage.setPointerCapture = () => {};
+      ev('pointerdown', r.left); stage.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 4 * S.geometry.ppb, pointerId: 1 }));
+      stage.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })); stage.setPointerCapture = capture;
+      ok('an interrupted resize is undone', !S.pointerBusy && S.song.sections[1].chords[+h.dataset.idx].beats === b0); await sleep(5); }
+
     // Playing patterns: the other view of a section.
     S.si = 1; S.sel = null; cc.render();
     click(document.querySelector('[data-mainview="patterns"]'));
@@ -313,6 +337,15 @@ export async function run(cc) {
     ok('pointing at a pattern plays it on the chords', heard?.length > 12 && S.song.sections[1].pattern === null);
     click(document.querySelector('[data-pattern="arp-up"]'));
     ok('click uses it in this section only', S.song.sections[1].pattern === 'arp-up' && S.song.sections[2].pattern === null && !!document.querySelector('.pattern.on[data-pattern="arp-up"]'));
+    // One chord can have a pattern of its own.
+    click(document.querySelector('[data-patternfor="2"]'));
+    click(document.querySelector('[data-kind="pulse"]'));
+    click(document.querySelector('[data-pattern="pulse-quarters"]'));
+    ok('a pattern for one chord', S.song.sections[1].chords[2].pattern === 'pulse-quarters' && S.song.sections[1].pattern === 'arp-up' && document.querySelector('[data-patternfor="2"] small') && $('#viewBar').textContent.includes('+ 1 other'));
+    click(document.querySelector('[data-patternreset]'));
+    ok('and back to the one of the section', !S.song.sections[1].chords[2].pattern && !document.querySelector('[data-patternreset]'));
+    click($('#undoBtn')); click($('#undoBtn'));
+    click(document.querySelector('[data-patternfor="section"]'));
     click(document.querySelector('[data-patternall]'));
     ok('use in every section', S.song.sections.every(x => x.pattern === 'arp-up'));
     click($('#undoBtn')); click($('#undoBtn'));

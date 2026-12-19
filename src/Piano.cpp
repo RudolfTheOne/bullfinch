@@ -181,8 +181,17 @@ void Piano::prepare (double newSampleRate, int maxBlockSize)
     sampleRate = newSampleRate;
     bus.setSize (2, std::max (1, maxBlockSize));
     room.setSize (2, std::max (1, maxBlockSize));
+    limiterAttack = (float) (1 - std::exp (-1 / (0.002 * sampleRate)));
+    limiterRelease = (float) (1 - std::exp (-1 / (0.18 * sampleRate)));
+
+    // Loaded before prepare(), the room is there from the first block, which matters when a host renders offline.
+    if (! juce::exactlyEqual (roomRate, sampleRate))
+    {
+        buildRoom();
+        roomRate = sampleRate;
+    }
+
     convolution.prepare ({ sampleRate, (juce::uint32) bus.getNumSamples(), 2 });
-    buildRoom();
     reset();
 }
 
@@ -193,6 +202,7 @@ void Piano::reset()
 
     convolution.reset();
     limiterGainDb = 0;
+    tailLeft = 0;
 }
 
 void Piano::buildRoom()
@@ -225,34 +235,47 @@ void Piano::buildRoom()
                                      juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
 }
 
-void Piano::noteOn (int source, int note, float velocity, int delaySamples)
+void Piano::noteOn (const Event& event)
 {
+    const int note = event.note;
+
     if (waves == nullptr || note < lowestNote || note > highestNote)
         return;
 
-    Voice* free = nullptr;
-    Voice* oldest = &voices.front();
+    Voice *free = nullptr, *oldestHeld = nullptr, *oldestReleased = nullptr;
+    int held = 0;
 
     for (auto& v : voices)
     {
         if (! v.active)
+        {
             free = &v;
-        else if (v.note == note)
+            continue;
+        }
+
+        if (v.note == note)
             v.release (0.05, sampleRate);
 
-        if (v.order < oldest->order)
+        auto& oldest = v.releasing ? oldestReleased : oldestHeld;
+        if (oldest == nullptr || v.order < oldest->order)
             oldest = &v;
+
+        held += v.releasing ? 0 : 1;
     }
 
-    auto& voice = free != nullptr ? *free : *oldest;
+    // Letting go early keeps voices free, so that hardly any has to be cut off while it sounds.
+    if (held >= mostHeld)
+        oldestHeld->release (0.02, sampleRate);
+
+    auto& voice = free != nullptr ? *free : oldestReleased != nullptr ? *oldestReleased : *oldestHeld;
     voice = Voice {};
     voice.active = true;
-    voice.source = source;
+    voice.source = event.source;
     voice.note = note;
-    voice.delay = std::max (0, delaySamples);
+    voice.delay = std::max (0, event.delay);
     voice.order = ++strikeCount;
 
-    const double v = juce::jlimit (0.02, 1.0, (double) velocity);
+    const double v = juce::jlimit (0.02, 1.0, (double) event.velocity);
     const double f = frequencyOf (note), decay = std::exp2 (-(note - 60) / 24.0);
     const double level = 0.15 * std::pow (v, 1.6);
     const double attack = 0.0015 + 0.004 * (1 - v) + 0.0015 * juce::jlimit (0.0, 1.0, decay - 1);
@@ -319,19 +342,45 @@ void Piano::noteOn (int source, int note, float velocity, int delaySamples)
     voice.right = (float) std::sin (pan);
 }
 
-void Piano::noteOff (int source, int note)
+void Piano::noteOff (const Event& event)
 {
     for (auto& v : voices)
-        if (v.active && ! v.releasing && v.source == source && v.note == note)
+        if (v.active && ! v.releasing && v.source == event.source && v.note == event.note)
             v.release (v.damperSeconds, sampleRate);
 }
 
-void Piano::render (juce::AudioBuffer<float>& out, int start, int numSamples)
+void Piano::render (juce::AudioBuffer<float>& out, std::span<const Event> events)
 {
-    while (numSamples > 0)
+    if (bus.getNumSamples() == 0 || out.getNumChannels() == 0)
     {
-        const int n = std::min (numSamples, bus.getNumSamples());
-        renderChunk (bus.getWritePointer (0), bus.getWritePointer (1), n);
+        out.clear();
+        return;
+    }
+
+    auto event = events.begin();
+
+    for (int start = 0, n; start < out.getNumSamples(); start += n)
+    {
+        n = std::min (out.getNumSamples() - start, bus.getNumSamples());
+        bus.clear (0, n);
+        int done = 0;
+
+        for (; event != events.end() && event->sample < start + n; ++event)
+        {
+            const int at = std::max (done, event->sample - start);
+            renderVoices (done, at - done);
+            done = at;
+
+            if (event->on)
+                noteOn (*event);
+            else
+                noteOff (*event);
+        }
+
+        renderVoices (done, n - done);
+
+        if (tailLeft > 0)
+            addRoomAndLimit (n);
 
         if (out.getNumChannels() > 1)
         {
@@ -343,22 +392,22 @@ void Piano::render (juce::AudioBuffer<float>& out, int start, int numSamples)
             out.copyFrom (0, start, bus.getReadPointer (0), n, 0.5f);
             out.addFrom (0, start, bus, 1, 0, n, 0.5f);
         }
-
-        start += n;
-        numSamples -= n;
     }
 }
 
-void Piano::renderChunk (float* left, float* right, int n)
+void Piano::renderVoices (int start, int n)
 {
-    juce::FloatVectorOperations::clear (left, n);
-    juce::FloatVectorOperations::clear (right, n);
+    if (n <= 0)
+        return;
+
+    auto *left = bus.getWritePointer (0, start), *right = bus.getWritePointer (1, start);
 
     for (auto& v : voices)
     {
         if (! v.active)
             continue;
 
+        tailLeft = (int) (roomSeconds * sampleRate) + 2 * bus.getNumSamples();
         const int first = std::min (v.delay, n);
         v.delay -= first;
 
@@ -386,6 +435,11 @@ void Piano::renderChunk (float* left, float* right, int n)
             }
         }
     }
+}
+
+void Piano::addRoomAndLimit (int n)
+{
+    auto *left = bus.getWritePointer (0), *right = bus.getWritePointer (1);
 
     for (int i = 0; i < n; ++i)
         room.setSample (0, i, (left[i] + right[i]) * 0.5f * roomSend);
@@ -395,18 +449,20 @@ void Piano::renderChunk (float* left, float* right, int n)
     convolution.process (juce::dsp::ProcessContextReplacing<float> (block));
 
     constexpr float threshold = -9, knee = 6, slope = 1.0f / 12 - 1, makeUpDb = 4.95f;
-    const auto attack = (float) (1 - std::exp (-1 / (0.002 * sampleRate)));
-    const auto releaseCoefficient = (float) (1 - std::exp (-1 / (0.18 * sampleRate)));
 
     for (int i = 0; i < n; ++i)
     {
         const float l = left[i] + room.getSample (0, i), r = right[i] + room.getSample (1, i);
         const float over = juce::Decibels::gainToDecibels (std::max (std::abs (l), std::abs (r))) - threshold;
         const float target = over <= 0 ? 0 : over < knee ? slope * over * over / (2 * knee) : slope * (over - knee / 2);
-        limiterGainDb += (target - limiterGainDb) * (target < limiterGainDb ? attack : releaseCoefficient);
+        limiterGainDb += (target - limiterGainDb) * (target < limiterGainDb ? limiterAttack : limiterRelease);
 
         const float gain = juce::Decibels::decibelsToGain (limiterGainDb + makeUpDb) * outputGain;
         left[i] = softClip (l * gain);
         right[i] = softClip (r * gain);
     }
+
+    tailLeft -= n;
+    if (tailLeft <= 0)
+        limiterGainDb = 0;
 }

@@ -11,7 +11,7 @@ import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } f
 import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
-import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf } from '../web/engine/song.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded } from '../web/engine/demo.js';
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
@@ -749,18 +749,74 @@ test('playing from the middle of a section keeps the place in a long pattern', (
   assert.deepEqual(later.slice(0, 6).map(n => [n.start, n.note]), whole.filter(n => n.start >= 8).slice(0, 6).map(n => [n.start - 8, n.note]));
 });
 
+test('a chord can have a pattern of its own; the beat goes on from the section', () => {
+  const song = demoSong(), s = song.sections[1];
+  s.pattern = 'pulse-quarters';
+  const before = compileSequence(song).notes;
+  s.chords[1].pattern = 'arp-up';
+  const after = compileSequence(song).notes, from = compileSequence(song).sections[1].start + 4;
+  const inChord = n => n[0] >= from && n[0] < from + 4, rest = list => list.filter(n => !inChord(n));
+  assert.deepEqual(rest(after), rest(before), 'the other chords stay');
+  assert.equal(new Set(after.filter(inChord).map(n => n[0])).size, 8, 'eighths in this one');
+  replaceChord(s, 'body', 1, C('Em'));
+  assert.equal(s.chords[1].pattern, 'arp-up', 'kept when the chord is replaced');
+  assert.equal(fromJSON(toJSON(song)).sections[1].chords[1].pattern, 'arp-up', 'and saved');
+  setSectionKey(s, K('Bm'));
+  assert.equal(s.chords[1].pattern, 'arp-up', 'and kept in another key');
+});
+
+test('transposing the song: every section by the same interval, a new mode for those in the old one', () => {
+  const keys = (from, to) => {
+    const song = demoSong();
+    song.sections.forEach((s, i) => { s.key = K(from[i % from.length]); });
+    transposeSections(song, K(from[0]), K(to));
+    return song.sections.slice(0, from.length).map(s => keyName(s.key, { ascii: true }));
+  };
+  assert.deepEqual(keys(['C', 'G'], 'D'), ['D', 'A']);
+  assert.deepEqual(keys(['C', 'F', 'Am'], 'Cm'), ['Cm', 'Fm', 'Am']);
+  assert.deepEqual(keys(['C', 'G'], 'Am'), ['Am', 'Em']);
+});
+
+test('position within a pass, also when playback starts in the middle', () => {
+  const song = demoSong(), { events } = timeline(song, { sectionIdx: 1, startIdx: 4 });
+  assert.equal(events[0].startBeat, 0);
+  assert.equal(beatInPass(song, events[0]), 16);
+});
+
+test('song files: nothing unexpected gets through', () => {
+  const file = change => { const o = JSON.parse(toJSON(demoSong())); change(o); return o; };
+  const script = '"><img src=x onerror=alert(1)>';
+  const cleaned = fromJSON(file(o => {
+    o.ui = { themeColors: { velvet: { crimson: script, amber: '#ffcc00' } } };
+    o.tempo = -5; o.genre = script; o.sections[0].repeats = 1e9; o.sections[0].id = script; o.sections[0].kind = script; o.sections[0].pattern = script;
+    o.sections[0].chords[0].beats = -3; o.sections[0].chords[0].id = script; o.sections[0].chords[1].beats = 1e9; o.sections[0].surprise = script;
+  }));
+  assert.ok(!JSON.stringify(cleaned).includes('onerror'));
+  assert.deepEqual(cleaned.ui.themeColors, { velvet: { amber: '#ffcc00' } });
+  assert.deepEqual([cleaned.tempo, cleaned.sections[0].repeats, cleaned.sections[0].chords[0].beats, cleaned.sections[0].chords[1].beats], [20, 4, 1, 16]);
+  compileSequence(cleaned);
+  for (const change of [o => { o.sections = []; }, o => { o.sections[0].chords[0].q = 'constructor'; }, o => { o.sections[0].chords[0].root.l = 9; }, o => { o.sections[0].key.mode = 'x'; },
+    o => { o.sections[0].chords = null; }, o => { o.sections[0].chords[0].root.a = 1e9; }]) assert.throws(() => fromJSON(file(change)));
+  assert.throws(() => fromJSON('null'));
+  const song = demoSong();
+  song.sections[1].name = 'My <b>verse</b>';
+  applyModulation(song, 2, K('Cm'), { id: 'iiV', bridge: [C('Dm7b5'), C('G7')] });
+  assert.deepEqual(fromJSON(toJSON(song)).sections.map(s => [s.name, s.arrival, s.bridgeReplaced?.length, s.chords.map(c => [c.root, c.q, c.role, c.beats])]),
+    song.sections.map(s => [s.name, s.arrival, s.bridgeReplaced?.length, s.chords.map(c => [c.root, c.q, c.role, c.beats])]), 'a modulation survives');
+});
+
 // Last: it adds to the library that the tests above check.
 test('user patterns: good ones join the library, bad ones are named and skipped', () => {
   const good = { id: 'my-riff', name: 'My riff', kind: 'arp', group: 'my-group', bars: 4, fits: ['jazz.modal'], events: [['a', 11, 0, 0.5, 0.4], ['s', -2, 15.5, 1, 0.9]] };
   const before = PATTERNS.length;
   const { added, problems } = addUserPatterns([
-    { name: 'a.json', text: JSON.stringify({ groups: [{ id: 'my-group', kind: 'arp', name: 'Mine' }], patterns: [good, { ...good, id: 'held' }, { ...good, id: 'no"quotes' }, { ...good, id: 'x1', events: [['a', 0, 0, 1, 0.5]] }, { ...good, id: 'x2', bars: 3 }, null] }) },
+    { name: 'a.json', text: JSON.stringify({ groups: [{ id: 'my-group', kind: 'arp', name: 'Mine' }], patterns: [good, { ...good, id: 'held' }, { ...good, id: 'no"quotes' }, { ...good, id: 'x1', events: [['a', 0, 0, 1, 0.5]] }, { ...good, id: 'x2', bars: 3 }, null, { ...good, id: 'x3', bars: 1, events: undefined, lines: { a: '0... 1... 2... 3...' } }, { ...good, id: 'x4', bars: 1, events: undefined, lines: { c: 'X... ?... x... x...' } }] }) },
     { name: 'b.json', text: JSON.stringify([{ id: 'my-grid', name: 'Grid', kind: 'pulse', lines: { c: 'X... x... X... x...' } }]) },
     { name: 'c.json', text: '{ oops' },
   ]);
   assert.equal(added, 2);
   assert.equal(PATTERNS.length, before + 2);
-  assert.equal(problems.length, 6, problems.join(' | '));
+  assert.equal(problems.length, 8, problems.join(' | '));
   assert.ok(getPattern('my-riff').own && patternsFor('jazz.modal').some(p => p.id === 'my-riff'));
   assert.deepEqual(filterPatterns(PATTERNS, { search: 'mine riff' }).map(p => p.id), ['my-riff']);
   assert.equal(playChord(getPattern('my-grid'), AM, { start: 0, beats: 4 }).length, 12);

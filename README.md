@@ -19,7 +19,7 @@ your DAW.
 - **Songs made of sections.** Each section can have its own key, with ready paths between keys: pivot
   chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
 - **Playing patterns.** Held chords, rhythms, arpeggios and two-handed patterns, sorted from calm to busy
-  and played on your own chords with their voice leading intact.
+  and played on your own chords with their voice leading intact. A chord can have a pattern of its own.
 - **In time with your DAW.** Loop one section or play the whole song. It keeps playing when the plugin
   window is closed.
 - **MIDI clips.** Drag a section or the whole song onto a track, or route the notes live to another
@@ -51,10 +51,11 @@ it installs only releases signed with the project's key.
 ## First steps
 
 1. Load Bullfinch on a MIDI track. The first time it opens with an example song, later with the
-   song you worked on last.
+   song you worked on last. It joins in with your DAW after your first change.
 2. Click a chord to see what could replace it, or **+ chord** to continue the section.
 3. Press play in your DAW. The section on the stage loops in time.
-4. Switch from **Chord progression** to **Playing patterns** and choose how the chords are played.
+4. Switch from **Chord progression** to **Playing patterns** and choose how the section, or one of its chords,
+   is played.
 5. Drag the clip in the top right corner onto a MIDI track to keep the result.
 6. Open the **Song map** when one section is not enough. The clip of the whole song is there too.
 

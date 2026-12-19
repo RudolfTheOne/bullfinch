@@ -121,7 +121,7 @@ export function candidates(ch, { tex = 1, center = VOICING_DEFAULTS.center, bass
   const tones = [];
   for (const t of chordTones(ch)) { const p = pc(t); if (!tones.some(x => x.p === p)) tones.push({ p, deg: t.deg }); }
   const bassPc = pc(ch.bass || ch.root);
-  const key = tones.map(t => t.p + t.deg).join() + '|' + bassPc + '|' + tex + '|' + center + '|' + bassCenter;
+  const key = tones.map(t => t.p + ':' + t.deg).join() + '|' + bassPc + '|' + tex + '|' + center + '|' + bassCenter;
   if (candCache.has(key)) return candCache.get(key);
   const n = voiceCount(tones.length, tex);
   const sets = toneSets(tones, n, !ch.bass);

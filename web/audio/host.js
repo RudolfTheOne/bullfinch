@@ -2,7 +2,8 @@
 // (plugin-host.js, notes played by C++) and a plain browser (web-host.js, WebAudio).
 //
 //   isPlugin                                      true inside the plugin
-//   init()                                        → { state, playback, isLastSong }: saved song JSON or null; isLastSong =
+//   init()                                        → { state, playback, isNew, isLastSong }: saved song JSON or null;
+//                                                 isNew = no song saved in this project yet; isLastSong =
 //                                                 not from this project but the one edited last;
 //                                                 userPatterns: [{ name, text }], the user's JSON files;
 //                                                 update: what onUpdate reports
@@ -11,9 +12,11 @@
 //   stopAudition()
 //   play(notes, { tempo, loop, beats, onBeat, onEnd })  beats = length of the passage
 //   stop(), setTempo(bpm)
-//   setPlayback({ mode, section, follow, repeat, piano })
-//                                                 what to play along with the host's transport, and how
-//   saveState(json, sequence)                     sequence = compileSequence(song)
+//   setPlayback({ mode, section, follow, waiting, repeat, piano })
+//                                                 what to play along with the host's transport, and how;
+//                                                 waiting = follow is off only until the first edit
+//   saveState(json, sequence, edited)             sequence = compileSequence(song); edited = false when the song
+//                                                 was only opened
 //   saveFile(name, text)                          → true when the file was written
 //   dragMidi(section | null)                      starts a native drag of a section or the whole song
 //   openPatternsFolder()                          plugin only: where those files are kept

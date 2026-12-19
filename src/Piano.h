@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <array>
 #include <memory>
+#include <span>
 #include <vector>
 
 /**
@@ -23,18 +24,20 @@ public:
     void reset();
 
     /** Notes with different sources are released independently, even on the same key. */
-    void noteOn (int source, int note, float velocity, int delaySamples);
-    void noteOff (int source, int note);
+    struct Event { int sample, source, note; float velocity; int delay; bool on; };
 
-    /** Adds nothing to what is in the buffer: the range is overwritten. */
-    void render (juce::AudioBuffer<float>&, int startSample, int numSamples);
+    /** Overwrites the buffer. Events are sorted by sample. */
+    void render (juce::AudioBuffer<float>&, std::span<const Event>);
 
 private:
     struct Waves;
     struct Voice;
-    static constexpr int maxVoices = 48;
+    static constexpr int maxVoices = 48, mostHeld = 40;
 
-    void renderChunk (float* left, float* right, int numSamples);
+    void noteOn (const Event&);
+    void noteOff (const Event&);
+    void renderVoices (int start, int numSamples);
+    void addRoomAndLimit (int numSamples);
     void buildRoom();
 
     std::unique_ptr<juce::SharedResourcePointer<Waves>> waves;
@@ -42,7 +45,8 @@ private:
     juce::AudioBuffer<float> bus, room;
     juce::dsp::Convolution convolution;
     juce::Random random;
-    double sampleRate = 44100;
-    float limiterGainDb = 0;
+    double sampleRate = 44100, roomRate = 0;
+    float limiterGainDb = 0, limiterAttack = 0, limiterRelease = 0;
+    int tailLeft = 0;    // samples until the room is silent; nothing is computed after that
     juce::uint64 strikeCount = 0;
 };

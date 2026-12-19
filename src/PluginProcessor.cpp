@@ -82,6 +82,9 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     midi.clear();
     numPianoEvents = 0;
 
+    if (numSamples == 0 || buffer.getNumChannels() == 0 || getSampleRate() <= 0)
+        return;
+
     const auto transport = readTransport();
     uiHostBpm = transport.bpm;
     uiHostPlaying = transport.playing;
@@ -91,19 +94,7 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     processFollow (transport, midi, numSamples);
     processAudition (midi, numSamples);
 
-    int done = 0;
-    for (int i = 0; i < numPianoEvents; ++i)
-    {
-        const auto& e = pianoEvents[(size_t) i];
-        piano.render (buffer, done, e.sample - done);
-        done = e.sample;
-
-        if (e.on)
-            piano.noteOn (e.source, e.note, e.velocity, e.delay);
-        else
-            piano.noteOff (e.source, e.note);
-    }
-    piano.render (buffer, done, numSamples - done);
+    piano.render (buffer, { pianoEvents.data(), (size_t) numPianoEvents });
 }
 
 BullfinchProcessor::Transport BullfinchProcessor::readTransport() const
@@ -167,10 +158,11 @@ void BullfinchProcessor::processPreview (const Transport& transport, juce::MidiB
     const auto& preview = previewHandoff.acquire();
     NoteSink sink { *this, midi, previewSource };
 
-    if (preview.id != playingPreview)
+    if (preview.request != playingPreview)
     {
         previewPlayer.stop (sink, 0);
-        playingPreview = preview.id;
+        playingPreview = preview.request;
+        playingPreviewId = preview.id;
         previewBeat = 0;
         previewRunning = ! preview.sequence.notes.empty();
     }
@@ -194,7 +186,7 @@ void BullfinchProcessor::processPreview (const Transport& transport, juce::MidiB
     }
 
     uiPreviewPlaying = previewRunning;
-    uiPreviewId = playingPreview;
+    uiPreviewId = playingPreviewId;
 }
 
 void BullfinchProcessor::processAudition (juce::MidiBuffer& unused, int numSamples)
@@ -217,20 +209,19 @@ void BullfinchProcessor::processAudition (juce::MidiBuffer& unused, int numSampl
 //==============================================================================
 void BullfinchProcessor::audition (Sequence sequence, double bpm)
 {
-    auditionHandoff.publish (std::make_unique<Audition> (Audition { std::move (sequence), bpm, ++lastAuditionRequest }));
+    auditionHandoff.publish (std::make_unique<Audition> (Audition { std::move (sequence), playableTempo (bpm), ++lastAuditionRequest }));
 }
 
 void BullfinchProcessor::startPreview (Sequence sequence, double bpm, bool loop, int id)
 {
     audition ({}, 120);
-    previewBpm = bpm;
-    lastPreviewRequest = id;
-    previewHandoff.publish (std::make_unique<Preview> (Preview { std::move (sequence), loop, id }));
+    setPreviewTempo (bpm);
+    previewHandoff.publish (std::make_unique<Preview> (Preview { std::move (sequence), loop, id, ++lastPreviewRequest }));
 }
 
 void BullfinchProcessor::stopPreview()
 {
-    previewHandoff.publish (std::make_unique<Preview> (Preview { {}, false, -lastPreviewRequest }));
+    previewHandoff.publish (std::make_unique<Preview> (Preview { {}, false, 0, ++lastPreviewRequest }));
 }
 
 BullfinchProcessor::Position BullfinchProcessor::getPosition() const
@@ -245,12 +236,11 @@ SavedState BullfinchProcessor::getSavedState() const
     return state;
 }
 
-void BullfinchProcessor::setSong (const juce::String& json, const juce::var& sequence)
+void BullfinchProcessor::setSong (const juce::String& json, const juce::var& sequence, bool edited)
 {
-    bool edited = false;
     {
         const juce::ScopedLock guard (stateLock);
-        edited = state.song.isNotEmpty() && state.song != json;
+        edited = edited && state.song != json;
         state.song = json;
         state.sequence = sequence;
     }
@@ -267,16 +257,23 @@ void BullfinchProcessor::setSong (const juce::String& json, const juce::var& seq
 
 void BullfinchProcessor::setPlayback (Playback playback)
 {
-    {
-        const juce::ScopedLock guard (stateLock);
-        state.playback = playback;
-    }
-
+    const juce::ScopedLock guard (stateLock);
+    state.playback = playback;
     wholeSong = playback.mode == Playback::Mode::song;
     followedSection = playback.section;
     follow = playback.follow;
     repeatSong = playback.repeatSong;
     pianoOn = playback.piano;
+}
+
+void BullfinchProcessor::choosePlayback (Playback playback)
+{
+    auto before = getSavedState().playback;
+    setPlayback (playback);
+    before.section = playback.section;    // looking at another section does not change the project
+
+    if (! (before == playback))
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
 void BullfinchProcessor::setEditorSize (int width, int height)

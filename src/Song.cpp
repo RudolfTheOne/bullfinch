@@ -6,6 +6,7 @@ Playback Playback::fromVar (const juce::var& v)
     p.mode = v["mode"].toString() == "song" ? Mode::song : Mode::section;
     p.section = std::max (0, (int) v["section"]);
     p.follow = v.getProperty ("follow", true);
+    p.waiting = v.getProperty ("waiting", false);
     p.repeatSong = v.getProperty ("repeat", true);
     p.piano = v.getProperty ("piano", true);
     return p;
@@ -17,6 +18,7 @@ juce::var Playback::toVar() const
     o->setProperty ("mode", mode == Mode::song ? "song" : "section");
     o->setProperty ("section", section);
     o->setProperty ("follow", follow);
+    o->setProperty ("waiting", waiting);
     o->setProperty ("repeat", repeatSong);
     o->setProperty ("piano", piano);
     return o;
@@ -52,6 +54,13 @@ std::optional<SavedState> SavedState::fromJson (const juce::String& text)
     return s;
 }
 
+/** The audio thread gets nothing else: a length of almost zero would make it loop for ages. */
+static bool isRange (double start, double beats)
+{
+    constexpr double shortest = 1.0e-3, longest = 1.0e5;
+    return start >= 0 && start <= longest && beats >= shortest && beats <= longest;
+}
+
 Sequence sequenceFromVar (const juce::var& v)
 {
     Sequence seq;
@@ -60,17 +69,25 @@ Sequence sequenceFromVar (const juce::var& v)
     {
         for (const auto& item : *notes)
         {
-            const NoteEvent n { item[0], item[1], item[2], (float) item[3] };
+            if (item.size() < 4)
+                continue;
 
-            if (n.beats > 0 && n.note >= 0 && n.note < 128)
+            NoteEvent n { item[0], item[1], item[2], (float) item[3] };
+            n.velocity = std::isfinite (n.velocity) ? juce::jlimit (0.01f, 1.0f, n.velocity) : 0.7f;
+
+            if (isRange (n.start, n.beats) && n.note >= 0 && n.note < 128)
                 seq.notes.push_back (n);
         }
     }
 
     if (const auto* sections = v["sections"].getArray())
         for (const auto& item : *sections)
-            seq.sections.push_back ({ item["start"], item["beats"] });
+        {
+            const BeatRange r { item["start"], item["beats"] };
+            seq.sections.push_back (isRange (r.start, r.beats) ? r : BeatRange {});
+        }
 
+    std::stable_sort (seq.notes.begin(), seq.notes.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
     return seq;
 }
 
@@ -79,6 +96,10 @@ juce::File writeMidiFile (const juce::var& source, int section, const juce::File
     constexpr int ticksPerBeat = 960;
     const auto seq = sequenceFromVar (source);
     const auto range = section < 0 ? seq.whole() : seq.section (section);
+
+    if (range.beats <= 0)
+        return {};
+
     const auto name = section < 0 ? juce::String ("Song") : source["sections"][section]["name"].toString();
 
     juce::MidiMessageSequence track;

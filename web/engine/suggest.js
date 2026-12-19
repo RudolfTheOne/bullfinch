@@ -394,14 +394,16 @@ function pickVaried(all, ctx, count) {
   return picked;
 }
 
-/** Top suggestions with variety: 3–5 entries pointing different ways (see pickVaried). */
-export function suggest(ctx, { count = 5 } = {}) {
-  return pickVaried(scoreCandidates(ctx), ctx, count);
+/**
+ * Top suggestions with variety: 3–5 entries pointing different ways (see pickVaried).
+ * all = the rated candidates, when the caller has them already.
+ */
+export function suggest(ctx, { count = 5, all = scoreCandidates(ctx) } = {}) {
+  return pickVaried(all, ctx, count);
 }
 
 /** Replacement candidates for a position, rated against both neighbours. */
-export function suggestReplace(ctx, { count = 8 } = {}) {
-  const all = scoreCandidates(ctx);
+export function suggestReplace(ctx, { count = 8, all = scoreCandidates(ctx) } = {}) {
   // Variety first (the same directions as for a new chord), then fill up with the rest by score.
   const out = pickVaried(all, ctx, Math.min(5, count));
   const seen = new Set(out.map(r => chordSymbol(r.eff)));

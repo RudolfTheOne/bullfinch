@@ -5,17 +5,19 @@
 //           repeats = the same chords played N times; arrival = the modulation that leads in;
 //           pattern = id from patterns.js (null = held chords), swing = 0..1
 //           (null = what the pattern asks for).
-// Chord   { id, root, q, bass, beats, tex }  — beats in quarter notes.
+// Chord   { id, root, q, bass, beats, tex, pattern }  — beats in quarter notes; tex and pattern are the
+//           chord's own, null or missing = as the section.
 
-import { makeChord, chordSymbol, newChordId } from './chords.js';
-import { makeKey, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
-import { parseNote, sameNote } from './pitch.js';
+import { makeChord, chordSymbol } from './chords.js';
+import { makeKey, allKeys, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
+import { parseNote, sameNote, interval, transpose, pc } from './pitch.js';
 import { voiceSequence } from './voicing.js';
 import { phraseState } from './phrase.js';
 import { tension, isDramatic } from './tension.js';
 import { brightness, brightnessToZ } from './brightness.js';
 import { getGenre, DEFAULT_GENRE_ID } from './genres.js';
 import { getPattern, playChord, swingOf } from './patterns.js';
+import { readSong } from './song-file.js';
 
 export const FORMAT = 'bullfinch-song';
 export const FORMAT_VERSION = 2;
@@ -61,15 +63,15 @@ export function demoSong() {
 /** The chord list of a section. `part` is always 'body'. */
 export function partList(section) { return section.chords; }
 
-export function sectionBeats(section, pass = 1) {
-  return passChords(section, pass).reduce((s, c) => s + c.beats, 0);
+/** Length of one pass. */
+export function sectionBeats(section) {
+  return section.chords.reduce((s, c) => s + c.beats, 0);
 }
 
 /** Chords of a pass with their part/index refs (every pass plays the same chords). */
 export function passRefs(section) {
   return section.chords.map((c, i) => ({ chord: c, part: 'body', idx: i }));
 }
-export function passChords(section) { return section.chords; }
 
 export function genreProfile(song) { return getGenre(song.genre).profile; }
 
@@ -169,12 +171,15 @@ export function timeline(song, { mode = 'song', sectionIdx = 0, startPart = 'bod
   return { events, totalBeats: beat };
 }
 
-/** Notes of a section's events in its playing pattern. Every pass starts the pattern again. */
+/**
+ * Notes of a section's events, each chord in its own playing pattern or else in the section's. All patterns
+ * count from the start of the section, so a change of pattern keeps the beat. Every pass starts again.
+ */
 function sectionNotes(section, events) {
-  const pattern = getPattern(section.pattern), swing = swingOf(section);
+  const swing = swingOf(section);
   const offsets = section.chords.map((_, i) => section.chords.slice(0, i).reduce((sum, c) => sum + c.beats, 0));
   return events.flatMap(e => e.voicing
-    ? playChord(pattern, e.voicing, { start: e.startBeat, beats: e.beats }, offsets[e.idx], swing, { chord: e.eff, key: section.key }) : []);
+    ? playChord(getPattern(e.chord.pattern ?? section.pattern), e.voicing, { start: e.startBeat, beats: e.beats }, offsets[e.idx], swing, { chord: e.eff, key: section.key }) : []);
 }
 
 /** Notes of timeline events, for playback: [{ start, beats, note, velocity }]. */
@@ -196,6 +201,20 @@ export function compileSequence(song) {
   return { notes: notesOf(song, events).map(n => [round(n.start), round(n.beats), n.note, n.velocity]), sections };
 }
 
+/** Beat of a timeline event within one pass of its section. */
+export function beatInPass(song, event) {
+  return song.sections[event.si].chords.slice(0, event.idx).reduce((sum, c) => sum + c.beats, 0);
+}
+
+/** Moves every section by the interval between two keys. When the mode changes too, sections in the old mode follow. */
+export function transposeSections(song, from, to) {
+  const { steps, semis } = interval(from.tonic, to.tonic);
+  for (const s of song.sections) {
+    const mode = s.key.mode === from.mode ? to.mode : s.key.mode, tonic = transpose(s.key.tonic, steps, semis);
+    setSectionKey(s, allKeys().find(k => k.mode === mode && pc(k.tonic) === pc(tonic)));
+  }
+}
+
 // ------------------------------------------------------------------ edits (mutate in place)
 export function insertChord(section, part, idx, chord) {
   partList(section, part).splice(idx, 0, chord);
@@ -210,10 +229,11 @@ export function moveChord(section, from, to) {
   const [c] = list.splice(from, 1);
   list.splice(Math.max(0, Math.min(list.length, to)), 0, c);
 }
+/** The new chord keeps the place, length and playing pattern of the old one; its texture is its own, so it sounds as it was shown. */
 export function replaceChord(section, part, idx, chord) {
   const list = partList(section, part);
   const old = list[idx];
-  list[idx] = { ...chord, id: old.id, beats: old.beats, tex: old.tex };
+  list[idx] = { ...chord, id: old.id, beats: old.beats, tex: chord.tex ?? null, pattern: old.pattern };
 }
 export function setBeats(section, part, idx, beats) {
   const list = partList(section, part);
@@ -233,7 +253,7 @@ export function setSectionKey(section, key, { transposeChords = true } = {}) {
   // Relative keys (C ↔ Am) share every note: the chords stay, only the tonic moves.
   const same = (a, b) => { const A = scale(a).map(n => (n.l * 100 + n.a)); return scale(b).every(n => A.includes(n.l * 100 + n.a)); };
   if (transposeChords && !same(from, key)) {
-    const mv = c => ({ ...transposeChord(c, from, key), id: c.id, beats: c.beats, tex: c.tex });
+    const mv = c => ({ ...transposeChord(c, from, key), id: c.id, beats: c.beats, tex: c.tex, pattern: c.pattern });
     section.chords = section.chords.map(mv);
   }
   section.key = { tonic: { ...key.tonic }, mode: key.mode };
@@ -245,16 +265,12 @@ export function toJSON(song) {
 }
 export function fromJSON(text) {
   const o = typeof text === 'string' ? JSON.parse(text) : text;
-  if (o.format !== FORMAT) throw new Error('Not a ' + FORMAT + ' file');
+  if (o?.format !== FORMAT) throw new Error('Not a ' + FORMAT + ' file');
   if (o.version > FORMAT_VERSION) throw new Error('File is from a newer version (' + o.version + ')');
-  for (const s of o.sections) {
-    s.chords.forEach(c => { c.id ||= newChordId(); c.beats ||= 4; });
-    s.repeats ||= 1; s.texture ??= 1; s.arrival ??= null; s.pattern ??= null;
-    // Before version 2 every section had a swing, and 0 only meant that nobody had chosen one.
-    if (o.version < 2 && !s.swing) s.swing = null;
-    s.swing ??= null;
-  }
-  return o;
+  const song = { format: FORMAT, version: FORMAT_VERSION, ...readSong(o) };
+  // Before version 2 every section had a swing, and 0 only meant that nobody had chosen one.
+  if (!(o.version >= 2)) for (const s of song.sections) s.swing ||= null;
+  return song;
 }
 
 export function cloneSong(song) { return JSON.parse(JSON.stringify(song)); }

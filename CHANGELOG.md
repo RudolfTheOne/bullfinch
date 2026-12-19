@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- A chord can have a playing pattern of its own: choose it above the patterns.
+- A chord typed by name stays exactly as written, whatever the texture of the section.
+- A new instance stays silent until you change something in it.
+- Bar numbers are easier to read.
+- Transposing the whole song to another mode works, and the playhead starts at the right chord.
+- Lighter on the processor: a silent piano costs almost nothing, and while a chord plays only the playhead is redrawn.
+- Song files and projects with damaged or unexpected content can no longer crash the plugin or run code in it.
+
 ## 0.1.0
 
 The first release.

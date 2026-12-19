@@ -3,17 +3,17 @@
 import { t } from '../i18n/strings.js';
 import { setColors, colors, themeDefaults } from './colors.js';
 import { THEMES, THEME_IDS, DEFAULT_THEME, themeId, setThemeId } from './theme.js';
-import { demoSong, emptySong, voiceSong, timeline, toJSON, fromJSON, cloneSong, makeSection, partList, insertChord, removeChord, replaceChord, setBeats, moveSection, setSectionKey, genreProfile, eff, moveChord, compileSequence, notesOf, MAX_SECTION_BEATS } from '../engine/song.js';
+import { demoSong, emptySong, voiceSong, timeline, toJSON, fromJSON, cloneSong, makeSection, partList, insertChord, removeChord, replaceChord, setBeats, moveSection, setSectionKey, genreProfile, eff, moveChord, compileSequence, notesOf, beatInPass, transposeSections, MAX_SECTION_BEATS } from '../engine/song.js';
 import { suggest, suggestReplace, scoreCandidates } from '../engine/suggest.js';
 import { modulationPaths, applyModulation, clearBridge, seamPreview } from '../engine/modulation.js';
-import { allKeys, keyName, effectiveChord, tonicChord, transposeChord, analyze, inKey } from '../engine/keys.js';
+import { allKeys, keyName, effectiveChord, tonicChord, analyze, inKey } from '../engine/keys.js';
 import { tension as tensionOf, isDramatic } from '../engine/tension.js';
 import { cloneChord, chordSymbol, QUALITIES, newChordId, parseChord } from '../engine/chords.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
 import { getGenre, GENRE_FAMILIES } from '../engine/genres.js';
 import { sectionView, stageNodes } from './view-model.js';
-import { renderStage, makeGeometry, GEO, FRONT, slotSpan } from './scene.js';
-import { renderRoll } from './pianoroll.js';
+import { renderStage, stagePlayhead, makeGeometry, GEO, FRONT, slotSpan } from './scene.js';
+import { renderRoll, rollPlayhead } from './pianoroll.js';
 import { renderGrid, renderCircle, gridChord, circleChord } from './palette.js';
 import { renderSectionMap, renderStageHead, renderTexture, renderEditor, renderSuggestPanel, renderMorePanel, renderModPanel, renderStatus, genreOptions, secName, useSongForNames, renderChordPop, renderUpdate, esc } from './panels.js';
 import { genreDemo } from '../engine/demo.js';
@@ -34,11 +34,12 @@ const S = {
   song: null, si: 0, sel: null, ghostsOpen: false, ghosts: [], hoverGhost: null, sugList: [], replaceList: [],
   tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, hoverPath: null,
   // edMode: what the branches do for the selected chord: 'replace' it (default on click) or 'insert' after it.
-  mainView: 'chords', patternKind: 'fit', patternFilter: { group: null, length: null, search: '' }, favourites: new Set(), mapOpen: false, sideOpen: true,
+  mainView: 'chords', patternKind: 'fit', patternFilter: { group: null, length: null, search: '' }, patternChord: null, favourites: new Set(), mapOpen: false, sideOpen: true,
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
-  playMode: 'section', playTarget: 0, follow: true, repeat: true, piano: true, transport: null, timeline: [], sequence: null, pointerBusy: false,
+  // waiting = a new instance that has not been touched: it stays silent until the first edit.
+  playMode: 'section', playTarget: 0, follow: true, waiting: false, repeat: true, piano: true, transport: null, timeline: [], sequence: null, pointerBusy: false,
   play: null, playStep: -1, playBeat: null, message: '', geometry: null, viewModel: null,
 };
 const undo = [], redo = [];
@@ -48,20 +49,21 @@ function commit(fn, msg = '') {
   if (undo.length > 120) undo.shift();
   redo.length = 0;
   fn();
+  // A new instance joins in once somebody works in it.
+  if (S.waiting) { S.waiting = false; S.follow = true; }
   S.message = msg;
   persist();
   render();
 }
-function persist() {
-  const ui = { ...(S.song.ui || {}) };
-  // Colour overrides from the sampler are kept per theme.
-  ui.themeColors = { ...(ui.themeColors || {}), [themeId()]: colorsOverride() };
-  S.song.ui = ui;
+/** edited = false when a song was only opened: the host's project has not changed then. */
+function persist({ edited = true } = {}) {
   S.timeline = timeline(S.song).events;
   const compiled = S.sequence = compileSequence(S.song);
   compiled.sections.forEach((c, i) => { c.name = sectionName(S.song, i); });
-  host.saveState(toJSON(S.song), compiled);
+  host.saveState(toJSON(S.song), compiled, edited);
 }
+/** Colours chosen in the sampler belong to the song, per theme. */
+function keepColors() { S.song.ui = { themeColors: { ...S.song.ui?.themeColors, [themeId()]: colorsOverride() } }; persist(); }
 function colorsOverride() { const c = colors(), d = themeDefaults(), o = {}; for (const k in c) if (c[k] !== d[k]) o[k] = c[k]; return o; }
 function storedColors(song = S.song) { return song.ui?.themeColors?.[themeId()] || {}; }
 /** Switch the visual theme (a preference of this computer, not of the song). */
@@ -80,6 +82,7 @@ const sec = () => S.song.sections[S.si];
 const prof = () => genreProfile(S.song);
 function clampSel() {
   S.si = Math.max(0, Math.min(S.si, S.song.sections.length - 1));
+  if (S.patternChord >= sec().chords.length) S.patternChord = null;
   if (S.sel) { const list = partList(sec(), S.sel.part); if (!list || S.sel.idx >= list.length) { S.sel = null; S.ghostsOpen = false; } }
 }
 
@@ -131,7 +134,8 @@ function decorate(list) {
 function computeSuggestions() {
   const ctx = contextAfter(S.sel);
   const beats = prof().beatsPerChord || 4;
-  S.sugList = decorate(suggest(ctx, { count: 5 })).map(r => ({ ...r, chord: { ...r.chord, beats: Math.min(beats, 16) } }));
+  const rated = { insert: scoreCandidates(ctx), replace: null };
+  S.sugList = decorate(suggest(ctx, { count: 5, all: rated.insert })).map(r => ({ ...r, chord: { ...r.chord, beats: Math.min(beats, 16) } }));
   S.sugCtx = ctx;
   if (S.sel) {
     const s = sec();
@@ -146,8 +150,9 @@ function computeSuggestions() {
     const prev2 = list[S.sel.idx - 2] || null;
     const history = list.slice(Math.max(0, S.sel.idx - 4), S.sel.idx);
     const position = { start: list.slice(0, S.sel.idx).reduce((a, c) => a + c.beats, 0), beats: list[S.sel.idx].beats, total: list.reduce((a, c) => a + c.beats, 0) };
-    S.replaceList = decorate(suggestReplace({ key: s.key, profile: prof(), sectionTex: s.texture, prev, prevVoicing: prevV, next, nextVoicing: nextV, nextKey, prev2, history, position }, { count: 9 }));
-    S.repCtx = { prev, next, nextKey, prevVoicing: prevV, nextVoicing: nextV, prev2, history, position };
+    S.repCtx = { key: s.key, profile: prof(), sectionTex: s.texture, prev, next, nextKey, prevVoicing: prevV, nextVoicing: nextV, prev2, history, position };
+    rated.replace = scoreCandidates(S.repCtx);
+    S.replaceList = decorate(suggestReplace(S.repCtx, { count: 9, all: rated.replace }));
   } else { S.replaceList = []; S.repCtx = null; }
   if (S.sel && S.edMode === 'replace') {
     const cur = findNode(sectionView(S.song, S.si), S.sel);
@@ -156,12 +161,11 @@ function computeSuggestions() {
   } else { S.ghostList = S.sugList; S.ghostCtx = S.sugCtx; }
   // The rest of the pool, listed in the side panel; the stage shows only the best few.
   const replacing = S.sel && S.edMode === 'replace';
-  const ctxAll = replacing ? { key: sec().key, profile: prof(), sectionTex: sec().texture, ...S.repCtx } : S.sugCtx;
   const shown = new Set(S.ghostList.map(r => r.name));
   if (replacing) { const cur = findNode(sectionView(S.song, S.si), S.sel); if (cur) shown.add(cur.name); }
-  else if (ctxAll?.prev) shown.add(chordSymbol(effectiveChord(ctxAll.prev, sec().key, sec().texture)));   // not the chord we continue from
+  else if (ctx.prev) shown.add(chordSymbol(effectiveChord(ctx.prev, sec().key, sec().texture)));   // not the chord we continue from
   const seen = new Set();
-  S.moreList = decorate(scoreCandidates(ctxAll)).filter(r => { if (shown.has(r.name) || seen.has(r.name)) return false; seen.add(r.name); return true; })
+  S.moreList = decorate(replacing ? rated.replace : rated.insert).filter(r => { if (shown.has(r.name) || seen.has(r.name)) return false; seen.add(r.name); return true; })
     .map(r => replacing ? r : { ...r, chord: { ...r.chord, beats: Math.min(prof().beatsPerChord || 4, 16) } });
 }
 
@@ -175,14 +179,16 @@ function hoverAudition(fn) {
 function cancelHover() { clearTimeout(hoverTimer); }
 /** Hover = the one chord, short, once per entry. */
 function hoverChord(notes) { hoverAudition(() => host.audition(notes, { dur: 1.1 })); }
-/** The first bars of the section in another pattern. */
+/** The first bars of the section in another pattern, or from the chord whose pattern is being chosen. */
 function auditionPattern(id) {
   if (S.play || following() || !sec().chords.length) return;
-  const song = { ...S.song, sections: S.song.sections.map((s, i) => i === S.si ? { ...s, pattern: id } : s) };
-  const events = timeline(song, { mode: 'section', sectionIdx: S.si }).events;
+  const song = cloneSong(S.song), section = song.sections[S.si], at = S.patternChord;
+  if (at == null) section.pattern = id; else section.chords[at].pattern = id;
+  const events = timeline(song, { mode: 'section', sectionIdx: S.si }).events.slice(at ?? 0), first = events[0].startBeat;
   // Long patterns get four bars, so that more than the opening is heard.
   const length = Math.min(16, Math.max(8, events[0].beats, getPattern(id).bars * 4));
-  host.auditionNotes(notesOf(song, events).filter(n => n.start < length).map(n => ({ ...n, beats: Math.min(n.beats, length - n.start) })), S.transport?.bpm || S.song.tempo);
+  host.auditionNotes(notesOf(song, events).map(n => ({ ...n, start: n.start - first })).filter(n => n.start < length)
+    .map(n => ({ ...n, beats: Math.min(n.beats, length - n.start) })), S.transport?.bpm || S.song.tempo);
 }
 function leaveHover() { cancelHover(); host.stopAudition(); }
 /** steps = [{ notes, beats }], one chord after another. */
@@ -236,7 +242,7 @@ function closeGhosts() { S.ghostsOpen = false; S.hoverGhost = null; S.sel = null
 
 function insertSuggestion(r) {
   const s = sec();
-  const chord = cloneChord(r.chord, { beats: r.chord.beats || prof().beatsPerChord || 4, tex: null });
+  const chord = cloneChord(r.chord, { beats: r.chord.beats || prof().beatsPerChord || 4 });
   if (totalBeats(s) + chord.beats > MAX_SECTION_BEATS) { S.message = t('sec.full'); render(); return; }
   commit(() => {
     let part = 'body', idx = s.chords.length;
@@ -282,7 +288,7 @@ function setLength(delta) {
 }
 
 function switchSection(i) {
-  S.si = i; S.sel = null; S.ghostsOpen = !S.song.sections[i].chords.length;
+  S.si = i; S.sel = null; S.patternChord = null; S.ghostsOpen = !S.song.sections[i].chords.length;
   S.modTarget = null; S.modPaths = null;
   render();
   $('#stageScroll').scrollLeft = 0;
@@ -298,15 +304,7 @@ function setSectionKeyCmd(k) {
   }, t('key.change') + ': ' + keyName(k));
 }
 function transposeSong(k) {
-  const home = S.song.sections[S.si].key;
-  commit(() => {
-    for (const s of S.song.sections) {
-      // Same interval for every section (keeps modulations).
-      const iv = (k.tonic.l - home.tonic.l + 7) % 7;
-      const target = transposeChord({ root: s.key.tonic, q: s.key.mode === 'minor' ? 'min' : 'maj', bass: null }, home, k);
-      setSectionKey(s, { tonic: target.root, mode: s.key.mode }, { transposeChords: true });
-    }
-  });
+  commit(() => transposeSections(S.song, sec().key, k));
 }
 
 // ---------------------------------------------------------------- playback
@@ -318,13 +316,14 @@ const songEnded = () => following() && S.playMode === 'song' && !S.repeat && S.t
 /** Tells the plugin what to play with the host's transport. */
 function syncPlayback() {
   if (S.playMode === 'section') S.playTarget = S.si;
-  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, repeat: S.repeat, piano: S.piano });
+  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, waiting: S.waiting, repeat: S.repeat, piano: S.piano });
 }
 /** Position reported by the plugin while it follows the host: { playing, bpm, beat }, beat in song time. */
 function onTransport(tr) {
   const was = S.transport;
   S.transport = tr;
   if (was?.playing !== tr.playing || was?.bpm !== tr.bpm) renderHeader();
+  if (S.waiting && !!was?.playing !== !!tr.playing && !S.pointerBusy) renderMain();   // the status line says why it is silent
   if ((was?.beat == null) !== (tr.beat == null) && !S.pointerBusy && !S.playing) renderMain();
   if (S.play) return;
   const i = following() && tr.beat != null ? S.timeline.findIndex(e => tr.beat >= e.startBeat && tr.beat < e.startBeat + e.beats) : -1;
@@ -336,9 +335,8 @@ function onTransport(tr) {
   const turned = e.si !== S.si && S.playMode === 'song' && !editing;
   if (turned) S.si = e.si;
   if (e.si === S.si) {
-    const first = S.timeline.find(x => x.si === e.si && x.pass === e.pass);
     S.playing = { part: e.part, idx: e.idx, pass: e.pass };
-    S.playBeat = tr.beat - first.startBeat;
+    S.playBeat = beatInPass(S.song, e) + tr.beat - e.startBeat;
   } else { S.playing = null; S.playBeat = null; }
   // While something is being edited, redrawing on every tick would fight with the pointer.
   if (turned) render();
@@ -374,7 +372,7 @@ function startPlay(events, loop, mode) {
       S.playStep = i;
       if (!e) { S.playBeat = null; return; }
       if (e.si !== S.si) { S.si = e.si; S.sel = null; }
-      S.playBeat = at - events.find(x => x.si === e.si && x.pass === e.pass).startBeat;
+      S.playBeat = beatInPass(S.song, e) + at - e.startBeat;
       S.playing = { part: e.part, idx: e.idx, pass: e.pass };
       renderLive(stepChanged);
     },
@@ -456,10 +454,13 @@ function drawViewBar() {
     clip: own && !S.mapOpen && section.chords.length ? { range: own.sections[S.si], notes: own.notes } : null });
 }
 
+/** What a chosen pattern is for: the section, or one of its chords. */
+const patternTarget = () => sec().chords[S.patternChord] ?? sec();
 function patternState() {
-  const section = sec(), voicing = voiceSong(S.song)[S.si].body[0];
+  const section = sec(), at = S.patternChord ?? 0, voicing = voiceSong(S.song)[S.si].body[at];
   return { song: S.song, section, kind: S.patternKind, filter: S.patternFilter, favourites: S.favourites, canAdd: !!host.openPatternsFolder,
-    preview: voicing ? { voicing, context: { chord: eff(section.chords[0], section), key: section.key } } : null };
+    target: S.patternChord, chordNames: section.chords.map(c => chordSymbol(eff(c, section))),
+    preview: voicing ? { voicing, context: { chord: eff(section.chords[at], section), key: section.key } } : null };
 }
 function renderPatternView() {
   $('#chordPop').hidden = true;
@@ -469,7 +470,7 @@ function renderPatternView() {
   if (typing != null) { const field = $('#patternSearch'); field.focus(); field.setSelectionRange(typing, typing); }
   $('#status').innerHTML = renderStatus(S.song, S.si, sectionView(S.song, S.si), { anchors: 0, message: statusMessage() });
 }
-const statusMessage = () => S.play ? t(S.play.mode === 'section' ? 'transport.playingSection' : 'transport.playingSong', { name: secName(sec()) }) : songEnded() ? t('follow.ended') : S.message;
+const statusMessage = () => S.play ? t(S.play.mode === 'section' ? 'transport.playingSection' : 'transport.playingSong', { name: secName(sec()) }) : songEnded() ? t('follow.ended') : S.waiting && S.transport?.playing ? t('follow.waiting') : S.message;
 
 function renderMain() {
   if (S.mainView === 'patterns') { renderPatternView(); return; }
@@ -550,12 +551,23 @@ function renderLive(stepChanged) {
   if (S.view !== 'map') return;
   if (stepChanged) { $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.si, clips()); }
   if (S.mainView === 'patterns') return;
+  if (!stepChanged && sec() === S.viewModel?.section && movePlayhead()) return;
   const view = sectionView(S.song, S.si);
   view.homeZ = S.viewModel?.homeZ;
   if (view.section !== S.viewModel?.section) { S.viewModel = view; S.geometry = geometryFor(view); $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope }); syncViewCtl(); }
   S.viewModel = view;
   drawStage();
   drawRoll();
+}
+
+/** Between two chords only the playheads move: the drawing stays, and with it whatever is under the pointer. */
+function movePlayhead() {
+  const marks = document.querySelectorAll('#stage .playhead, #roll .playhead');
+  if (S.playBeat == null) return !marks.length;   // another section is playing: nothing moves here
+  if (marks.length < 2) return false;
+  $('#stage .playhead').innerHTML = stagePlayhead(S.geometry, S.playBeat);
+  $('#roll .playhead').innerHTML = rollPlayhead(S.geometry, S.playBeat);
+  return true;
 }
 
 /** What the stage needs to draw a candidate in place of the selected chord. */
@@ -645,7 +657,7 @@ function bind() {
   $('#hoverBtn').addEventListener('click', () => { S.hover = !S.hover; host.setPref(HOVER_KEY, S.hover ? '1' : '0'); host.stopAudition(); render(); });
   $('#repeatBtn').addEventListener('click', () => { S.repeat = !S.repeat; if (S.play?.mode === 'song') stopPlay(); else render(); });
   $('#pianoBtn').addEventListener('click', () => { S.piano = !S.piano; render(); });
-  $('#followBtn').addEventListener('click', () => { S.follow = !S.follow; render(); });
+  $('#followBtn').addEventListener('click', () => { S.follow = !S.follow; S.waiting = false; render(); });
   bindMidiDrag();
   $('#undoBtn').addEventListener('click', doUndo);
   $('#redoBtn').addEventListener('click', doRedo);
@@ -756,9 +768,11 @@ function bind() {
       render();
     } else if (swing) {
       commit(() => { sec().swing = swing === 'auto' ? null : +swing; });
-      auditionPattern(sec().pattern);
+      auditionPattern(patternTarget().pattern ?? sec().pattern);
     } else if (hit('patternfolder')) host.openPatternsFolder();
-    else if (pattern) commit(() => { sec().pattern = pattern; });
+    else if (hit('patternfor')) { S.patternChord = hit('patternfor') === 'section' ? null : +hit('patternfor'); render(); }
+    else if (hit('patternreset')) commit(() => { patternTarget().pattern = null; });
+    else if (pattern) commit(() => { patternTarget().pattern = pattern; });
     else if (hit('patternall')) {
       const { pattern: id, swing: amount } = sec();
       commit(() => { for (const s of S.song.sections) { s.pattern = id; s.swing = amount; } }, t('pat.usedAll', { name: getPattern(id).name }));
@@ -863,13 +877,18 @@ function bind() {
     const c = partList(sec(), dragging.part)[dragging.idx];
     if (c.beats !== nb) { c.beats = nb; dragging.moved = true; S.ghostsOpen = false; renderMain(); }
   });
-  stage.addEventListener('pointerup', e => {
+  const endResize = keep => {
     if (!dragging) return;
     const d = dragging;
     S.pointerBusy = false;
-    setTimeout(() => { dragging = null; }, 0);
-    if (d.moved) { undo.push(d.snapshot); redo.length = 0; persist(); render(); }
-  });
+    setTimeout(() => { dragging = null; }, 0);   // after the click that follows the release
+    if (!d.moved) return;
+    const after = S.song;
+    S.song = JSON.parse(d.snapshot);
+    if (keep) commit(() => { S.song = after; }); else render();
+  };
+  stage.addEventListener('pointerup', () => endResize(true));
+  stage.addEventListener('pointercancel', () => endResize(false));
 
   // Move a chord: grab its crystal or tile and drop it between two other chords (Alt/Option = copy, as in Live).
   // A marker shows where it will land; the chords keep their lengths.
@@ -978,7 +997,7 @@ function bind() {
     const chord = v ? parseChord(v) : null;
     if (!chord) { S.typed = v; S.typedError = !!v; renderSide(); $('#chordType')?.focus(); return; }
     S.typed = ''; S.typedError = false;
-    const c = { ...chord, beats: prof().beatsPerChord || 4 };
+    const c = { ...chord, beats: prof().beatsPerChord || 4, tex: 0 };   // as written, whatever the section's texture
     if (S.sel && S.edMode === 'replace') replaceSelected(c); else insertSuggestion({ chord: c });
   });
   side.addEventListener('input', e => { if (e.target.id === 'chordType') { S.typed = e.target.value; if (S.typedError) { S.typedError = false; e.target.classList.remove('err'); } } });
@@ -1051,11 +1070,11 @@ function bind() {
   // Sampler.
   $('#sampler').addEventListener('input', e => {
     const role = e.target.dataset.color;
-    if (role) { setColors({ ...colorsOverride(), [role]: e.target.value }); persist(); renderSamplerView(); }
+    if (role) { setColors({ ...colorsOverride(), [role]: e.target.value }); renderSamplerView(); }
   });
-  $('#sampler').addEventListener('change', e => { if (e.target.id === 'cvdSel') { S.cvd = e.target.value; applyCvd(); renderSamplerView(); } });
+  $('#sampler').addEventListener('change', e => { if (e.target.dataset.color) keepColors(); if (e.target.id === 'cvdSel') { S.cvd = e.target.value; applyCvd(); renderSamplerView(); } });
   $('#sampler').addEventListener('click', e => {
-    if (e.target.closest('[data-resetcolors]')) { setColors({}); persist(); renderSamplerView(); }
+    if (e.target.closest('[data-resetcolors]')) { setColors({}); keepColors(); renderSamplerView(); }
     const v = e.target.closest('.view-tab'); if (v) { S.view = v.dataset.view; render(); }
   });
   $('#cvdMain').addEventListener('change', e => { S.cvd = e.target.value; applyCvd(); });
@@ -1225,7 +1244,8 @@ function readSong(json) {
   if (!json) return null;
   try { return fromJSON(json); } catch { return null; }
 }
-function usePlayback({ mode, section, follow, repeat, piano }) {
+function usePlayback({ mode, section, follow, waiting, repeat, piano }) {
+  S.waiting = !!waiting;
   S.playMode = mode; S.playTarget = section; S.follow = follow; S.repeat = repeat; S.piano = piano;
   S.si = Math.max(0, Math.min(section, S.song.sections.length - 1));
 }
@@ -1259,10 +1279,11 @@ export async function boot() {
   if (params.get('tab')) S.tab = params.get('tab');
   if (params.get('cvd')) S.cvd = params.get('cvd');
   if (song && initial.playback) usePlayback(initial.playback);
+  if (initial.isNew) { S.waiting = true; S.follow = false; }
   if (initial.isLastSong && song) S.message = t('file.lastSong');
   if (problems.length) S.message = t('pat.loadProblems', { n: problems.length, first: problems[0] });
   bind();
-  persist();
+  persist({ edited: false });
   render();
   host.onTransport(onTransport);
   if (initial.update) showUpdate(initial.update);
@@ -1275,7 +1296,7 @@ export async function boot() {
     S.song = loaded; S.sel = null; S.ghostsOpen = false;
     usePlayback(playback);
     setColors(storedColors());
-    persist();
+    persist({ edited: false });
     render();
   });
   applyCvd();

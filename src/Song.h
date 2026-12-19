@@ -11,8 +11,11 @@ struct Playback
     Mode mode = Mode::section;
     int section = 0;
     bool follow = true;
+    bool waiting = false; // follow is off only until somebody works in this instance
     bool repeatSong = true;
     bool piano = true;    // off: the song is sent as MIDI only; auditions still sound
+
+    bool operator== (const Playback&) const = default;
 
     static Playback fromVar (const juce::var&);
     juce::var toVar() const;

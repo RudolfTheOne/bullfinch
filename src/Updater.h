@@ -18,7 +18,7 @@ public:
         juce::MemoryBlock publicKey;    // uncompressed point, 65 bytes
         juce::String version;           // of the running plugin
         juce::File bundle;              // where the running plugin is installed
-        juce::File workFolder;          // for the download, on the same disk as the bundle
+        juce::File workFolder;          // for the download; from another disk nothing is installed, as moving would not be safe
     };
 
     enum class Stage { idle, checking, upToDate, available, downloading, installed, failed };

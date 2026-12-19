@@ -38,6 +38,7 @@ BullfinchEditor::BullfinchEditor (BullfinchProcessor& p)
 
 BullfinchEditor::~BullfinchEditor()
 {
+    chooser.reset();
     bullfinch.removeChangeListener (this);
     bullfinch.audition ({}, 120);
     bullfinch.stopPreview();
@@ -61,7 +62,7 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
        #if JUCE_WINDOWS
         .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2 {}
-            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Bullfinch"))
+            .withUserDataFolder (juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Bullfinch").getChildFile ("WebView2"))    // keeps the preferences, so not a temporary folder
             .withBackgroundColour (juce::Colour (0xff12100f)))
        #endif
         .withNativeIntegrationEnabled()
@@ -77,12 +78,12 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
         })
         .withNativeFunction ("saveState", [this] (const Arguments& a, Completion done)
         {
-            bullfinch.setSong (argument (a, 0).toString(), argument (a, 1));
+            bullfinch.setSong (argument (a, 0).toString(), argument (a, 1), argument (a, 2));
             done ({});
         })
         .withNativeFunction ("setPlayback", [this] (const Arguments& a, Completion done)
         {
-            bullfinch.setPlayback (Playback::fromVar (argument (a, 0)));
+            bullfinch.choosePlayback (Playback::fromVar (argument (a, 0)));
             done ({});
         })
         .withNativeFunction ("audition", [this] (const Arguments& a, Completion done)
@@ -159,6 +160,7 @@ juce::var BullfinchEditor::describeState() const
     auto* o = new juce::DynamicObject();
     const auto last = saved.song.isEmpty() ? bullfinch.readLastSong() : juce::String();
     o->setProperty ("state", saved.song.isNotEmpty() ? saved.song : last);
+    o->setProperty ("isNew", saved.song.isEmpty());
     o->setProperty ("isLastSong", last.isNotEmpty());
     o->setProperty ("playback", saved.playback.toVar());
     return o;
@@ -213,7 +215,7 @@ void BullfinchEditor::dragMidi (int section)
 void BullfinchEditor::saveFile (const juce::String& name, const juce::String& text, Completion done)
 {
     const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Save", folder.getChildFile (name), "*.json");
+    chooser = std::make_unique<juce::FileChooser> ("Save", folder.getChildFile (juce::File::createLegalFileName (name)), "*.json");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                           [text, finish = std::move (done)] (const juce::FileChooser& c)
                           {
