@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { parseNote, noteName, pc, midiName } from '../web/engine/pitch.js';
 import { parseChord, chordSymbol, chordTones, makeChord, QUALITIES } from '../web/engine/chords.js';
-import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey, chordScale, allKeys } from '../web/engine/keys.js';
+import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey, chordScale, allKeys, MODES, MODE_STEPS, makeKey, keyOn, keysOfMode, keyId, keyFromId, relatedModes, relativeMajor, remapMode, colourChord, signature, isTonic, borrowedFrom } from '../web/engine/keys.js';
 import { brightness, brightnessToZ, colourScore, colourTerm, positionScore, wInterval, W_CONSTRAINTS, BRIGHTNESS_W } from '../web/engine/brightness.js';
 import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/tension.js';
 import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
@@ -781,6 +781,74 @@ test('position within a pass, also when playback starts in the middle', () => {
   const song = demoSong(), { events } = timeline(song, { sectionIdx: 1, startIdx: 4 });
   assert.equal(events[0].startBeat, 0);
   assert.equal(beatInPass(song, events[0]), 16);
+});
+
+// ---------------------------------------------------------------- modes
+const mode = (tonic, m) => makeKey(parseNote(tonic), m);
+
+test('modes: from bright to dark each lowers one note, and all are spelled with few accidentals', () => {
+  for (let i = 1; i < MODES.length; i++) {
+    const change = MODE_STEPS[MODES[i]].map((s, d) => s - MODE_STEPS[MODES[i - 1]][d]).filter(Boolean);
+    assert.deepEqual(change, [-1], MODES[i]);
+  }
+  assert.deepEqual(scale(mode('Bb', 'dorian')).map(n => noteName(n, { ascii: true })), ['Bb', 'C', 'Db', 'Eb', 'F', 'G', 'Ab']);
+  for (const m of MODES) {
+    assert.equal(new Set(keysOfMode(m).map(k => pc(k.tonic))).size, 12);
+    for (const k of keysOfMode(m)) { assert.ok(Math.abs(signature(k)) <= 6, keyName(k)); assert.deepEqual(keyFromId(keyId(k)), k); }
+  }
+  assert.equal(keyFromId('C:<b>'), null);
+  assert.equal(keyName(relativeMajor(mode('A', 'dorian'))), 'G');
+});
+
+test('modes: numerals as musicians write them', () => {
+  const roman = (tonic, m) => [0, 1, 2, 3, 4, 5, 6].map(d => analyze(diatonicChord(mode(tonic, m), d), mode(tonic, m)).key).join(' ');
+  assert.equal(roman('C', 'lydian'), 'I II iii #iv° V vi vii');
+  assert.equal(roman('C', 'mixolydian'), 'I ii iii° IV v vi bVII');
+  assert.equal(roman('A', 'dorian'), 'i ii III IV v #vi° VII');
+  assert.equal(roman('A', 'phrygian'), 'i bII III iv v° VI vii');
+  assert.equal(chordSymbol(parseRoman('bVII', mode('D', 'mixolydian'))), 'C');
+});
+
+test('modes: the tonic rests, with the seventh its scale gives it', () => {
+  for (const m of MODES) for (const k of keysOfMode(m)) assert.equal(tension(diatonicChord(k, 0), k), 0, keyName(k));
+  assert.ok(isTonic(C('C7'), mode('C', 'mixolydian')) && !isTonic(C('C7'), K('C')) && !isTonic(C('C7'), mode('C', 'lydian')));
+});
+
+test('modes: a new scale changes only the chords it has to', () => {
+  const refit = (list, from, to) => list.split(' ').map(c => chordSymbol(remapMode(C(c), from, to), undefined, { ascii: true })).join(' ');
+  assert.equal(refit('C Am7 F G7 Cmaj7 Fm', K('C'), mode('C', 'mixolydian')), 'C Am7 F Gm7 C7 Fm');
+  assert.equal(refit('Am Dm7 F E7 G', K('Am'), mode('A', 'dorian')), 'Am D7 D E7 G');
+  assert.equal(refit('Am D G', mode('A', 'dorian'), K('Am')), 'Am Dm G');
+  const song = demoSong(), section = song.sections[0];
+  const before = section.chords.map(c => chordSymbol(c));
+  for (const k of relatedModes(section.key)) { setSectionKey(section, k); assert.deepEqual(section.chords.map(c => chordSymbol(c)), before, keyName(k)); }
+});
+
+test('modes: in every genre the chord that makes the mode is suggested after the tonic', () => {
+  for (const { subgenres } of GENRE_FAMILIES) for (const { id } of subgenres) for (const [tonic, m] of [['C', 'lydian'], ['C', 'mixolydian'], ['A', 'dorian'], ['A', 'phrygian']]) {
+    const key = mode(tonic, m), prev = diatonicChord(key, 0);
+    const list = suggest({ key, profile: getGenre(id).profile, sectionTex: 1, prev, history: [prev], position: { start: 4, beats: 4 } });
+    assert.ok(list.some(r => pc(r.chord.root) === pc(colourChord(key).root)), `${id} ${keyName(key)}: ${list.map(r => chordSymbol(r.eff))}`);
+    assert.ok(list.filter(r => inKey(r.chord, key)).length >= list.length - 2, `${id} ${keyName(key)} stays in its scale: ${list.map(r => chordSymbol(r.eff))}`);
+  }
+});
+
+test('modes: chords from plain major and minor are borrowed, and a passing scale follows them', () => {
+  assert.equal(keyName(borrowedFrom(C('F'), mode('A', 'dorian'))), 'Am');
+  assert.equal(analyze(C('E7'), mode('A', 'dorian')).kind, 'borrowed');
+  assert.deepEqual(chordScale(C('F'), mode('A', 'dorian')), [0, 2, 4, 6, 7, 9, 11]);
+  assert.deepEqual(chordScale(C('D'), mode('A', 'dorian')), [0, 2, 4, 5, 7, 9, 10]);
+});
+
+test('modes: saved, read, transposed and modulated like any other key', () => {
+  const song = demoSong();
+  song.sections.forEach(s => { s.key = mode('A', 'dorian'); });
+  assert.equal(fromJSON(toJSON(song)).sections[0].key.mode, 'dorian');
+  transposeSections(song, mode('A', 'dorian'), mode('C', 'dorian'));
+  assert.ok(song.sections.every(s => keyName(s.key) === 'C Dorian'));
+  for (const from of [...MODES.map(m => keyOn(0, m))]) for (const to of [...allKeys(), ...MODES.map(m => keyOn(5, m))])
+    for (const path of modulationPaths({ from, to, lastVoicing: voiceSequence([{ chord: diatonicChord(from, 0), tex: 1 }])[0] }))
+      assert.ok(Number.isFinite(path.score) && path.bridge.every(c => c.root), `${keyName(from)} → ${keyName(to)} ${path.id}`);
 });
 
 test('song files: nothing unexpected gets through', () => {

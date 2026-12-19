@@ -13,7 +13,7 @@
 
 import { chordTones, QUALITIES, makeChord } from './chords.js';
 import { fifthsPos, sameNote, noteName, note } from './pitch.js';
-import { tonicChord } from './keys.js';
+import { tonicChord, familyOf } from './keys.js';
 import { chordRoughness } from './tension.js';
 
 export const TONE_COLOUR = {
@@ -106,5 +106,5 @@ export function keyAnchor(key) {
 }
 export function brightnessToZ(b, key = null) {
   if (!key) return Math.max(0, Math.min(1, 0.5 + 0.62 * b));
-  return Math.max(0, Math.min(1, Z_TONIC[key.mode] + Z_SLOPE * (b - keyAnchor(key))));
+  return Math.max(0, Math.min(1, Z_TONIC[familyOf(key)] + Z_SLOPE * (b - keyAnchor(key))));
 }

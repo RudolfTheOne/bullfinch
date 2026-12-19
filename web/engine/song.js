@@ -9,7 +9,7 @@
 //           chord's own, null or missing = as the section.
 
 import { makeChord, chordSymbol } from './chords.js';
-import { makeKey, allKeys, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
+import { makeKey, keyOn, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
 import { parseNote, sameNote, interval, transpose, pc } from './pitch.js';
 import { voiceSequence } from './voicing.js';
 import { phraseState } from './phrase.js';
@@ -211,7 +211,7 @@ export function transposeSections(song, from, to) {
   const { steps, semis } = interval(from.tonic, to.tonic);
   for (const s of song.sections) {
     const mode = s.key.mode === from.mode ? to.mode : s.key.mode, tonic = transpose(s.key.tonic, steps, semis);
-    setSectionKey(s, allKeys().find(k => k.mode === mode && pc(k.tonic) === pc(tonic)));
+    setSectionKey(s, keyOn(pc(tonic), mode));
   }
 }
 

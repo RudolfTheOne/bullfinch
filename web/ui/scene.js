@@ -234,7 +234,8 @@ export function renderStage(m) {
   if (view.lift > 0) {
     const q = [P(-0.6, FRONT, 0, 0), P(endBeat + 0.4, FRONT, 0, 0), P(endBeat + 0.4, 1.08, 0, 0), P(-0.6, 1.08, 0, 0)];
     L.under += `<polygon points="${pts(q.map(p => [p.x, p.y]))}" fill="${rgba(c.indigo, 0.05)}" stroke="${rgba(c.indigo, 0.45)}" stroke-dasharray="5 5"/>`;
-    L.under += `<text x="${f(q[0].x + 8)}" y="${f(q[0].y + 16)}" class="axis-label">${esc(t('stage.oldLayer', { key: view.homeLabel }))}</text>`;
+    // Below the bar numbers, also when the platform is raised only a little.
+    L.under += `<text x="${f(q[0].x + 8)}" y="${f(Math.max(q[0].y + 16, P(-0.6, FRONT).y + 52))}" class="axis-label">${esc(t('stage.oldLayer', { key: view.homeLabel }))}</text>`;
     // Struts from old layer to the raised platform.
     for (const bt of [-0.6, endBeat + 0.4]) for (const z of [FRONT, 1.08]) {
       const a = P(bt, z, 0, 0), b = P(bt, z, 0);

@@ -1,0 +1,271 @@
+// Draws the state: the whole window, or only the part that has changed.
+
+import { t } from '../i18n/strings.js';
+import { renderCircle, renderGrid } from './palette.js';
+import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, secName, useSongForNames } from './panels.js';
+import { renderPatterns, renderViewBar } from './patterns.js';
+import { renderRoll, rollPlayhead } from './pianoroll.js';
+import { renderSampler } from './sampler.js';
+import { FRONT, GEO, makeGeometry, renderStage, slotSpan, stagePlayhead } from './scene.js';
+import { sectionView, stageNodes } from './view-model.js';
+import { brightness, brightnessToZ } from '../engine/brightness.js';
+import { QUALITIES, chordSymbol } from '../engine/chords.js';
+import { analyze, effectiveChord, inKey, tonicChord } from '../engine/keys.js';
+import { eff, voiceSong } from '../engine/song.js';
+import { isDramatic, tension as tensionOf } from '../engine/tension.js';
+import { $, S, clampSel, clips, host, prof, redo, sec, songEnded, undo } from './state.js';
+import { computeSuggestions, findNode } from './suggestions.js';
+
+useSongForNames(() => S.song);
+
+/** Tells the plugin what to play with the host's transport. */
+function syncPlayback() {
+  if (S.playMode === 'section') S.playTarget = S.si;
+  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, waiting: S.waiting, repeat: S.repeat, piano: S.piano });
+}
+
+export function render() {
+  if (S.view === 'sampler') { $('#app').classList.add('hidden'); $('#sampler').classList.remove('hidden'); renderSamplerView(); return; }
+  $('#app').classList.remove('hidden'); $('#sampler').classList.add('hidden');
+  clampSel();
+  syncPlayback();
+  renderHeader();
+  $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.play ? S.si : null, clips());
+  drawViewBar();
+  $('#sectionMap').hidden = !S.mapOpen;
+  $('.work').classList.toggle('no-side', !S.sideOpen);
+  $('#sideShow').hidden = S.sideOpen;
+  const patterns = S.mainView === 'patterns';
+  $('.work').hidden = patterns;
+  $('#patterns').hidden = !patterns;
+  if (patterns) { renderPatternView(); return; }
+  if (S.ghostsOpen || S.tab === 'suggest' || S.sel) computeSuggestions();
+  renderMain();
+  renderSide();
+}
+
+export function renderHeader() {
+  const { famSel, subSel } = genreOptions(S.song.genre);
+  $('#genreFam').innerHTML = famSel;
+  $('#genreSub').innerHTML = subSel;
+  const hostTempo = S.transport?.bpm;
+  // With a host the tempo belongs to it, so the field would only repeat what the host already shows.
+  $('.tempo').hidden = !!hostTempo;
+  $('#tempo').value = S.song.tempo;
+  $('#followBtn').hidden = !host.isPlugin;
+  $('#followBtn').textContent = t(S.follow ? 'follow.on' : 'follow.off');
+  $('#followBtn').classList.toggle('on', S.follow);
+  $('#pianoBtn').hidden = !host.isPlugin;
+  $('#pianoBtn').textContent = t(S.piano ? 'piano.on' : 'piano.off');
+  $('#pianoBtn').classList.toggle('on', S.piano);
+  $('#mapBtn').innerHTML = `<i class="chevron"></i>${esc(t('map.name'))} <small>${esc(t('map.count', { n: S.song.sections.length }))}</small>`;
+  $('#mapBtn').classList.toggle('on', S.mapOpen);
+  $('#mapBtn').setAttribute('aria-expanded', S.mapOpen);
+  $('#repeatBtn').textContent = t(S.repeat ? 'repeat.on' : 'repeat.off');
+  $('#repeatBtn').classList.toggle('on', S.repeat);
+  $('#hoverBtn').textContent = t(S.hover ? 'hover.on' : 'hover.off');
+  $('#hoverBtn').classList.toggle('on', S.hover);
+  $('#playSec').classList.toggle('on', S.play ? S.play.mode === 'section' : host.isPlugin && S.follow && S.playMode === 'section');
+  $('#playSong').classList.toggle('on', S.play ? S.play.mode === 'song' : host.isPlugin && S.follow && S.playMode === 'song');
+  $('#playSec').textContent = t(S.play?.mode === 'section' ? 'transport.stop' : 'transport.loop');
+  $('#playSong').textContent = t(S.play?.mode === 'song' ? 'transport.stop' : 'transport.song');
+  [...$('#snapSel').options].forEach(o => { o.textContent = t('stage.snap.' + o.value); });
+  $('#undoBtn').disabled = !undo.length; $('#redoBtn').disabled = !redo.length;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll('.view-tab').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+}
+
+function geometryFor(view) {
+  const scroll = $('#stageScroll');
+  const rightPad = view.nextPort ? 185 : 150;
+  const avail = (scroll?.clientWidth || 1000) - GEO.ox - GEO.dxz - rightPad - (view.prevPort ? 70 : 0);
+  const total = Math.max(view.totalBeats + (S.ghostsOpen && !(S.sel && S.edMode === 'replace') ? (prof().beatsPerChord || 4) + 2 : 0), 8);
+  const ppb = S.zoom ?? Math.max(8, Math.min(56, avail / total));   // without a zoom the whole section fits
+  const inserting = S.ghostsOpen && !(S.sel && S.edMode === 'replace');
+  const extra = inserting ? slotSpan(prof().beatsPerChord || 4, ppb) * ppb + 80 : 0;
+  return makeGeometry({ ppb, totalBeats: view.totalBeats, chords: view.body.length, rightPad, height: Math.round(Math.max(290, Math.min(520, window.innerHeight - (S.mapOpen ? 590 : 465)))), lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
+}
+
+function drawViewBar() {
+  const section = sec(), own = clips();
+  $('#viewBar').innerHTML = renderViewBar({ song: S.song, section, view: S.mainView, nodes: sectionView(S.song, S.si).body,
+    clip: own && !S.mapOpen && section.chords.length ? { range: own.sections[S.si], notes: own.notes } : null });
+}
+
+/** What a chosen pattern is for: the section, or one of its chords. */
+export const patternTarget = () => sec().chords[S.patternChord] ?? sec();
+
+export function patternState() {
+  const section = sec(), at = S.patternChord ?? 0, voicing = voiceSong(S.song)[S.si].body[at];
+  return { song: S.song, section, kind: S.patternKind, filter: S.patternFilter, favourites: S.favourites, canAdd: !!host.openPatternsFolder,
+    target: S.patternChord, chordNames: section.chords.map(c => chordSymbol(eff(c, section))),
+    preview: voicing ? { voicing, context: { chord: eff(section.chords[at], section), key: section.key } } : null };
+}
+
+function renderPatternView() {
+  $('#chordPop').hidden = true;
+  const scrolled = $('#patterns .busy-cols')?.scrollTop ?? 0, typing = document.activeElement?.id === 'patternSearch' ? document.activeElement.selectionStart : null;
+  $('#patterns').innerHTML = renderPatterns(patternState());
+  $('#patterns .busy-cols').scrollTop = scrolled;
+  if (typing != null) { const field = $('#patternSearch'); field.focus(); field.setSelectionRange(typing, typing); }
+  $('#status').innerHTML = renderStatus(S.song, S.si, sectionView(S.song, S.si), { anchors: 0, message: statusMessage() });
+}
+
+const statusMessage = () => S.play ? t(S.play.mode === 'section' ? 'transport.playingSection' : 'transport.playingSong', { name: secName(sec()) }) : songEnded() ? t('follow.ended') : S.waiting && S.transport?.playing ? t('follow.waiting') : S.message;
+
+export function renderMain() {
+  if (S.mainView === 'patterns') { renderPatternView(); return; }
+  const view = sectionView(S.song, S.si);
+  view.homeZ = brightnessToZ(brightness(effectiveChord(tonicChord(sec().key), sec().key, sec().texture), sec().key), sec().key);
+  S.viewModel = view;
+  const g = geometryFor(view);
+  S.geometry = g;
+  $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, modeMenu: S.modeMenu });
+  $('#textureBox').innerHTML = renderTexture(sec());
+  syncViewCtl();
+  drawStage();
+  const selNode = findNode(view, S.sel);
+  const legendKeys = ['anchorClamp', 'height', 'colour', 'drama', 'bass', 'dim', 'home', 'drag'];
+  $('#stageLegend').innerHTML = legendKeys.map(k => `<span data-tip="${esc(t('legend.' + k).replace(/<[^>]+>/g, ''))}">${t('legendS.' + k)}</span>`).join('');
+  $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode });
+  placeChordPop(selNode);
+  drawRoll();
+}
+
+/** Snap and zoom live outside the re-rendered parts, so dragging the slider is never interrupted. */
+function syncViewCtl() {
+  const z = $('#zoom');
+  if (document.activeElement !== z) z.value = S.geometry.ppb;
+  $('#snapSel').value = String(S.snap);
+}
+
+export function redrawZoom() {
+  S.geometry = geometryFor(S.viewModel);
+  drawStage();
+  drawRoll();
+}
+
+/** The replacement pop-up under the selected chord (replace mode only). */
+export function placeChordPop(node) {
+  const pop = $('#chordPop');
+  const html = S.sel && S.edMode === 'replace' && !S.play ? renderChordPop(node, S.ghostList, S.hoverGhost) : '';
+  if (!html) { pop.hidden = true; pop.innerHTML = ''; return; }
+  pop.innerHTML = html; pop.hidden = false;
+  // Under the floor's front edge at the chord's x: it never covers the chord or its neighbours' crystals.
+  const g = S.geometry, svg = $('#stage svg'), wrap = $('#stageScroll');
+  const r = svg.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+  const front = g.P(node.startBeat + node.beats / 2, FRONT);
+  const pw = pop.offsetWidth;
+  let x = r.left + front.x - pw / 2;
+  x = Math.max(w.left + 6, Math.min(x, w.right - pw - 6));
+  pop.style.left = Math.round(x) + 'px';
+  pop.style.top = Math.round(r.top + front.y + 26) + 'px';
+  pop.style.visibility = r.left + front.x < w.left || r.left + front.x > w.right ? 'hidden' : '';
+}
+
+export function drawStage() {
+  const view = S.viewModel, g = S.geometry;
+  const replacing = !!(S.sel && S.edMode === 'replace');
+  const showGhosts = S.ghostsOpen && !S.play && !replacing;
+  const empty = !view.body.length;
+  const hovered = S.hoverGhost != null ? S.ghostList[S.hoverGhost] : null;
+  $('#stage').innerHTML = renderStage({
+    view, geometry: g, sel: S.sel,
+    ghosts: showGhosts ? S.ghostList : null,
+    ghostFrom: showGhosts ? (S.sel || (empty ? { part: 'port', idx: -1 } : lastRef(view))) : null,
+    mode: S.sel ? S.edMode : 'insert',
+    preview: replacing && !S.play ? (hovered ? previewOf(hovered) : S.palPreview) : null,
+    playing: S.playing, playBeat: S.playBeat, hoverGhost: S.hoverGhost,
+    appendable: !S.ghostsOpen && !S.play,
+  });
+}
+
+function drawRoll() {
+  const view = S.viewModel, g = S.geometry;
+  const nodes = stageNodes(view);
+  const r = renderRoll({ nodes, g, sel: S.sel, playing: S.playing, playBeat: S.playBeat });
+  $('#roll').innerHTML = r.svg;
+  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}<i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
+  $('#status').innerHTML = renderStatus(S.song, S.si, view, { anchors: r.anchors, message: statusMessage() });
+}
+
+/** Cheap re-render during playback. */
+export function renderLive(stepChanged) {
+  if (S.view !== 'map') return;
+  if (stepChanged) { $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.si, clips()); }
+  if (S.mainView === 'patterns') return;
+  if (!stepChanged && sec() === S.viewModel?.section && movePlayhead()) return;
+  const view = sectionView(S.song, S.si);
+  view.homeZ = S.viewModel?.homeZ;
+  if (view.section !== S.viewModel?.section) { S.viewModel = view; S.geometry = geometryFor(view); $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, modeMenu: S.modeMenu }); syncViewCtl(); }
+  S.viewModel = view;
+  drawStage();
+  drawRoll();
+}
+
+/** Between two chords only the playheads move: the drawing stays, and with it whatever is under the pointer. */
+function movePlayhead() {
+  const marks = document.querySelectorAll('#stage .playhead, #roll .playhead');
+  if (S.playBeat == null) return !marks.length;   // another section is playing: nothing moves here
+  if (marks.length < 2) return false;
+  $('#stage .playhead').innerHTML = stagePlayhead(S.geometry, S.playBeat);
+  $('#roll .playhead').innerHTML = rollPlayhead(S.geometry, S.playBeat);
+  return true;
+}
+
+/** What the stage needs to draw a candidate in place of the selected chord. */
+export function previewOf(r) {
+  return { z: r.z, tension: r.tension, dramatic: r.dramatic, sus: r.sus, outOfKey: r.analysis.kind !== 'diatonic', tex: r.eff.texLevel ?? 1, name: r.name, roman: r.analysis.label };
+}
+
+export function previewChord(chord) {
+  const s = sec(), e = effectiveChord(chord, s.key, s.texture);
+  const ts = tensionOf(e, s.key), an = analyze(e, s.key);
+  return { z: brightnessToZ(brightness(e, s.key), s.key), tension: ts, dramatic: isDramatic(e, s.key, e.q, ts), sus: QUALITIES[e.q].family === 'sus',
+    outOfKey: !inKey(e, s.key), tex: e.texLevel ?? 1, name: chordSymbol(e), roman: an.label };
+}
+
+/** What the marks on suggestion rows mean: one line of glyphs and single words. */
+function glyphKey() {
+  const sw = (cls, k) => `<span data-tip="${esc(t('gk.' + k + 'Tip'))}"><i class="gk ${cls}"></i>${esc(t('gk.' + k))}</span>`;
+  return `<div class="glyph-key">${sw('fill', 'chord')}${sw('open', 'sus')}${sw('drama', 'drama')}${sw('bar', 'fit')}</div>`;
+}
+
+/** The chord the section ends on: where "+ chord" continues from. */
+function lastRef(view) {
+  const n = view.body[view.body.length - 1];
+  return n ? { part: n.part, idx: n.idx } : null;
+}
+
+export function renderSide() {
+  document.querySelectorAll('.side-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  const el = $('#sidePanel');
+  const E = (ch, k = sec().key) => chordSymbol(effectiveChord(ch, k, sec().texture));
+  const selNode = findNode(S.viewModel, S.sel);
+  const replacing = !!(selNode && S.edMode === 'replace');
+  if (S.tab === 'suggest') {
+    if (replacing) {
+      el.innerHTML = renderSuggestPanel(S.ghostList, { mode: 'replace', title: t('edit.replaceWith', { chord: selNode.name }), sub: t('edit.replaceSub'), current: selNode.name, hoverIdx: S.hoverGhost })
+        + renderMorePanel(S.moreList, { open: S.moreOpen, hoverIdx: S.hoverMore, mode: replacing ? 'replace' : 'insert', typed: S.typed || '', typedError: S.typedError })
+        + glyphKey();
+    } else {
+      const c = S.sugCtx;
+      const label = c?.prev ? (c.next ? t('sug.between', { prev: E(c.prev), next: E(c.next, c.nextKey) }) : t('sug.after', { chord: E(c.prev) })) : t('sug.start');
+      el.innerHTML = renderSuggestPanel(S.ghostList, { mode: 'insert', title: label, sub: c?.prev && c?.next ? t('edit.insertSub') : '', hoverIdx: S.hoverGhost })
+        + renderMorePanel(S.moreList, { open: S.moreOpen, hoverIdx: S.hoverMore, mode: replacing ? 'replace' : 'insert', typed: S.typed || '', typedError: S.typedError })
+        + glyphKey();
+    }
+  } else if (S.tab === 'palette') {
+    const what = replacing ? t('pal.replace', { chord: selNode.name }) : selNode ? t('pal.insert', { chord: selNode.name }) : t('pal.insertEnd');
+    el.innerHTML = `<div class="seg pal-switch"><button class="${S.palView === 'grid' ? 'on' : ''}" data-palview="grid">${esc(t('pal.grid'))}</button><button class="${S.palView === 'circle' ? 'on' : ''}" data-palview="circle">${esc(t('pal.circle'))}</button></div>
+      <div class="panel-note pal-what">${esc(what)}</div>`
+      + (S.palView === 'grid' ? renderGrid(sec().key, sec().texture, replacing ? 'replace' : 'insert') : renderCircle(sec().key, 300));
+  } else {
+    el.innerHTML = renderModPanel(S.song, S.si, S.modTarget, S.modPaths, S.hoverPath);
+  }
+}
+
+export function renderSamplerView() {
+  $('#sampler').innerHTML = renderSampler(S.cvd);
+}

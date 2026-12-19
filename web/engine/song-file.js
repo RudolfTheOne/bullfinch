@@ -4,6 +4,7 @@
 
 import { QUALITIES, newChordId } from './chords.js';
 import { getGenre } from './genres.js';
+import { MODES } from './keys.js';
 
 const MOST_SECTIONS = 200, MOST_CHORDS = 256;
 const KINDS = ['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'breakdown', 'outro'];
@@ -19,7 +20,7 @@ function readNote(n) {
   return { l: n.l, a: n.a };
 }
 function readKey(k) {
-  if (!isObject(k) || !['major', 'minor'].includes(k.mode)) bad('a key is not valid');
+  if (!isObject(k) || !MODES.includes(k.mode)) bad('a key is not valid');
   return { tonic: readNote(k.tonic), mode: k.mode };
 }
 function readChord(c) {

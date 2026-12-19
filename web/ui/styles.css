@@ -512,3 +512,13 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 .patterns svg path.bass { stroke: #a39d91; }
 .patterns svg line { stroke: rgba(235, 231, 223, 0.08); stroke-width: 0.6; }
 .patterns svg line.bar { stroke: rgba(235, 231, 223, 0.28); }
+
+/* Scale menu */
+.mode-menu { position: relative; }
+.mode-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: 430px; display: flex; flex-direction: column; gap: 2px; padding: 10px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.mode-title { padding: 2px 8px 4px; color: var(--dim); font-size: 12px; }
+.mode-same { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 2px; }
+.mode-row { display: grid; grid-template-columns: 88px 1fr auto; gap: 10px; align-items: baseline; text-align: left; background: none; border-color: transparent; }
+.mode-row span { color: var(--dim); font-size: 12px; }
+.mode-row i { font-style: normal; font-size: 12px; }
+.mode-row + .mode-title { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }

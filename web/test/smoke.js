@@ -243,11 +243,26 @@ export async function run(cc) {
 
     // Section key change keeps degrees.
     click(document.querySelector('[data-sec="0"]'));
-    const k = $('#keySel');
-    k.value = [...k.options].findIndex(o => o.textContent.startsWith('C')) + '';
-    const pre = S.song.sections[0].chords.map(c => c.q).join();
+    const k = $('#keyTonic'), intro = () => S.song.sections[0], written = JSON.stringify(intro().chords);
+    k.value = [...k.options].find(o => o.textContent === 'C').value;
     k.dispatchEvent(new Event('change', { bubbles: true }));
-    ok('section key change', S.song.sections[0].key.tonic.l === 0, S.song.sections[0].key.mode);
+    ok('section key change', intro().key.tonic.l === 0 && intro().key.mode === 'minor', intro().key.mode);
+
+    // Scale menu: six scales on the tonic, five with the same notes; a choice closes it.
+    click($('#undoBtn'));
+    click($('#modeBtn'));
+    ok('scale menu opens', document.querySelectorAll('.mode-row').length === 6 && document.querySelectorAll('.mode-same button').length === 5);
+    click(document.querySelector('.mode-same [data-setkey$=":major"]'));
+    ok('a scale with the same notes keeps every chord', intro().key.mode === 'major' && intro().key.tonic.l === 0 && JSON.stringify(intro().chords) === written && !document.querySelector('.mode-pop'));
+    click($('#modeBtn')); click(document.querySelector('.mode-row[data-setkey$=":mixolydian"]'));
+    ok('another scale on the same tonic', intro().key.mode === 'mixolydian' && intro().key.tonic.l === 0 && /C Mixolydian: \d+ chords? changed/.test($('#status').textContent), $('#status').textContent);
+    S.tab = 'palette'; S.palView = 'grid'; S.sel = null; cc.render();
+    ok('the palette follows the scale', [...document.querySelectorAll('#sidePanel .pal-row:first-child .pal-name')].map(e => e.textContent).join(' ') === 'C Dm E° F Gm Am B♭');
+    S.tab = 'modulate'; click(document.querySelector('[data-sec="1"]'));
+    ok('keys to modulate into, seen from a mode', document.querySelectorAll('#sidePanel [data-modkey]').length === 27, document.querySelectorAll('#sidePanel [data-modkey]').length);
+    click(document.querySelector('[data-sec="0"]')); click($('#modeBtn'));
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    ok('a press elsewhere closes the scale menu', !document.querySelector('.mode-pop'));
 
     // Modulation: target key → paths → apply → remove.
     click(document.querySelector('[data-sec="3"]'));

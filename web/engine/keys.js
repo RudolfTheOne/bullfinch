@@ -1,11 +1,31 @@
-// Keys: { tonic: note, mode: 'major' | 'minor' }.
+// Keys: { tonic: note, mode }, mode = one of MODES.
 // Minor = natural minor collection; the harmonic leading tone is allowed on V and vii°
-// (E7 in A minor is the normal cadence, not a borrowed chord).
+// (E7 in A minor is the normal cadence, not a borrowed chord). The other modes are taken as they are: their
+// colour is the one note that differs from major or minor, and a leading tone would cover it.
 
 import { note, pc, transpose, noteName, fifthsPos, mod, sameNote, interval, parseNote } from './pitch.js';
 import { makeChord, chordTones, chordPcs, QUALITIES, chordSymbol } from './chords.js';
 
-export const MODE_STEPS = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+/** From the brightest to the darkest; each has one note lower than the one before it. */
+export const MODES = ['lydian', 'major', 'mixolydian', 'dorian', 'minor', 'phrygian'];
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
+/** The degree of the major scale with the same notes on which each mode starts. */
+const START = { major: 0, dorian: 1, phrygian: 2, lydian: 3, mixolydian: 4, minor: 5 };
+const rotate = (list, mode) => MAJOR_STEPS.map((_, i) => list[(i + START[mode]) % 7]);
+const perMode = list => Object.fromEntries(MODES.map(m => [m, rotate(list, m)]));
+export const MODE_STEPS = Object.fromEntries(MODES.map(m => [m, rotate(MAJOR_STEPS, m).map(s => mod(s - MAJOR_STEPS[START[m]], 12))]));
+
+/** 'major' or 'minor', by the third of the tonic chord. */
+export const familyOf = key => MODE_STEPS[key.mode][2] === 4 ? 'major' : 'minor';
+/** As written in a key's name: "A Dorian", but "A minor". */
+export const modeName = mode => mode === 'major' || mode === 'minor' ? mode : mode[0].toUpperCase() + mode.slice(1);
+/** A mode other than plain major and minor. */
+export const isModal = key => key.mode !== 'major' && key.mode !== 'minor';
+/** The major key with the same notes. */
+export function relativeMajor(key) {
+  const d = mod(7 - START[key.mode], 7);
+  return makeKey(transpose(key.tonic, d, MODE_STEPS[key.mode][d]), 'major');
+}
 
 export function makeKey(tonic, mode = 'major') { return { tonic: { ...tonic }, mode }; }
 export function parseKey(s) {
@@ -29,43 +49,42 @@ export function keyPcSet(key) {
 }
 
 export function keyName(key, opts = {}) {
-  return noteName(key.tonic, opts) + (key.mode === 'minor' ? 'm' : '');
+  return noteName(key.tonic, opts) + (isModal(key) ? ' ' + modeName(key.mode) : key.mode === 'minor' ? 'm' : '');
 }
 
 /** Number of accidentals in the key signature (+ sharps, - flats). */
 export function signature(key) {
-  const rel = key.mode === 'minor' ? transpose(key.tonic, 2, 3) : key.tonic; // relative major
-  return fifthsPos(rel);
+  return fifthsPos(relativeMajor(key).tonic);
 }
 
 /** Diatonic seventh-chord / triad quality on each degree. */
-const TRIADS = {
-  major: ['maj', 'min', 'min', 'maj', 'maj', 'min', 'dim'],
-  minor: ['min', 'dim', 'maj', 'min', 'min', 'maj', 'maj'],
-};
-const SEVENTHS = {
-  major: ['maj7', 'm7', 'm7', 'maj7', '7', 'm7', 'm7b5'],
-  minor: ['m7', 'm7b5', 'maj7', 'm7', 'm7', 'maj7', '7'],
-};
+const TRIADS = perMode(['maj', 'min', 'min', 'maj', 'maj', 'min', 'dim']);
+const SEVENTHS = perMode(['maj7', 'm7', 'm7', 'maj7', '7', 'm7', 'm7b5']);
 export function diatonicChord(key, degree, { seventh = false, beats = 4 } = {}) {
   const root = scale(key)[mod(degree, 7)];
   return makeChord(root, (seventh ? SEVENTHS : TRIADS)[key.mode][mod(degree, 7)], { beats });
 }
 export function tonicChord(key, opts = {}) { return diatonicChord(key, 0, opts); }
+/** The chord that tells a mode from plain major or minor: D in C Lydian, B♭ in C Mixolydian. Null in major and minor. */
+export function colourChord(key) {
+  const degree = { lydian: 1, mixolydian: 6, dorian: 3, phrygian: 1 }[key.mode];
+  return degree == null ? null : diatonicChord(key, degree);
+}
 /** Dominant chord of a key (major V even in minor). */
 export function dominantChord(key, { seventh = true, beats = 4 } = {}) {
   return makeChord(transpose(key.tonic, 4, 7), seventh ? '7' : 'maj', { beats });
 }
 
 /**
- * A tonic: on the key's tonic, with the key's own third, a perfect (or no) fifth and, in major, no
- * minor seventh. C7 in C is V7/IV and C+ leads to F, so neither is a tonic; Am7 in A minor is.
+ * A tonic: on the key's tonic, with the key's own third, a perfect (or no) fifth and no minor seventh
+ * where the key has a major one. C7 in C is V7/IV and C+ leads to F, so neither is a tonic; Am7 in
+ * A minor and C7 in C Mixolydian are.
  */
 function tonicQuality(q, key) {
   const degs = QUALITIES[q].tones.map(t => t.deg);
-  if (degs[1] !== (key.mode === 'major' ? '3' : 'b3')) return false;
+  if (degs[1] !== (familyOf(key) === 'major' ? '3' : 'b3')) return false;
   if (degs.includes('b5') || degs.includes('#5')) return false;
-  return !(key.mode === 'major' && degs.includes('b7'));
+  return !(MODE_STEPS[key.mode][6] === 11 && degs.includes('b7'));
 }
 export function isTonic(ch, key) {
   return sameNote(ch.root, key.tonic) && !ch.bass && tonicQuality(ch.q, key);
@@ -84,16 +103,27 @@ export function inKey(ch, key) {
   return tones.every(t => notes.some(n => sameNote(n, t)));
 }
 
+/** Major and minor on the same tonic, the closer one first, without the key itself. */
+export function parallelKeys(key) {
+  const near = familyOf(key), far = near === 'major' ? 'minor' : 'major';
+  return [near, far].filter(m => m !== key.mode).map(m => makeKey(key.tonic, m));
+}
+/** The parallel major or minor that a chord from outside the key belongs to, or null. */
+export function borrowedFrom(ch, key) {
+  return inKey(ch, key) ? null : parallelKeys(key).find(k => inKey(ch, k)) ?? null;
+}
+
 // ---------------------------------------------------------------- scale of a chord
 /**
  * Seven steps of the scale that fits a chord in a key, in semitones above its root: [0, …, < 12].
  * It is the key's own scale with the chord's own notes put in place of the steps they are spelled on: D7
  * in C brings its F♯, E7 in A minor its G♯, D in A minor its F♯ (Dorian), so a passing note never clashes
- * with the chord. Chords borrowed from minor, and a major tonic in minor, take the whole parallel scale.
+ * with the chord. Chords borrowed from minor, and a major tonic in minor, take the whole parallel scale;
+ * in a mode so does every chord of the parallel major or minor.
  */
 export function chordScale(chord, key) {
-  const parallel = { tonic: key.tonic, mode: key.mode === 'major' ? 'minor' : 'major' };
-  const borrowed = !inKey(chord, key) && inKey(chord, parallel) && (key.mode === 'major' || sameNote(chord.root, key.tonic));
+  const parallel = borrowedFrom(chord, key);
+  const borrowed = parallel && (key.mode !== 'minor' || sameNote(chord.root, key.tonic));
   const base = scale(borrowed ? parallel : key);
   const root = pc(chord.root), steps = Array(7).fill(null);
   for (const tone of QUALITIES[chord.q].tones) steps[mod(tone.steps, 7)] ??= mod(tone.semis, 12);
@@ -110,6 +140,8 @@ export function chordScale(chord, key) {
 }
 
 // ---------------------------------------------------------------- roman numerals
+// Degrees are counted on the plain major or minor scale of the key's family, the way musicians name them:
+// ♭VII in Mixolydian, ♯iv° in Lydian, ♭II in Phrygian, IV in Dorian.
 const NUM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 function thirdKind(q) {
@@ -123,9 +155,9 @@ function thirdKind(q) {
 
 function baseRoman(root, key) {
   const deg = mod(root.l - key.tonic.l, 7);
-  const ref = MODE_STEPS[key.mode][deg];
+  const ref = MODE_STEPS[familyOf(key)][deg];
   let diff = mod(pc(root) - pc(key.tonic) - ref + 6, 12) - 6;
-  if (key.mode === 'minor' && deg === 6 && diff === 1) diff = 0; // leading tone in minor: vii°, not ♯vii°
+  if (familyOf(key) === 'minor' && deg === 6 && diff === 1) diff = 0; // leading tone in minor: vii°, not ♯vii°
   return { deg, prefix: diff < 0 ? 'b'.repeat(-diff) : '#'.repeat(diff) };
 }
 
@@ -153,12 +185,13 @@ export function analyze(ch, key) {
     // A sus chord stands in for the triad of its degree: Asus4 in A minor weighs as i, not as I
     // (which genre tables use for the major tonic). The minor-key Vsus4 resolves to the major V.
     const { deg, prefix } = baseRoman(ch.root, key);
-    const fn = prefix || (key.mode === 'minor' && deg === 4) ? NUM[deg] : romanFor(ch.root, TRIADS[key.mode][deg], key).replace('°', '');
+    const fn = prefix || (familyOf(key) === 'minor' && deg === 4) ? NUM[deg] : romanFor(ch.root, TRIADS[key.mode][deg], key).replace('°', '');
     vocab = prefix + fn;
     kind = diatonic ? 'diatonic' : 'chromatic';
   }
   // Secondary dominants: major / dominant-7 chord a fifth above a diatonic non-tonic degree.
-  const minorColour = key.mode === 'minor' && ['V', 'IV', 'bII', 'I'].includes(vocab);
+  const major = familyOf(key) === 'major';
+  const minorColour = !major && ['V', 'IV', 'bII', 'I'].includes(vocab);
   if (!diatonic && !minorColour && (k === 'maj') && ['maj', '7', '9', '7b9', '13', '7s9'].includes(ch.q)) {
     const target = transpose(ch.root, 3, 5); // a fifth below = a fourth up
     const sc = scale(key);
@@ -167,21 +200,18 @@ export function analyze(ch, key) {
       const tq = TRIADS[key.mode][tIdx];
       if (tq !== 'dim') {
         const tRoman = romanFor(target, tq, key);
-        const isPlainV = key.mode === 'minor' && tIdx === 0;
-        if (!isPlainV) { vocab = 'V/' + tRoman; kind = 'secondary'; }
+        vocab = 'V/' + tRoman; kind = 'secondary';
       }
     }
   }
   // Borrowed / colour chords present in the genre vocabulary.
   const borrowedMajor = ['i', 'iv', 'v', 'bIII', 'bVI', 'bVII', 'bII', 'ii°', 'II'];
   const borrowedMinor = ['V', 'IV', 'bII', 'I'];
-  if (kind === 'chromatic' && (key.mode === 'major' ? borrowedMajor : borrowedMinor).includes(vocab)) kind = 'borrowed';
+  if (kind === 'chromatic' && (major ? borrowedMajor : borrowedMinor).includes(vocab)) kind = 'borrowed';
   if (key.mode === 'minor' && (vocab === 'V' || vocab === 'vii°') && diatonic) kind = 'diatonic';
-  if (kind === 'chromatic' && key.mode === 'major') {
-    // Anything that fits the parallel minor counts as modal mixture.
-    const par = makeKey(key.tonic, 'minor');
-    if (chordPcs(ch).every(p => scalePcs(par).includes(p))) kind = 'borrowed';
-  }
+  // Anything that fits the parallel minor (in a mode, the parallel major too) counts as modal mixture.
+  if (kind === 'chromatic' && key.mode !== 'minor'
+      && parallelKeys(key).some(par => chordPcs(ch).every(p => scalePcs(par).includes(p)))) kind = 'borrowed';
   // Secondary dominants read "V7/vi": the quality goes on the V, before the slash.
   const label = kind === 'secondary'
     ? vocab.replace(/^V/, 'V' + withInversion(romanQualitySuffix(ch.q), ch)).replace(/\/(b|#)/, (m, a) => '/' + (a === 'b' ? '♭' : '♯'))
@@ -232,7 +262,7 @@ export function texturedQuality(ch, key, tex) {
   // Step 2: ethereal.
   const nine = has(2);
   if (q === 'maj7') q = nine ? 'maj9' : has(6) ? 'maj7s11' : 'maj7';
-  else if (q === '7') q = nine ? '9' : key.mode === 'minor' || isDom ? (has(1) ? '7b9' : '7') : '7';
+  else if (q === '7') q = nine ? '9' : familyOf(key) === 'minor' || isDom ? (has(1) ? '7b9' : '7') : '7';
   else if (q === 'm7') q = nine ? 'm9' : 'm7';
   else if (q === 'add9') q = has(9) ? '69' : 'add9';
   else if (q === '7sus4') q = nine ? '9sus4' : '7sus4';
@@ -256,10 +286,20 @@ export function transposeChord(ch, from, to) {
   return out;
 }
 
-/** Same tonic, other mode: diatonic chords move to the new mode's diatonic chord on the same degree. */
+/**
+ * Same tonic, other mode: chords of the old mode move to the new mode's chord on the same degree. Those that
+ * belong to both stay as they are, and so does the dominant of harmonic minor. Where a mode has a diminished
+ * chord in place of a major or minor one, the major chord a third below takes over: F in A minor becomes D in
+ * A Dorian, not F♯°.
+ */
 export function remapMode(ch, from, to) {
-  if (!inKey(ch, from)) return ch;
+  if (!inKey(ch, from) || (isModal(to) && inKey(ch, to))) return ch;
+  if (from.mode === 'minor' && familyOf(to) === 'minor' && chordTones(ch).some(n => !scale(from).some(s => sameNote(s, n)))) return ch;
   const deg = mod(ch.root.l - from.tonic.l, 7);
+  if (isModal(to) && TRIADS[to.mode][deg] === 'dim' && TRIADS[from.mode][deg] !== 'dim') {
+    const below = mod(deg - 2, 7), seventh = QUALITIES[ch.q].tones.length > 3;
+    return { ...ch, root: scale(to)[below], q: (seventh ? SEVENTHS : TRIADS)[to.mode][below], bass: null };
+  }
   const newRoot = scale(to)[deg];
   const oldTri = TRIADS[from.mode][deg], newTri = TRIADS[to.mode][deg];
   let q = ch.q;
@@ -281,17 +321,35 @@ export function remapMode(ch, from, to) {
     const bDeg = mod(ch.bass.l - from.tonic.l, 7);
     bass = scale(to)[bDeg];
   }
-  return { ...ch, root: newRoot, q, bass };
+  const out = { ...ch, root: newRoot, q, bass };
+  // A seventh or ninth that the new mode does not have gives way to its own seventh, or to the plain triad.
+  if ((isModal(from) || isModal(to)) && !inKey(out, to))
+    out.q = [SEVENTHS[to.mode][deg], newTri].find((x, i) => (i || QUALITIES[q].tones.length > 3) && inKey({ ...out, q: x }, to)) ?? q;
+  return out;
 }
 
-/** All 24 keys spelled with the fewest accidentals (ties: flats). */
-export function allKeys() {
-  const out = [];
-  const majors = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-  const minors = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
-  majors.forEach(s => out.push(makeKey(parseNote(s), 'major')));
-  minors.forEach(s => out.push(makeKey(parseNote(s), 'minor')));
-  return out;
+/** Both spellings of the twelve tonics; the first of a pair is taken when neither is simpler. */
+const TONICS = [['C'], ['Db', 'C#'], ['D'], ['Eb', 'D#'], ['E'], ['F'], ['F#', 'Gb'], ['G'], ['Ab', 'G#'], ['A'], ['Bb', 'A#'], ['B']]
+  .map(names => names.map(parseNote));
+/** The key on a pitch class, spelled with the fewest accidentals. */
+export function keyOn(pitchClass, mode) {
+  const [first, ...rest] = TONICS[mod(pitchClass, 12)].map(tonic => makeKey(tonic, mode));
+  return rest.find(k => Math.abs(signature(k)) < Math.abs(signature(first))) ?? first;
+}
+export const keysOfMode = mode => TONICS.map((_, i) => keyOn(i, mode));
+/** The 12 major and 12 minor keys. */
+export function allKeys() { return [...keysOfMode('major'), ...keysOfMode('minor')]; }
+/** The other modes with the same notes: every chord stays, only the tonic moves. */
+export function relatedModes(key) {
+  const major = relativeMajor(key);
+  return MODES.filter(m => m !== key.mode).map(m => makeKey(transpose(major.tonic, START[m], MAJOR_STEPS[START[m]]), m));
+}
+
+/** A key as text and back, for the page: "Bb:dorian". */
+export const keyId = key => noteName(key.tonic, { ascii: true }) + ':' + key.mode;
+export function keyFromId(id) {
+  const [tonic, mode] = String(id).split(':'), n = parseNote(tonic);
+  return n && MODES.includes(mode) ? makeKey(n, mode) : null;
 }
 
 export { chordSymbol };

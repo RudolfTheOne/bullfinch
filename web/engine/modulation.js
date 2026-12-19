@@ -16,7 +16,7 @@
 
 import { pc, mod, transpose, sameNote, noteName } from './pitch.js';
 import { makeChord, chordSymbol, cloneChord, chordsEqual, chordTones } from './chords.js';
-import { scale, scalePcs, makeKey, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys } from './keys.js';
+import { familyOf, scalePcs, makeKey, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys } from './keys.js';
 import { voiceSequence } from './voicing.js';
 import { cloneSong, setSectionKey, voiceSong, timeline } from './song.js';
 
@@ -48,8 +48,7 @@ const PREDOMINANT = { major: ['ii', 'IV', 'vi'], minor: ['iv', 'ii°', 'VI'] };
 
 function v7(key, beats) { return dominantChord(key, { seventh: true, beats }); }
 function ii7(key, beats) {
-  const root = scale(key)[1];
-  return makeChord(root, key.mode === 'minor' ? 'm7b5' : 'm7', { beats });
+  return makeChord(transpose(key.tonic, 1, 2), familyOf(key) === 'minor' ? 'm7b5' : 'm7', { beats });
 }
 
 /** Triads diatonic to both keys (natural collections; minor also allows V and vii° with the raised 7th). */
@@ -63,7 +62,7 @@ export function pivotChords(a, b) {
 }
 
 function borrowedFromParallel(a) {
-  const par = makeKey(a.tonic, a.mode === 'major' ? 'minor' : 'major');
+  const par = makeKey(a.tonic, familyOf(a) === 'major' ? 'minor' : 'major');
   const out = [];
   for (let d = 0; d < 7; d++) {
     const c = diatonicChord(par, d);
@@ -112,7 +111,7 @@ export function modulationPaths(ctx) {
     mix.sort((x, y) => rankPivot(y, b) - rankPivot(x, b));
     const m = B(mix[0]);
     paths.push({ id: 'mixture', available: true, bridge: [m, v7(b, beats)],
-      reason: { key: 'mod.why.mixture', params: { chord: chordSymbol(m), par: keyName(makeKey(a.tonic, a.mode === 'major' ? 'minor' : 'major')), inB: analyze(m, b).label, to: toName } } });
+      reason: { key: 'mod.why.mixture', params: { chord: chordSymbol(m), par: keyName(makeKey(a.tonic, familyOf(a) === 'major' ? 'minor' : 'major')), inB: analyze(m, b).label, to: toName } } });
   } else paths.push({ id: 'mixture', available: false, bridge: [], reason: { key: 'mod.none.mixture', params: { to: toName } } });
   // chromatic mediant
   const d = mod(pc(b.tonic) - pc(a.tonic), 12);
@@ -148,7 +147,7 @@ export function modulationPaths(ctx) {
 
 function rankPivot(c, b) {
   const an = analyze(c, b);
-  const i = PREDOMINANT[b.mode].indexOf(an.key);
+  const i = PREDOMINANT[familyOf(b)].indexOf(an.key);
   return i >= 0 ? 10 - i : 0;
 }
 
@@ -156,7 +155,7 @@ function commonTonePath(ctx, beats) {
   const { from: a, to: b, lastVoicing } = ctx;
   const toName = keyName(b);
   if (!lastVoicing) return { id: 'commonTone', available: false, bridge: [], reason: { key: 'mod.none.commonTone', params: { to: toName } } };
-  const cands = b.mode === 'major'
+  const cands = familyOf(b) === 'major'
     ? [v7(b, beats), dominantChord(b, { seventh: false, beats }), diatonicChord(b, 3, { beats }), ii7(b, beats), diatonicChord(b, 5, { beats }), diatonicChord(b, 2, { beats })]
     : [v7(b, beats), diatonicChord(b, 3, { beats }), diatonicChord(b, 5, { beats }), ii7(b, beats), diatonicChord(b, 2, { beats })];
   const top = mod(lastVoicing.upper[lastVoicing.upper.length - 1], 12);

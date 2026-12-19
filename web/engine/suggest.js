@@ -9,11 +9,11 @@
 
 import { pc, mod, noteName, transpose } from './pitch.js';
 import { makeChord, chordsEqual, QUALITIES, chordSymbol, isSus } from './chords.js';
-import { scale, diatonicChord, analyze, effectiveChord, isTonic, makeKey, tonicChord, inKey } from './keys.js';
+import { scale, diatonicChord, analyze, effectiveChord, isTonic, makeKey, tonicChord, inKey, familyOf, isModal, colourChord, parallelKeys, borrowedFrom, modeName } from './keys.js';
 import { tension, attraction, tpsDistance, roughness, isDramatic } from './tension.js';
 import { brightness, brightnessToZ } from './brightness.js';
 import { voiceBetween, motionCost } from './voicing.js';
-import { parseRoman, idiomMatch, idiomChords, isRealIdiom, IDIOM_CAP, fnOf, fnStep } from './idioms.js';
+import { parseRoman, idiomMatch, idiomChords, isRealIdiom, IDIOM_CAP, MODE_IDIOMS, fnOf, fnStep } from './idioms.js';
 
 
 /** Candidate pool for a key (written chords, before texture). */
@@ -27,7 +27,10 @@ export function candidatePool(key, beats = 4, profile = null) {
   const tri = d => diatonicChord(key, d).q;
   /** Diatonic triad on degree d over the scale note on degree b (inversions and passing basses). */
   const slash = (d, b) => add(sc[d], tri(d), sc[b]);
-  if (key.mode === 'major') {
+  /** Into the next note of the key only: a mode may have no whole tone to fill there. */
+  const passing = root => { const ch = makeChord(root, 'dim7', { beats }); if (passingTarget(ch, key)) out.push(ch); };
+  const dominants = degrees => { for (const d of degrees) if (tri(d) !== 'dim') add(transpose(sc[d], 4, 7), '7'); };
+  if (familyOf(key) === 'major') {
     add(at(4, 7), '7');            // V7
     add(T, 'sus2'); add(T, 'sus4'); add(at(3, 5), 'sus2'); add(at(4, 7), 'sus4');
     add(at(3, 5), 'min');          // iv
@@ -41,9 +44,9 @@ export function candidatePool(key, beats = 4, profile = null) {
     add(at(1, 1), '7');            // ♭II7: tritone substitute for V7 (jazz, bossa, neo-soul)
     // Passing diminished sevenths: the bass climbs a semitone through them (gospel, jazz, musical):
     // ♯i°7 → ii, ♯ii°7 → iii (or I/3), ♯iv°7 → V (or I/5).
-    add(transpose(T, 0, 1), 'dim7'); add(transpose(sc[1], 0, 1), 'dim7'); add(transpose(sc[3], 0, 1), 'dim7');
+    passing(transpose(T, 0, 1)); passing(transpose(sc[1], 0, 1)); passing(transpose(sc[3], 0, 1));
     // Secondary dominants V/ii V/iii V/IV V/V V/vi.
-    for (const d of [1, 2, 3, 4, 5]) add(transpose(sc[d], 4, 7), '7');
+    dominants([1, 2, 3, 4, 5]);
     // Inversions and passing basses: the walking bass lines of pop and film (C/E, C/G, F/A, G/B, Dm/F,
     // C/B and Am/G on the way down, D/F♯ = V/V⁶, E/G♯ = V/vi⁶).
     slash(0, 2); slash(0, 4); slash(3, 5); slash(4, 6); slash(1, 3); slash(0, 6); slash(5, 4);
@@ -58,10 +61,10 @@ export function candidatePool(key, beats = 4, profile = null) {
     add(T, 'maj');                 // I (picardy)
     add(at(5, 8), 'min');          // minor chord on ♭6 (Fm in A minor: iv of the relative major, a film shade)
     add(at(1, 1), '7');            // ♭II7: tritone substitute for V7
-    add(transpose(sc[3], 0, 1), 'dim7'); // ♯iv°7: passing from iv up to V (Dm → D♯°7 → E)
+    passing(transpose(sc[3], 0, 1)); // ♯iv°7: passing from iv up to V (Dm → D♯°7 → E)
     add(T, 'sus2'); add(T, 'sus4'); add(at(4, 7), 'sus4'); add(at(5, 8), 'sus2');
     // Secondary dominants V/III V/iv V/V V/VI V/VII (B7 → E7 in A minor is the V of V).
-    for (const d of [2, 3, 5, 6]) add(transpose(sc[d], 4, 7), '7');
+    dominants([2, 3, 5, 6]);
     add(at(1, 2), '7');            // V/V
     // Inversions and passing basses: Am/C, Am/G (descending), C/G (III⁶₄, Am → C/G → F),
     // G/B, Dm/F, E/G♯ (V⁶ → i), D/F♯ (dorian IV⁶), Am/E.
@@ -69,8 +72,9 @@ export function candidatePool(key, beats = 4, profile = null) {
     add(at(4, 7), 'maj', at(6, 11));             // E/G♯
     add(at(3, 5), 'maj', transpose(at(3, 5), 2, 4)); // D/F♯
   }
+  if (isModal(key)) for (const par of parallelKeys(key)) for (let d = 0; d < 7; d++) out.push(diatonicChord(par, d, { beats }));
   // The genre's own vocabulary. Duplicates of chords already in the pool are skipped when scoring.
-  for (const r of profile?.vocab?.[key.mode] || []) {
+  for (const r of profile?.vocab?.[familyOf(key)] || []) {
     const ch = parseRoman(r, key);
     if (ch) out.push(makeChord(ch.root, ch.q, { beats, bass: ch.bass }));
   }
@@ -107,23 +111,27 @@ export function isTritoneSub(ch, key) {
 export function degreeWeight(cand, key, profile, an = analyze(cand, key)) {
   const deg = profile.degree || {};
   const home = profile.mode === 'minor' ? 'minor' : 'major';
-  if (key.mode === home) return deg[an.key] ?? 1;
+  if (familyOf(key) === home) return deg[an.key] ?? 1;
   if (an.kind === 'diatonic') {
     // The leading-tone chords of harmonic minor keep their function: the dominant and vii°.
-    if (key.mode === 'minor' && (an.key === 'V' || an.key === 'vii°')) return deg[an.key] ?? 1;
-    const rel = key.mode === 'minor'
+    if (familyOf(key) === 'minor' && (an.key === 'V' || an.key === 'vii°')) return deg[an.key] ?? 1;
+    const rel = familyOf(key) === 'minor'
       ? makeKey(transpose(key.tonic, 2, 3), 'major')
       : makeKey(transpose(key.tonic, 5, 9), 'minor');
     return deg[analyze(cand, rel).key] ?? 1;
   }
   // Borrowed I, IV, II in minor share their numerals with major's diatonic chords: no genre weight.
-  if (key.mode === 'minor' && ['I', 'IV', 'II'].includes(an.key)) return 1;
+  if (familyOf(key) === 'minor' && ['I', 'IV', 'II'].includes(an.key)) return 1;
   return deg[an.key] ?? 1;
 }
 
+const COLOUR_WEIGHT = 1.3;
 function genrePrior(cand, eff, key, profile, prev) {
   const an = analyze(cand, key);
   let p = degreeWeight(cand, key, profile, an);
+  // The genre's tables know only major and minor, so they say too little about the chord that makes the mode.
+  const colour = colourChord(key);
+  if (colour && pc(colour.root) === pc(cand.root) && an.diatonic) p = Math.max(1, p) * COLOUR_WEIGHT;
   // Weigh the written chord, not the textured one: texture is the section's colour, not a choice
   // between candidates. A plain triad is neutral (1); a chord written with its own colour (V7, °7, sus,
   // add9) is weighted relative to what the section's texture already gives every triad.
@@ -135,6 +143,8 @@ function genrePrior(cand, eff, key, profile, prev) {
   if (isTritoneSub(cand, key)) p *= profile.tritoneSub ?? 0.25;
   if (prev) { const mk = motionKind(prev, cand); if (mk) p *= profile.motion?.[mk] ?? 1; }
   const adv = profile.adventure ?? 0.3;
+  // A few chords from outside are enough to lose a mode: the ear goes back to plain major or minor.
+  if (isModal(key) && !an.diatonic) p *= 0.6;
   if (an.kind === 'borrowed') p *= 0.35 + adv * 0.9;
   else if (an.kind === 'secondary') p *= 0.3 + adv * 0.9;
   else if (an.kind === 'chromatic') p *= 0.15 + adv * 0.6;
@@ -180,6 +190,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
   // Genre logic: weights of the scorer's parts, the pull of dominants, cadences and function steps.
   const cw = { vl: 1, dist: 1, res: 1, out: 1, ...(profile.core || {}) };
   const domPull = profile.dominantPull ?? 1;
+  const idioms = [...(MODE_IDIOMS[key.mode] ?? []), ...(profile.idioms ?? [])];
   const history = ctx.history?.length ? ctx.history : [ctx.prev2, ctx.prev].filter(Boolean);
   const prevFn = ctx.prev ? fnOf(ctx.prev, key) : null;
   const nextFn = ctx.next ? fnOf(ctx.next, ctx.nextKey || key) : null;
@@ -191,10 +202,11 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
   const seen = new Set();
   const prevAn0 = ctx.prev ? analyze(ctx.prev, key) : null;
   const prevPass = ctx.prev ? passingTarget(ctx.prev, key) : null;
+  const home = familyOf(key) === 'minor' ? 'i' : 'I';
   const dominantGoal = !prevAn0 ? null
     : prevAn0.kind === 'secondary' ? prevAn0.key.split('/')[1]
-    : prevAn0.kind === 'diatonic' && (prevAn0.key === 'V' || prevAn0.key === 'vii°') && !isSus(ctx.prev.q) ? (key.mode === 'minor' ? 'i' : 'I')
-    : isTritoneSub(ctx.prev, key) ? (key.mode === 'minor' ? 'i' : 'I')
+    : (prevAn0.kind === 'diatonic' || isModal(key)) && (prevAn0.key === 'V' || prevAn0.key === 'vii°') && !isSus(ctx.prev.q) ? home
+    : isTritoneSub(ctx.prev, key) ? home
     : prevPass ? analyze(prevPass, key).key
     : null;
   for (const cand of pool) {
@@ -240,7 +252,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     // Diminished chords are dominant colour too: hypnotic genres hardly use them (no B° in deep house).
     if (QUALITIES[cand.q].family === 'dim' && domPull < 1) s *= 0.3 + 0.7 * domPull;
     // Idiom bank: continuing the genre's typical progression, with a capped bonus.
-    const idm = profile.idioms?.length ? idiomMatch(cand, history, ctx.next, key, profile.idioms) : null;
+    const idm = idioms.length ? idiomMatch(cand, history, ctx.next, key, idioms) : null;
     if (idm) s *= 1 + IDIOM_CAP * idm.value;
     // A dominant names its goal: V (and vii°) the tonic, V/x the chord x. Attraction alone hardly
     // separates E7 → Am7 from E7 → Cmaj7, because it counts steps, not function.
@@ -370,6 +382,9 @@ function pickVaried(all, ctx, count) {
   // The genre's classic move comes right after the natural one.
   const genreMove = all.find(r => r.idiom && ok(r) && r.score >= SLOT_FLOOR);
   if (genreMove && picked.length < count) take(genreMove, 'idiom');
+  // In a mode, then the chord that makes it.
+  const colour = colourChord(key), own = colour && eligible.find(r => pc(r.chord.root) === pc(colour.root) && r.analysis.diatonic && ok(r));
+  if (own && picked.length < count) take(own, 'colour');
   const adv = ctx.profile?.adventure ?? 0.3;
   for (const slot of ['light', 'shadow', 'lift', 'bold']) {
     if (picked.length >= count) break;
@@ -436,6 +451,8 @@ function spellPc(p, chord) {
   return f ? noteName(f) : null;
 }
 
+const isColour = (r, key) => { const c = colourChord(key); return !!c && r.analysis.diatonic && !r.chord.bass && pc(c.root) === pc(r.chord.root); };
+
 function explain(r, ctx, prevE, nextE, tPrev) {
   const key = ctx.key;
   const name = chordSymbol(r.eff);
@@ -451,9 +468,10 @@ function explain(r, ctx, prevE, nextE, tPrev) {
   if (prevAn && prevAn.key === 'V' && ['vi', 'VI', 'bVI'].includes(an.key)) { reason = 'deceptive'; tag = 'deceptive'; }
   else if (prevE && tPrev >= 0.45 && r.att >= 1.3 && r.tension < 0.3 && isT) { reason = 'resolves'; tag = 'resolution'; }
   else if (r.idiom) {
-    reason = 'idiom'; tag = 'idiom';
+    reason = MODE_IDIOMS[key.mode]?.includes(r.idiom.idiom) ? 'modeIdiom' : 'idiom'; tag = reason;
     params.idiom = r.idiom.idiom.name; params.seq = idiomChords(r.idiom.idiom, key, r.idiom.start).map(c => chordSymbol(c)).join('–');
   }
+  else if (isColour(r, key)) { reason = 'modeColour'; tag = 'modeColour'; params.mode = modeName(key.mode); }
   else if (r.passing) { reason = 'passingDim'; tag = 'bass'; params.target = chordSymbol(effectiveChord(r.passing, key, ctx.sectionTex ?? 1)); }
   else if (r.tritoneSub) { reason = 'tritoneSub'; tag = 'tension'; }
   else if (r.chord.bass && (r.stepIn || r.stepOut)) {
@@ -461,10 +479,10 @@ function explain(r, ctx, prevE, nextE, tPrev) {
     params.bass = noteName(r.chord.bass);
   }
   else if (an.kind === 'secondary') { reason = 'secondary'; tag = 'secondary'; params.target = an.key.split('/')[1]; }
-  else if (an.kind === 'borrowed' && inKey(r.eff, { tonic: key.tonic, mode: key.mode === 'minor' ? 'major' : 'minor' })) {
-    // From the parallel key: into minor it comes from major (brighter), into major from minor (darker).
-    reason = key.mode === 'minor' ? 'borrowedFromMajor' : 'borrowedFromMinor'; tag = 'borrowed';
-    params.tonic = noteName(key.tonic); params.tonicLow = noteName(key.tonic).toLowerCase();
+  else if (an.kind === 'borrowed' && borrowedFrom(r.eff, key)) {
+    const from = borrowedFrom(r.eff, key).mode === 'major' ? 'Major' : 'Minor';
+    reason = (isModal(key) ? 'parallel' : 'borrowedFrom') + from; tag = 'borrowed';
+    params.tonic = noteName(key.tonic);
   }
   else if (an.kind === 'chromatic' || an.kind === 'borrowed') { reason = 'chromatic'; tag = 'borrowed'; }
   else if (nextE && r.attOut >= 1.3) { reason = 'leadsInto'; tag = 'leads'; }

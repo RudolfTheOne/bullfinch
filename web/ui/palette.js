@@ -3,8 +3,8 @@
 // open corner = sus). Outer ring = major triad, inner = minor triad.
 
 import { makeChord, chordSymbol, QUALITIES } from '../engine/chords.js';
-import { scale, diatonicChord, analyze, effectiveChord, keyNotes, signature } from '../engine/keys.js';
-import { transpose, pc, mod, fifthsPos, note } from '../engine/pitch.js';
+import { scale, diatonicChord, analyze, effectiveChord, keyNotes, signature, familyOf, isModal, inKey, parallelKeys } from '../engine/keys.js';
+import { transpose, pc, mod, note } from '../engine/pitch.js';
 import { tension, isDramatic } from '../engine/tension.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
 import { atmosphere, rgba, colors } from './colors.js';
@@ -20,9 +20,13 @@ export function gridRows(key) {
   const rows = [];
   rows.push({ id: 'diatonic', chords: [0, 1, 2, 3, 4, 5, 6].map(d => diatonicChord(key, d)) });
   rows.push({ id: 'seventh', chords: [0, 1, 2, 3, 4, 5, 6].map(d => diatonicChord(key, d, { seventh: true })) });
+  const sixth = diatonicChord(key, 5).q === 'dim' ? 3 : 5;   // no ninth on a diminished chord
   rows.push({ id: 'colour', chords: [makeChord(T, 'sus2'), makeChord(T, 'sus4'), makeChord(sc[3], 'sus2'), makeChord(sc[4], 'sus4'), makeChord(sc[4], '7sus4'),
-    makeChord(T, key.mode === 'major' ? 'add9' : 'madd9'), makeChord(sc[5], key.mode === 'major' ? 'madd9' : 'add9')] });
-  if (key.mode === 'major') {
+    makeChord(T, familyOf(key) === 'major' ? 'add9' : 'madd9'), makeChord(sc[sixth], diatonicChord(key, sixth).q === 'min' ? 'madd9' : 'add9')] });
+  if (isModal(key)) {
+    rows.push({ id: 'borrowed', chords: borrowedChords(key) });
+    rows.push(secondaryRow(key, sc, [1, 2, 3, 4, 5, 6].filter(d => diatonicChord(key, d).q !== 'dim')));
+  } else if (key.mode === 'major') {
     rows.push({ id: 'borrowed', chords: [makeChord(T, 'min'), makeChord(at(3, 5), 'min'), makeChord(at(4, 7), 'min'), makeChord(at(2, 3), 'maj'), makeChord(at(5, 8), 'maj'), makeChord(at(6, 10), 'maj'), makeChord(at(1, 1), 'maj')] });
     rows.push(secondaryRow(key, sc, [1, 2, 3, 4, 5]));
   } else {
@@ -30,6 +34,11 @@ export function gridRows(key) {
     rows.push(secondaryRow(key, sc, [2, 3, 5, 6]));
   }
   return rows;
+}
+/** What a mode borrows from plain major and minor on the same tonic; the closer of the two goes first. */
+function borrowedChords(key) {
+  const all = parallelKeys(key).flatMap(k => [0, 1, 2, 3, 4, 5, 6].map(d => diatonicChord(k, d))).filter(ch => ch.q !== 'dim' && !inKey(ch, key));
+  return all.filter((ch, i) => all.findIndex(x => chordSymbol(x) === chordSymbol(ch)) === i).slice(0, 7);
 }
 /** V7 of each degree, labelled by what it leads to (V7/iv), not as a chord of the key (G7 in A minor is not "VII7" here). */
 function secondaryRow(key, sc, degrees) {
@@ -113,8 +122,6 @@ export function renderCircle(key, size = 300) {
     return `M${x0},${y0} A${r1},${r1} 0 0 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 0 0 ${x3},${y3} Z`;
   };
   const step = Math.PI * 2 / 12;
-  // Diatonic region of the key: the 7 notes span 6 neighbouring fifths (F..B in C).
-  const relMajorPos = mod(fifthsPos(key.mode === 'minor' ? transpose(key.tonic, 2, 3) : key.tonic), 12);
   for (let i = 0; i < 12; i++) {
     const a0 = (i - 0.5) * step, a1 = (i + 0.5) * step;
     for (const ring of ['outer', 'inner']) {
@@ -123,7 +130,7 @@ export function renderCircle(key, size = 300) {
       const col = atmosphere(inf.z);
       const diatonic = inf.an.diatonic;
       const r0 = ring === 'outer' ? R2 : R3, r1 = ring === 'outer' ? R1 : R2;
-      const isTonic = pc(ch.root) === pc(key.tonic) && ((ring === 'outer') === (key.mode === 'major'));
+      const isTonic = pc(ch.root) === pc(key.tonic) && ((ring === 'outer') === (familyOf(key) === 'major'));
       s += `<path class="circle-cell${diatonic ? ' in' : ''}" data-circle="${ring}:${i}" d="${arc(r0 + 1, r1 - 1, a0 + 0.01, a1 - 0.01)}" fill="${rgba(col, diatonic ? 0.42 : 0.12)}" stroke="${isTonic ? c.resolved : diatonic ? col : 'rgba(255,255,255,0.12)'}" stroke-width="${isTonic ? 2.4 : diatonic ? 1.3 : 0.8}"><title>${esc(chordSymbol(ch))} · ${esc(inf.an.label)}</title></path>`;
       const rm = (r0 + r1) / 2, am = i * step;
       s += `<text x="${cx + rm * Math.sin(am)}" y="${cy - rm * Math.cos(am) + 4}" text-anchor="middle" class="circle-label${diatonic ? ' in' : ''}" pointer-events="none">${esc(chordSymbol(ch))}</text>`;
@@ -135,7 +142,7 @@ export function renderCircle(key, size = 300) {
     }
   }
   s += `<circle cx="${cx}" cy="${cy}" r="${R3 - 2}" fill="#0b1020" stroke="rgba(255,255,255,0.1)"/>`;
-  s += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="circle-key">${esc(chordSymbol(makeChord(key.tonic, key.mode === 'minor' ? 'min' : 'maj')))}</text>`;
+  s += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="circle-key">${esc(chordSymbol(makeChord(key.tonic, familyOf(key) === 'minor' ? 'min' : 'maj')))}</text>`;
   s += `</svg><p class="hint">${esc(t('pal.circleTip'))}</p>`;
   return s;
 }

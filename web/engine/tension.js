@@ -15,13 +15,18 @@
 
 import { pc, mod, transpose, sameNote } from './pitch.js';
 import { chordTones, chordPcs, QUALITIES } from './chords.js';
-import { scalePcs, makeKey, tonicChord, texturedQuality } from './keys.js';
+import { scalePcs, relativeMajor, tonicChord, texturedQuality } from './keys.js';
 
 // ------------------------------------------------------------------ Krumhansl–Kessler
 export const KK = {
   major: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
   minor: [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17],
 };
+// Not measured for the other modes: each takes the profile of major or minor, with the values of the note it
+// changes and of the note it puts in its place exchanged.
+const exchanged = (profile, a, b) => profile.map((v, i) => profile[i === a ? b : i === b ? a : i]);
+Object.assign(KK, { lydian: exchanged(KK.major, 5, 6), mixolydian: exchanged(KK.major, 11, 10),
+  dorian: exchanged(KK.minor, 8, 9), phrygian: exchanged(KK.minor, 2, 1) });
 export function kkInstability(pcs, key) {
   const prof = KK[key.mode], t = pc(key.tonic), max = Math.max(...prof), min = Math.min(...prof);
   const vals = pcs.map(p => (max - prof[mod(p - t, 12)]) / (max - min));
@@ -61,8 +66,7 @@ function collection(fifths) { // diatonic collection (major-scale pcs) whose ton
   return MAJOR_STEPS.map(s => mod(t + s, 12));
 }
 function homeCollectionIndex(key) {
-  const rel = key.mode === 'minor' ? mod(pc(key.tonic) + 3, 12) : pc(key.tonic);
-  return mod(rel * 7, 12); // fifths index 0..11 (C=0, G=1, ...)
+  return mod(pc(relativeMajor(key).tonic) * 7, 12); // fifths index 0..11 (C=0, G=1, ...)
 }
 function regionsFor(pcs) {
   let maxIn = 0; const out = [];
@@ -242,4 +246,3 @@ export function isDramatic(ch, key, q = ch.q, t = tension(ch, key, q)) {
   return ps.includes(lead) && ps.includes(fourth);
 }
 
-export { makeKey, transpose };

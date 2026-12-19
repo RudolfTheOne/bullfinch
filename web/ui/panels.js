@@ -1,11 +1,12 @@
 // HTML builders for the panels around the stage. Pure functions of the app state.
 
 import { t } from '../i18n/strings.js';
-import { atmosphere, rgba, phraseColor, colors } from './colors.js';
+import { atmosphere, phraseColor, colors } from './colors.js';
 import { PHRASE_ICON } from '../engine/phrase.js';
 import { sectionSummary } from './view-model.js';
 import { sectionState, sectionBeats, SECTION_KINDS } from '../engine/song.js';
-import { keyName, allKeys, keysEqual, inKey, tonicChord, scale } from '../engine/keys.js';
+import { keyName, allKeys, keysEqual, inKey, tonicChord, keyOn, keyId, modeName, familyOf, MODES, MODE_STEPS } from '../engine/keys.js';
+import { renderKeyMenu } from './key-menu.js';
 import { noteName, midiName, pc, mod } from '../engine/pitch.js';
 import { chordSymbol } from '../engine/chords.js';
 import { GENRE_FAMILIES } from '../engine/genres.js';
@@ -81,17 +82,14 @@ export function genreOptions(current) {
   return { famSel, subSel };
 }
 
-/** A key written out ("A minor" / "A moll"), so it is never mistaken for a chord name such as Am. */
-export function keyLong(k) { return noteName(k.tonic) + ' ' + t(k.mode === 'minor' ? 'key.minor' : 'key.major'); }
-export function keyOptions(key) {
-  return allKeys().map((k, i) => `<option value="${i}"${keysEqual(k, key) ? ' selected' : ''}>${esc(noteName(k.tonic))} ${esc(t(k.mode === 'minor' ? 'key.minor' : 'key.major'))}</option>`).join('');
-}
+/** A key written out ("A minor"), so it is never mistaken for a chord name such as Am. */
+export function keyLong(k) { return noteName(k.tonic) + ' ' + modeName(k.mode); }
 
 // ---------------------------------------------------------------- stage head
 export function renderStageHead(song, si, view, opts = {}) {
   const s = song.sections[si];
   return `<div class="sh-left">
-      <label class="mini" title="${esc(t('key.section'))}"><select id="keySel">${keyOptions(s.key)}</select></label>
+      ${renderKeyMenu(s.key, !!opts.modeMenu)}
       <button class="toggle small check${opts.keyScope === 'song' ? ' on' : ''}" data-keyscope="1" role="checkbox" aria-checked="${opts.keyScope === 'song'}" title="${esc(t('key.transposeTip'))}">${opts.keyScope === 'song' ? '☑' : '☐'} ${esc(t('key.transposeSong'))}</button>
       <label class="mini">${esc(t('sec.repeats'))} <button data-rep="-1">−</button><b>×${s.repeats}</b><button data-rep="1">+</button></label>
     </div>`;
@@ -203,13 +201,13 @@ export function renderMorePanel(list, { open, hoverIdx, mode, typed = '', typedE
 // ---------------------------------------------------------------- modulation panel
 /** Where a key's tonic sits in another key, by letter: G♯ minor in A minor = ♯vii, G minor = vii, B♭ = ♭II. */
 function tonicDegree(from, k) {
-  const i = mod(k.tonic.l - from.tonic.l, 7), sn = scale(from)[i];
-  const acc = mod(pc(k.tonic) - pc(sn) + 6, 12) - 6;
+  const i = mod(k.tonic.l - from.tonic.l, 7);
+  const acc = mod(pc(k.tonic) - pc(from.tonic) - MODE_STEPS[familyOf(from)][i] + 6, 12) - 6;
   const rn = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][i];
-  return (acc < 0 ? '♭'.repeat(-acc) : '♯'.repeat(acc)) + (k.mode === 'minor' ? rn.toLowerCase() : rn);
+  return (acc < 0 ? '♭'.repeat(-acc) : '♯'.repeat(acc)) + (familyOf(k) === 'minor' ? rn.toLowerCase() : rn);
 }
 /** The dominant key (same mode, a fifth up): its relative also counts as closely related. */
-function dominantKeyOf(k) { return allKeys().find(x => x.mode === k.mode && mod(pc(x.tonic) - pc(k.tonic), 12) === 7); }
+function dominantKeyOf(k) { return keyOn(pc(k.tonic) + 7, k.mode); }
 /** Sharp side first, then flat side, nearest first: 1, -1, 2, -2 … steps around the circle of fifths. */
 function sideOf(from, k) { const d = mod((pc(k.tonic) - pc(from.tonic)) * 7, 12); return d <= 6 ? d * 2 : (12 - d) * 2 + 1; }
 const PATH_ORDER = ['direct', 'pivot', 'commonTone', 'mixture', 'mediant', 'dominant', 'iiV'];
@@ -224,8 +222,9 @@ export function renderModPanel(song, si, target, paths, hoverPath) {
   // subdominant keys each with its relative), the parallel key, then the rest by distance around the
   // circle of fifths. Each key shows where its tonic sits in the current key (III, v, ♭II …) and how many
   // scale notes change (▮). Relation words are in the tooltip, not on screen.
-  const others = allKeys().filter(k => !keysEqual(k, from));
-  const related = others.filter(k => keyLift(from, k) <= 1 && inKey(tonicChord(k), from));
+  const modes = MODES.filter(m => m !== 'major' && m !== 'minor').map(m => keyOn(pc(from.tonic), m));
+  const others = [...allKeys(), ...modes].filter(k => !keysEqual(k, from));
+  const related = others.filter(k => keyRelation(from, k) !== 'parallel' && keyLift(from, k) <= 1 && inKey(tonicChord(k), from));
   const relOrder = k => { const r = keyRelation(from, k); return r === 'relative' ? 0 : r === 'dominant' ? 1 : r === 'subdominant' ? 3 : (inKey(tonicChord(k), dominantKeyOf(from)) ? 2 : 4); };
   related.sort((x, y) => relOrder(x) - relOrder(y));
   const parallel = others.filter(k => keyRelation(from, k) === 'parallel');
@@ -234,7 +233,7 @@ export function renderModPanel(song, si, target, paths, hoverPath) {
   const cell = k => {
     const lift = keyLift(from, k), rel = keyRelation(from, k), sel = target && keysEqual(target, k);
     const deg = tonicDegree(from, k);
-    return `<button class="key-btn${sel ? ' on' : ''}${keysEqual(k, s.key) ? ' current' : ''}" data-modkey="${allKeys().findIndex(x => keysEqual(x, k))}" data-tip="${esc(keyLong(k))}${rel === 'distant' ? '' : ' · ' + esc(t('mod.rel.' + rel))} · ${esc(t('mod.lift', { n: lift }))}">`
+    return `<button class="key-btn${sel ? ' on' : ''}${keysEqual(k, s.key) ? ' current' : ''}" data-modkey="${keyId(k)}" data-tip="${esc(keyLong(k))}${rel === 'distant' ? '' : ' · ' + esc(t('mod.rel.' + rel))} · ${esc(t('mod.lift', { n: lift }))}">`
       + `<b>${esc(keyName(k))}</b><span class="rel">${esc(deg)}</span><span class="lift">${'▮'.repeat(lift)}${'▯'.repeat(Math.max(0, 5 - lift))}</span></button>`;
   };
   h += `<div class="mod-step">${esc(t('mod.pickKey'))}</div>`

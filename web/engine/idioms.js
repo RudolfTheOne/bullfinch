@@ -8,17 +8,16 @@
 
 import { pc, mod, transpose } from './pitch.js';
 import { makeChord, QUALITIES } from './chords.js';
-import { analyze, makeKey } from './keys.js';
+import { analyze, makeKey, familyOf, isModal, inKey, MODE_STEPS } from './keys.js';
 
 const NUMS = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii'];
-const STEPS = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
 const RE = /^([b#♭♯]?)(VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(°|ø|\+)?(maj9|maj7|add9|sus2|sus4|11|13|7|9|6)?(?:\/(.+))?$/;
 
-/** Root note of numeral `num` (with accidental) in key; degrees counted on the key's own scale. */
+/** Root note of numeral `num` (with accidental) in key; degrees are counted as in analyze(). */
 function rootOf(acc, num, key) {
   const d = NUMS.indexOf(num.toLowerCase());
   const a = acc === 'b' || acc === '♭' ? -1 : acc === '#' || acc === '♯' ? 1 : 0;
-  return transpose(key.tonic, d, STEPS[key.mode][d] + a);
+  return transpose(key.tonic, d, MODE_STEPS[familyOf(key)][d] + a);
 }
 
 function qualityOf(num, mark, suf) {
@@ -88,7 +87,7 @@ export function stepMatch(ch, step) {
 
 /** The relative key of the other mode (A minor ↔ C major): idioms written for one mode read in the other. */
 function relativeOf(key) {
-  return key.mode === 'minor' ? makeKey(transpose(key.tonic, 2, 3), 'major') : makeKey(transpose(key.tonic, 5, 9), 'minor');
+  return familyOf(key) === 'minor' ? makeKey(transpose(key.tonic, 2, 3), 'major') : makeKey(transpose(key.tonic, 5, 9), 'minor');
 }
 
 const parsed = new Map();
@@ -96,7 +95,7 @@ const parsed = new Map();
 function stepsIn(idiom, key) {
   const id = idiom.id + '|' + pc(key.tonic) + key.mode;
   if (!parsed.has(id)) {
-    const k = !idiom.mode || idiom.mode === key.mode ? key : relativeOf(key);
+    const k = !idiom.mode || idiom.mode === familyOf(key) ? key : relativeOf(key);
     parsed.set(id, idiom.seq.map(s => parseRoman(s, k)));
   }
   return parsed.get(id);
@@ -127,9 +126,11 @@ export const isRealIdiom = m => !!m && (m.depth >= 2
 export function idiomMatch(cand, history, next, key, idioms = []) {
   let best = null;
   for (const idiom of idioms) {
-    if (idiom.mode && idiom.mode !== key.mode && idiom.strictMode) continue;
+    if (idiom.mode && idiom.mode !== familyOf(key) && idiom.strictMode) continue;
     const T = stepsIn(idiom, key);
     if (T.some(s => !s)) continue;
+    // In a mode only progressions that keep to its scale: the others would pull back to plain major or minor.
+    if (isModal(key) && T.some(s => !inKey(s, key))) continue;
     const n = T.length;
     for (let j = 0; j < n; j++) {
       if (!idiom.loop && j === 0) continue;
@@ -159,6 +160,16 @@ export function idiomMatch(cand, history, next, key, idioms = []) {
   return best;
 }
 
+// ------------------------------------------------------------------ modes
+const vamp = (id, name, mode, seq, w = 1) => ({ id, name, mode, seq, w, loop: true, strictMode: true });
+/** The moves a mode is known by, in every genre. */
+export const MODE_IDIOMS = {
+  lydian: [vamp('lydianVamp', 'the Lydian vamp', 'major', ['I', 'II']), vamp('lydianLift', 'the Lydian lift', 'major', ['I', 'II', 'vi', 'V'], 0.8)],
+  mixolydian: [vamp('mixoVamp', 'the Mixolydian vamp', 'major', ['I', 'bVII']), vamp('mixoLoopM', 'the Mixolydian loop', 'major', ['I', 'bVII', 'IV', 'I'])],
+  dorian: [vamp('dorianVamp', 'the Dorian vamp', 'minor', ['i', 'IV']), vamp('dorianLoop', 'the Dorian loop', 'minor', ['i', 'III', 'IV', 'i'], 0.8)],
+  phrygian: [vamp('phrygianVamp', 'the Phrygian vamp', 'minor', ['i', 'bII']), vamp('phrygianLoop', 'the Phrygian loop', 'minor', ['i', 'bII', 'III', 'bII'], 0.8)],
+};
+
 // ------------------------------------------------------------------ functions
 const FN = {
   major: { I: 'T', iii: 'T', vi: 'T', ii: 'PD', IV: 'PD', iv: 'PD', 'ii°': 'PD', bVI: 'PD', bII: 'PD', V: 'D', 'vii°': 'D', bVII: 'C', bIII: 'C', v: 'C', i: 'T' },
@@ -170,7 +181,7 @@ export function fnOf(ch, key, an = analyze(ch, key)) {
   // ♭II7 is the tritone substitute of V7: a dominant, not the Neapolitan predominant.
   if (/^b?II7?$/.test(an.key) && QUALITIES[ch.q].tones.some(t => t.deg === 'b7') && QUALITIES[ch.q].tones.some(t => t.deg === '3') && mod(pc(ch.root) - pc(key.tonic), 12) === 1) return 'D';
   const k = an.key.replace(/sus.*$/, '');
-  return FN[key.mode][k] ?? FN[key.mode][an.key] ?? 'C';
+  return FN[familyOf(key)][k] ?? FN[familyOf(key)][an.key] ?? 'C';
 }
 
 /** Genre weight of the step a → b between functions (1 when the genre says nothing). */

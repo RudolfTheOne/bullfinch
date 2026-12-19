@@ -16,6 +16,8 @@ your DAW.
 - **Suggestions with reasons.** Every suggestion is a concrete voicing, rated against the chords around
   it, the key, the place in the phrase and the typical progressions of 69 styles. Point at one to hear it.
 - **A map of the progression.** Left to right is time, front to back is dark to bright, height is tension.
+- **Six scales.** Major, minor, Lydian, Mixolydian, Dorian and Phrygian. Point at one to hear the move it is known
+  by; choose it, and only the chords that do not fit change.
 - **Songs made of sections.** Each section can have its own key, with ready paths between keys: pivot
   chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
 - **Playing patterns.** Held chords, rhythms, arpeggios and two-handed patterns, sorted from calm to busy

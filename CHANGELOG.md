@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- Four more scales: Lydian, Mixolydian, Dorian and Phrygian. The menu next to the tonic lists all six from bright to dark, and pointing at one plays the move it is known by. Chords change only where the new scale needs it.
+- The same menu lists the scales that share the notes of the section, so that a loop in A minor can become one in D Dorian without changing a chord.
+- Suggestions, the palette and modulations follow the scale.
 - A MIDI keyboard on the Bullfinch track plays the built-in piano, with the sustain pedal. Its notes are not passed on to other tracks.
 - A chord dragged on the stage follows the pointer, and the label names the place where it lands.
 
