@@ -15,7 +15,7 @@
 
 import { pc, mod, transpose, sameNote } from './pitch.js';
 import { chordTones, chordPcs, QUALITIES } from './chords.js';
-import { scalePcs, relativeMajor, tonicChord, texturedQuality } from './keys.js';
+import { scalePcs, relativeMajor, tonicChord, texturedQuality, inKey } from './keys.js';
 
 // ------------------------------------------------------------------ Krumhansl–Kessler
 export const KK = {
@@ -230,7 +230,18 @@ export function tensionParts(ch, key, q = ch.q) {
   return { ...parts, raw: { tps, pull }, total: Math.max(0, Math.min(1, total)) };
 }
 
-export function tension(ch, key, q = ch.q) { return tensionParts(ch, key, q).total; }
+/**
+ * A suspended fourth only delays the chord on its root, so it keeps most of that chord's tension even when its
+ * own notes lie close to the tonic (Gsus4 in C). A sus2 rests by itself.
+ */
+const SUSPENSION = 0.6;
+export function tension(ch, key, q = ch.q) {
+  const own = tensionParts(ch, key, q).total;
+  if (!/sus4$/.test(q)) return own;
+  const delayed = { ...ch, q: 'maj', baseQ: 'maj' };
+  if (!inKey({ ...delayed, bass: null }, key)) delayed.q = delayed.baseQ = 'min';
+  return Math.max(own, SUSPENSION * tensionParts(delayed, key).total);
+}
 
 /**
  * Dramatic tension (V7, V7♭9, diminished chords): drawn with a crimson outline. The tritone must be the

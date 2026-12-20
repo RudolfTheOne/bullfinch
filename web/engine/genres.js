@@ -37,7 +37,9 @@ const POP_IDIOMS = [
   I('deceptivePop', 'the deceptive turn', ['IV', 'V', 'vi'], { mode: 'major', strictMode: true, w: 0.8 }),
   I('minorRock', 'the minor loop', ['i', 'VII', 'VI', 'VII'], { loop: true, mode: 'minor', strictMode: true, w: 0.8 }),
 ];
+const MINOR_IV = I('ivI', 'the minor iv', ['IV', 'iv', 'I'], { mode: 'major', strictMode: true, w: 0.9 });
 const BALLAD_IDIOMS = [
+  MINOR_IV,
   I('descBass', 'the descending bass', ['I', 'V/3', 'vi', 'I/5', 'IV'], { mode: 'major' }),
   I('minorDesc', 'the descending bass', ['i', 'III/5', 'VI'], { mode: 'minor', strictMode: true, w: 0.9 }),
   I('canon', 'the Pachelbel canon', ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'], { mode: 'major', w: 0.8 }),
@@ -90,7 +92,7 @@ const HYPNO = { idioms: HYPNO_IDIOMS, vocab: { major: [], minor: ['v', 'bII'] },
 const ROCK_IDIOMS = [
   I('doublePlagal', 'the double plagal cadence', ['bVII', 'IV', 'I'], { mode: 'major', strictMode: true }),
   I('mixoLoop', 'the mixolydian loop', ['I', 'bVII', 'IV', 'I'], { loop: true, mode: 'major', strictMode: true, w: 0.9 }),
-  I('ivI', 'the minor iv', ['IV', 'iv', 'I'], { mode: 'major', strictMode: true, w: 0.9 }),
+  MINOR_IV,
   I('rockLoop', 'the rock loop', ['I', 'IV', 'V', 'IV'], { loop: true, mode: 'major', strictMode: true, w: 0.7 }),
   I('VIVI', 'the reverse cadence', ['V', 'IV', 'I'], { mode: 'major', strictMode: true, w: 0.7 }),
   I('riseMinorR', 'the rising minor cadence', ['i', 'VI', 'VII', 'i'], { mode: 'minor', strictMode: true, w: 0.9 }),
@@ -152,7 +154,7 @@ export const GENRE_FAMILIES = [
   {
     id: 'pop',
     name: 'Pop',
-    profile: { idioms: POP_IDIOMS, dominantPull: 0.9, cadence: 0.8, inversion: 0.8,
+    profile: { idioms: [...POP_IDIOMS, { ...MINOR_IV, w: 0.6 }], dominantPull: 0.9, cadence: 0.8, inversion: 0.8,
       tempo: 110, texture: 0, adventure: 0.2,
       quality: { add9: 1.3, sus: 1.3, seventh: 0.7, ninth: 0.6, dim: 0.4, aug: 0.3 },
       degree: { I: 1.4, IV: 1.4, V: 1.4, vi: 1.5, ii: 0.9, iii: 0.6, 'vii°': 0.3 },
@@ -165,7 +167,7 @@ export const GENRE_FAMILIES = [
         profile: { idioms: BALLAD_IDIOMS, passing: 0.9, inversion: 1.3,
           tempo: 72, texture: 1, adventure: 0.35, register: { center: 62 },
           quality: { seventh: 1.0, sixth: 1.1 },
-          degree: { iii: 1.0, iv: 1.3, 'V/vi': 1.3, 'V/V': 1.1 },
+          degree: { iii: 1.0, iv: 1.3, 'V/vi': 1.3, 'V/V': 1.1, 'V/IV': 1.3 },
         },
       },
       {

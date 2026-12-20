@@ -3,7 +3,7 @@
 // open corner = sus). Outer ring = major triad, inner = minor triad.
 
 import { makeChord, chordSymbol, QUALITIES } from '../engine/chords.js';
-import { scale, diatonicChord, analyze, effectiveChord, keyNotes, signature, familyOf, isModal, inKey, parallelKeys } from '../engine/keys.js';
+import { scale, diatonicChord, analyze, effectiveChord, keyNotes, signature, familyOf, isModal, inKey, parallelKeys, passingTarget } from '../engine/keys.js';
 import { transpose, pc, mod, note } from '../engine/pitch.js';
 import { tension, isDramatic } from '../engine/tension.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
@@ -25,13 +25,13 @@ export function gridRows(key) {
     makeChord(T, familyOf(key) === 'major' ? 'add9' : 'madd9'), makeChord(sc[sixth], diatonicChord(key, sixth).q === 'min' ? 'madd9' : 'add9')] });
   if (isModal(key)) {
     rows.push({ id: 'borrowed', chords: borrowedChords(key) });
-    rows.push(secondaryRow(key, sc, [1, 2, 3, 4, 5, 6].filter(d => diatonicChord(key, d).q !== 'dim')));
+    rows.push(...towardRows(key, sc, [1, 2, 3, 4, 5, 6].filter(d => diatonicChord(key, d).q !== 'dim')));
   } else if (key.mode === 'major') {
     rows.push({ id: 'borrowed', chords: [makeChord(T, 'min'), makeChord(at(3, 5), 'min'), makeChord(at(4, 7), 'min'), makeChord(at(2, 3), 'maj'), makeChord(at(5, 8), 'maj'), makeChord(at(6, 10), 'maj'), makeChord(at(1, 1), 'maj')] });
-    rows.push(secondaryRow(key, sc, [1, 2, 3, 4, 5]));
+    rows.push(...towardRows(key, sc, [1, 2, 3, 4, 5]));
   } else {
     rows.push({ id: 'borrowed', chords: [makeChord(T, 'maj'), makeChord(at(3, 5), 'maj'), makeChord(at(4, 7), 'maj'), makeChord(at(4, 7), '7'), makeChord(at(1, 1), 'maj'), makeChord(at(6, 11), 'dim7')] });
-    rows.push(secondaryRow(key, sc, [2, 3, 5, 6]));
+    rows.push(...towardRows(key, sc, [2, 3, 5, 6]));
   }
   return rows;
 }
@@ -40,10 +40,16 @@ function borrowedChords(key) {
   const all = parallelKeys(key).flatMap(k => [0, 1, 2, 3, 4, 5, 6].map(d => diatonicChord(k, d))).filter(ch => ch.q !== 'dim' && !inKey(ch, key));
   return all.filter((ch, i) => all.findIndex(x => chordSymbol(x) === chordSymbol(ch)) === i).slice(0, 7);
 }
-/** V7 of each degree, labelled by what it leads to (V7/iv), not as a chord of the key (G7 in A minor is not "VII7" here). */
-function secondaryRow(key, sc, degrees) {
-  return { id: 'secondary', chords: degrees.map(d => makeChord(transpose(sc[d], 4, 7), '7')),
-    labels: degrees.map(d => 'V7/' + analyze(diatonicChord(key, d), key).key) };
+/**
+ * The two kinds of chord that lead to each degree: its V7, and the diminished chord a semitone below it. Both
+ * are labelled by what they lead to (V7/iv), not as chords of the key (G7 in A minor is not "VII7" here).
+ */
+function towardRows(key, sc, degrees) {
+  const goal = d => analyze(diatonicChord(key, d), key).key;
+  const below = d => makeChord(transpose(sc[d], 6, 11), 'dim');
+  const led = degrees.filter(d => passingTarget(below(d), key));
+  return [{ id: 'secondary', chords: degrees.map(d => makeChord(transpose(sc[d], 4, 7), '7')), labels: degrees.map(d => 'V7/' + goal(d)) },
+    { id: 'leading', chords: led.map(below), labels: led.map(d => 'vii°/' + goal(d)) }];
 }
 
 function cellInfo(ch, key, tex) {

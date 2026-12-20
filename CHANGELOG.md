@@ -5,6 +5,11 @@
 - Playing patterns: what the choice is for and what it plays now share one line.
 - **+ chord** keeps the last chord in view next to the suggestions; in a short section it used to scroll away.
 - **New song** keeps the key and scale you are in.
+- Suggestions follow a chromatic line in the inner voices: after F♯ and A♯m they offer A♯°, because F♯–E♯ goes on to E.
+- A chord on the same root is suggested when it gains somewhere to go: Gsus4 → G, F → Fm, C → C7. Shades of the same chord (C → Csus4, C/E) still are not.
+- Diminished chords that lead into another chord (E° → F in C) are suggested, resolve where they should, and have a row in the palette.
+- Pop and ballads know the minor iv (F → Fm → C).
+- A suspended dominant stands higher on the stage: it no longer looks almost as calm as the tonic.
 
 ## 0.2.1
 

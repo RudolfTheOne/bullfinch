@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 
 import { parseNote, noteName, pc, midiName } from '../web/engine/pitch.js';
 import { parseChord, chordSymbol, chordTones, makeChord, QUALITIES } from '../web/engine/chords.js';
-import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey, chordScale, allKeys, MODES, MODE_STEPS, makeKey, keyOn, keysOfMode, keyId, keyFromId, relatedModes, relativeMajor, remapMode, colourChord, signature, isTonic, borrowedFrom } from '../web/engine/keys.js';
+import { parseKey, scale, analyze, diatonicChord, keyName, effectiveChord, transposeChord, inKey, chordScale, allKeys, MODES, MODE_STEPS, makeKey, keyOn, keysOfMode, keyId, keyFromId, relatedModes, relativeMajor, remapMode, colourChord, signature, isTonic, borrowedFrom, passingTarget } from '../web/engine/keys.js';
 import { brightness, brightnessToZ, colourScore, colourTerm, positionScore, wInterval, W_CONSTRAINTS, BRIGHTNESS_W } from '../web/engine/brightness.js';
 import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/tension.js';
 import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
 import { phraseState } from '../web/engine/phrase.js';
-import { suggest, suggestReplace } from '../web/engine/suggest.js';
+import { suggest, suggestReplace, turnsOnRoot } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
 import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
@@ -910,4 +910,67 @@ test('user patterns: good ones join the library, bad ones are named and skipped'
   assert.ok(getPattern('my-riff').own && patternsFor('jazz.modal').some(p => p.id === 'my-riff'));
   assert.deepEqual(filterPatterns(PATTERNS, { search: 'mine riff' }).map(p => p.id), ['my-riff']);
   assert.equal(playChord(getPattern('my-grid'), AM, { start: 0, beats: 4 }).length, 12);
+});
+
+// ---------------------------------------------------------------- moves on one root, leading diminished, lines
+/** Suggestions after `prevs` with everything the plugin passes on, the voicings included. */
+function after(genre, keyS, prevs, tex = 0) {
+  const ctx = ctxH(genre, keyS, prevs, null, tex), key = K(keyS);
+  return suggest({ ...ctx, voicings: voiceSequence(prevs.map(s => ({ chord: effectiveChord(C(s), key, tex), tex }))) });
+}
+const namesAfter = (...a) => after(...a).map(r => chordSymbol(r.chord, r.chord.q, { ascii: true }));
+
+test('a chromatic inner line: every next chord is among the suggestions', () => {
+  const song = ['F#', 'A#m', 'A#dim', 'B', 'Bm', 'C#sus4', 'C#7', 'F#'].map(s => chordSymbol(C(s), undefined, { ascii: true }));
+  for (const genre of ['pop.modern', 'pop.ballad']) for (let i = 1; i < song.length; i++) {
+    const names = namesAfter(genre, 'F#', song.slice(0, i));
+    const want = song[i] === 'C#7' ? ['C#', 'C#7'] : [song[i]];   // one suggestion per root: the dominant with or without its 7th
+    assert.ok(want.some(w => names.includes(w)), `${genre} ${song.slice(0, i).join(' ')} → ${song[i]}: ${names}`);
+  }
+  assert.equal(namesAfter('pop.modern', 'F#', ['F#', 'A#m', 'A#°'])[0], 'B', 'the leading diminished chord resolves first');
+  const line = after('pop.modern', 'F#', ['F#', 'A#m']).find(r => r.chord.q === 'dim');
+  assert.equal(line.reason.key, 'reason.line');
+  assert.equal(line.reason.params.line, 'F♯–E♯–E');
+});
+
+test('the same root: a new goal is a move, a shade is not', () => {
+  const key = K('C'), turns = (a, b, k = key) => turnsOnRoot(C(a), C(b), k);
+  for (const [a, b] of [['Gsus4', 'G'], ['Gsus4', 'G7'], ['F', 'Fm'], ['Em', 'Edim'], ['C', 'C7'], ['Am', 'A7'], ['Em', 'E7']]) assert.ok(turns(a, b), `${a} → ${b}`);
+  for (const [a, b] of [['C', 'Csus4'], ['C', 'C/E'], ['C', 'Cadd9'], ['G', 'G7'], ['E7', 'E7sus4'], ['Fm', 'F'], ['Csus2', 'C']]) assert.ok(!turns(a, b), `${a} → ${b}`);
+  assert.ok(turns('Em', 'E', K('Am')), 'the minor v gains its leading tone');
+  for (const { id } of GENRE_FAMILIES.flatMap(f => f.subgenres)) for (const prevs of [['F', 'C'], ['Am', 'F'], ['C', 'Gsus4']]) {
+    const list = after(id, 'C', prevs), root = pc(C(prevs[1]).root);
+    assert.ok(list.filter(r => pc(r.chord.root) === root).length <= 1, `${id} ${prevs}`);
+    for (const r of list) if (pc(r.chord.root) === root && !r.genreMove) assert.ok(r.turn, `${id} ${prevs} → ${chordSymbol(r.chord)}`);
+  }
+});
+
+test('C7 after F → C: not in radio pop, but where the genre likes secondary dominants', () => {
+  for (const tex of [0, 1, 2]) assert.ok(!after('pop.modern', 'C', ['F', 'C'], tex).some(r => pc(r.chord.root) === 0), `tex ${tex}`);
+  for (const id of ['rnb.gospel', 'jazz.standards', 'pop.ballad']) assert.ok(namesAfter(id, 'C', ['F', 'C'], 1).includes('C7'), `${id}: ${namesAfter(id, 'C', ['F', 'C'], 1)}`);
+});
+
+test('the same notes under another name are not a move: Gsus4 → C, not Csus2', () => {
+  for (const { id } of GENRE_FAMILIES.flatMap(f => f.subgenres)) assert.ok(!namesAfter(id, 'C', ['C', 'F', 'Gsus4']).includes('Csus2'), id);
+});
+
+test('diminished: a leading chord becomes °7 in a richer texture, the key\'s own becomes ø7', () => {
+  const q = (s, k, tex) => effectiveChord(C(s), K(k), tex).q;
+  for (const tex of [1, 2]) {
+    assert.equal(q('A#dim', 'F#', tex), 'dim7');
+    assert.equal(q('C#dim', 'C', tex), 'dim7');
+    assert.equal(q('Bdim', 'C', tex), 'm7b5');
+    assert.equal(q('Bdim', 'Am', tex), 'm7b5');
+  }
+  assert.equal(q('A#dim', 'F#', 0), 'dim');
+  assert.equal(chordSymbol(passingTarget(C('Edim'), K('C'))), 'F');
+  assert.equal(passingTarget(C('Bdim'), K('C')), null);
+  assert.equal(analyze(C('Edim'), K('C')).label, 'vii°/IV');
+});
+
+test('tension: a suspended dominant hangs between the tonic and the dominant', () => {
+  const t = (s, k = 'C') => tension(C(s), K(k));
+  assert.ok(t('Gsus4') > t('Am') && t('Gsus4') < t('G'), t('Gsus4'));
+  assert.ok(t('Gsus4', 'Am') < t('G', 'Am'));
+  assert.ok(t('Gsus2') < 0.3, 'a sus2 rests');
 });

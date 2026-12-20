@@ -8,8 +8,8 @@
 // Every suggestion carries one reason (i18n key + params) and a short tag for the stage.
 
 import { pc, mod, noteName, transpose } from './pitch.js';
-import { makeChord, chordsEqual, QUALITIES, chordSymbol, isSus } from './chords.js';
-import { scale, diatonicChord, analyze, effectiveChord, isTonic, makeKey, tonicChord, inKey, familyOf, isModal, colourChord, parallelKeys, borrowedFrom, modeName } from './keys.js';
+import { makeChord, chordsEqual, chordPcs, QUALITIES, chordSymbol, isSus } from './chords.js';
+import { scale, diatonicChord, analyze, effectiveChord, isTonic, makeKey, tonicChord, inKey, familyOf, isModal, colourChord, parallelKeys, borrowedFrom, modeName, passingTarget } from './keys.js';
 import { tension, attraction, tpsDistance, roughness, isDramatic } from './tension.js';
 import { brightness, brightnessToZ } from './brightness.js';
 import { voiceBetween, motionCost } from './voicing.js';
@@ -28,7 +28,7 @@ export function candidatePool(key, beats = 4, profile = null) {
   /** Diatonic triad on degree d over the scale note on degree b (inversions and passing basses). */
   const slash = (d, b) => add(sc[d], tri(d), sc[b]);
   /** Into the next note of the key only: a mode may have no whole tone to fill there. */
-  const passing = root => { const ch = makeChord(root, 'dim7', { beats }); if (passingTarget(ch, key)) out.push(ch); };
+  const passing = (root, q = 'dim7') => { const ch = makeChord(root, q, { beats }); if (passingTarget(ch, key)) out.push(ch); };
   const dominants = degrees => { for (const d of degrees) if (tri(d) !== 'dim') add(transpose(sc[d], 4, 7), '7'); };
   if (familyOf(key) === 'major') {
     add(at(4, 7), '7');            // V7
@@ -43,8 +43,9 @@ export function candidatePool(key, beats = 4, profile = null) {
     add(at(6, 11), 'dim7');        // vii°7 (from the parallel minor)
     add(at(1, 1), '7');            // ♭II7: tritone substitute for V7 (jazz, bossa, neo-soul)
     // Passing diminished sevenths: the bass climbs a semitone through them (gospel, jazz, musical):
-    // ♯i°7 → ii, ♯ii°7 → iii (or I/3), ♯iv°7 → V (or I/5).
-    passing(transpose(T, 0, 1)); passing(transpose(sc[1], 0, 1)); passing(transpose(sc[3], 0, 1));
+    // ♯i°7 → ii, ♯ii°7 → iii (or I/3), ♯iv°7 → V (or I/5), ♯v°7 → vi; iii° → IV is one finger away from iii.
+    for (const d of [0, 1, 3, 4]) passing(transpose(sc[d], 0, 1));
+    passing(sc[2], 'dim'); passing(sc[2]);
     // Secondary dominants V/ii V/iii V/IV V/V V/vi.
     dominants([1, 2, 3, 4, 5]);
     // Inversions and passing basses: the walking bass lines of pop and film (C/E, C/G, F/A, G/B, Dm/F,
@@ -62,6 +63,7 @@ export function candidatePool(key, beats = 4, profile = null) {
     add(at(5, 8), 'min');          // minor chord on ♭6 (Fm in A minor: iv of the relative major, a film shade)
     add(at(1, 1), '7');            // ♭II7: tritone substitute for V7
     passing(transpose(sc[3], 0, 1)); // ♯iv°7: passing from iv up to V (Dm → D♯°7 → E)
+    passing(sc[4], 'dim'); passing(sc[4]); // v° → VI (Em → E° → F)
     add(T, 'sus2'); add(T, 'sus4'); add(at(4, 7), 'sus4'); add(at(5, 8), 'sus2');
     // Secondary dominants V/III V/iv V/V V/VI V/VII (B7 → E7 in A minor is the V of V).
     dominants([2, 3, 5, 6]);
@@ -90,13 +92,38 @@ function motionKind(a, b) {
   return null;
 }
 
-/** Passing diminished seventh (not the key's own vii°7): the chord a semitone above its root, or null. */
-export function passingTarget(ch, key) {
-  if (ch.q !== 'dim7' || ch.bass) return null;
-  const up = mod(pc(ch.root) + 1, 12);
-  if (up === mod(pc(key.tonic), 12)) return null;       // vii°7 → i is the dominant, not a passing chord
-  const d = scale(key).findIndex(n => pc(n) === up);
-  return d > 0 ? diatonicChord(key, d) : null;
+const HANGING = ['sus4', '7sus4', '9sus4'];
+/**
+ * A chord on the same root is a move only when it gains somewhere to go: a suspension resolves (Gsus4 → G),
+ * a chord becomes the dominant or the leading diminished of another (C → C7, Em → E°), the minor v gains its
+ * leading tone, IV darkens to iv. Anything else (C → Csus4, C/E, Cadd9) is a shade of the same chord.
+ */
+export function turnsOnRoot(prev, cand, key, an = analyze(cand, key)) {
+  if (pc(prev.root) !== pc(cand.root) || cand.bass || isSus(cand.q)) return false;
+  if (HANGING.includes(prev.q)) return an.kind === 'diatonic';
+  const before = analyze(prev, key);
+  if (an.kind === 'secondary') return before.key !== an.key;
+  if (passingTarget(cand, key)) return !passingTarget(prev, key);
+  return (before.key === 'IV' && an.key === 'iv') || (before.key === 'v' && an.key === 'V' && an.diatonic);
+}
+
+/**
+ * The longest chromatic line that ends on a note of `voicing`: a voice that has moved by semitones in one
+ * direction through the voicings before it (F♯–E♯–E). Two semitones in a row never happen inside a scale,
+ * so three notes already stand out. Returns { notes, held } or null; held = nothing else moves in the last step.
+ */
+export function chromaticLine(voicing, before = []) {
+  let best = null;
+  const last = before[before.length - 1];
+  if (!last) return null;
+  for (const note of voicing.upper) for (const step of [-1, 1]) {
+    const notes = [note];
+    for (let i = before.length - 1; i >= 0 && before[i].upper.includes(notes[0] - step); i--) notes.unshift(notes[0] - step);
+    if (notes.length < 3 || (best && best.notes.length >= notes.length)) continue;
+    const others = voicing.notes.filter(n => n !== note);
+    best = { notes, held: others.every(n => last.notes.includes(n)) };
+  }
+  return best;
 }
 /** Tritone substitute ♭II7: a dominant seventh a semitone above the tonic, sliding down into it. */
 export function isTritoneSub(ch, key) {
@@ -126,7 +153,7 @@ export function degreeWeight(cand, key, profile, an = analyze(cand, key)) {
 }
 
 const COLOUR_WEIGHT = 1.3;
-function genrePrior(cand, eff, key, profile, prev) {
+function genrePrior(cand, eff, key, profile, prev, turn) {
   const an = analyze(cand, key);
   let p = degreeWeight(cand, key, profile, an);
   // The genre's tables know only major and minor, so they say too little about the chord that makes the mode.
@@ -141,7 +168,7 @@ function genrePrior(cand, eff, key, profile, prev) {
   if (cand.bass) p *= profile.inversion ?? 1;
   if (passingTarget(cand, key)) p *= profile.passing ?? 0.3;
   if (isTritoneSub(cand, key)) p *= profile.tritoneSub ?? 0.25;
-  if (prev) { const mk = motionKind(prev, cand); if (mk) p *= profile.motion?.[mk] ?? 1; }
+  if (prev && !turn) { const mk = motionKind(prev, cand); if (mk) p *= profile.motion?.[mk] ?? 1; }
   const adv = profile.adventure ?? 0.3;
   // A few chords from outside are enough to lose a mode: the ear goes back to plain major or minor.
   if (isModal(key) && !an.diatonic) p *= 0.6;
@@ -181,8 +208,9 @@ export function phraseFactor(position, { t, tonic, an, nextE }) {
 
 /**
  * Score candidates in context.
- * ctx = { key, profile, sectionTex, prev, prevVoicing, next, nextVoicing, nextKey, prev2, position }
+ * ctx = { key, profile, sectionTex, prev, prevVoicing, next, nextVoicing, nextKey, prev2, position, voicings }
  * prev / next / prev2 are written chords (or null); prev2 is the chord before prev (ping-pong check);
+ * voicings are the last few up to prev (for a chromatic line);
  * position places the candidate in the section (see phraseFactor). Returns sorted [{ chord, eff, voicing, score, reason, tag, ... }].
  */
 export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.beatsPerChord ?? 4, ctx.profile)) {
@@ -209,6 +237,10 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     : isTritoneSub(ctx.prev, key) ? home
     : prevPass ? analyze(prevPass, key).key
     : null;
+  // A chord that names its goal, or hangs on a fourth, asks for an answer however close to home it lies.
+  const hanging = !!ctx.prev && HANGING.includes(ctx.prev.q);
+  const asks = !!prevPass || hanging || tPrev >= 0.45;
+  const prevPcs = prevE ? chordPcs({ ...prevE, bass: null }).sort().join() : null;
   for (const cand of pool) {
     const e = effectiveChord(cand, key, sectionTex);
     const sym = chordSymbol(e);
@@ -216,7 +248,9 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     seen.add(sym);
     const v = voiceBetween(e, e.texLevel, ctx.prevVoicing, ctx.nextVoicing, reg);
     const t = tension(e, key);
-    const { prior, an } = genrePrior(cand, e, key, profile, ctx.prev);
+    const turn = !!ctx.prev && turnsOnRoot(ctx.prev, cand, key);
+    const { prior, an } = genrePrior(cand, e, key, profile, ctx.prev, turn);
+    const answers = !cand.bass && (hanging ? turn : !!prevPass && an.key === dominantGoal);
     let s = 0;
     // 1. Voice leading in and out.
     const vlIn = ctx.prevVoicing ? motionCost(ctx.prevVoicing, v) : 0;
@@ -228,7 +262,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
       dIn = tpsDistance(prevE, cand, key).delta;
       sDist = dIn === 0 ? 0.05 : Math.exp(-Math.max(0, dIn - 4) / 7);
       att = attraction(prevE, cand, key); // resolution is judged on the chord's core, not its colour tones
-      sRes = tPrev >= 0.45 ? Math.min(1, att / 2.2) * (t < 0.3 ? 1 : 0.5) : Math.min(1, att / 3) * 0.6;
+      sRes = asks ? Math.min(1, att / 2.2) * (t < 0.3 || answers ? 1 : 0.5) : Math.min(1, att / 3) * 0.6;
     } else {
       sDist = isTonic(e, key) ? 1 : Math.exp(-tension(e, key) * 2);
     }
@@ -242,7 +276,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     s *= prior;
     // After a strongly unstable chord the ear expects an answer (Lerdahl attraction): as much as the genre
     // cares about resolution (techno hardly).
-    if (tPrev >= 0.45) { const g = Math.min(1, cw.res); s *= (1 - 0.45 * g) + 0.9 * g * sRes; }
+    if (asks) { const g = Math.min(1, cw.res); s *= (1 - 0.45 * g) + 0.9 * g * sRes; }
     // Function steps of the genre: ii → V is not V → ii.
     const fc = fnOf(cand, key, an);
     if (prevFn) s *= fnStep(prevFn, fc, profile);
@@ -256,10 +290,14 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     if (idm) s *= 1 + IDIOM_CAP * idm.value;
     // A dominant names its goal: V (and vii°) the tonic, V/x the chord x. Attraction alone hardly
     // separates E7 → Am7 from E7 → Cmaj7, because it counts steps, not function.
-    if (dominantGoal && an.key === dominantGoal && !cand.bass) s *= 1 + 0.3 * Math.min(1.5, domPull);
+    if ((dominantGoal && an.key === dominantGoal && !cand.bass) || (answers && hanging)) s *= 1 + 0.3 * Math.min(1.5, domPull);
     // Sus chords are colour variants of a function, not moves of their own.
-    if (isSus(cand.q)) s *= 0.6;
-    if (prevE && chordsEqual(prevE, e)) s *= 0.12 * (profile.motion?.static ?? 1);
+    // One that a chromatic line runs into while its fourth is held over (F → Fm → Gsus4) is closer to a move.
+    const fourth = mod(pc(cand.root) + 5, 12), line = chromaticLine(v, ctx.voicings);
+    if (isSus(cand.q)) s *= line && HANGING.includes(cand.q) && ctx.prevVoicing?.upper.some(n => mod(n, 12) === fourth && v.upper.includes(n)) ? 0.75 : 0.6;
+    // The same notes under another name (Gsus4 and Csus2) are the same chord too.
+    const same = !!prevE && !cand.bass && chordPcs(e).sort().join() === prevPcs;
+    if (prevE && (same || chordsEqual(prevE, e))) s *= 0.12 * (profile.motion?.static ?? 1);
     // Same chord over another bass (C → C/E): a walk of the bass, not a change of harmony.
     else if (prevE && sameHarmony(prevE, e)) s *= 0.35;
     if (nextE && chordsEqual(nextE, e)) s *= 0.3;
@@ -293,12 +331,16 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     // Place in the phrase (4-bar groups): see phraseFactor.
     const pf = phraseFactor(ctx.position, { t, tonic: isTonic(e, key), an, nextE });
     s *= 1 + (pf.k - 1) * (profile.cadence ?? 1);
+    if (line) s *= 1 + LINE_BONUS * Math.min(2, line.notes.length - 2) * Math.min(1, cw.res);
     const rough = roughness(v.notes) / v.notes.length;
     if (rough > 0.9) s *= 0.85;
     const b = brightness(e, key);
     res.push({ chord: cand, eff: e, voicing: v, raw: s, tension: t, brightness: b, z: brightnessToZ(b, key),
       dramatic: isDramatic(e, key, e.q, t), analysis: an, att, attOut, dIn, vlIn, stepIn, stepOut, phrase: pf.role,
-      passing: pass, tritoneSub: isTritoneSub(cand, key), idiom: isRealIdiom(idm) ? idm : null });
+      passing: pass, tritoneSub: isTritoneSub(cand, key), idiom: isRealIdiom(idm) ? idm : null,
+      turn, same, line,
+      // A cautious genre follows the line, but not into a dominant seventh of another chord (C–Cmaj7–C7).
+      oneFinger: !!line?.held && cw.res >= 0.5 && (an.kind !== 'secondary' || (profile.adventure ?? 0.3) >= 0.25) });
   }
   // The best real idiom continuation is lifted to just below the top, never above a chord that wins
   // on its own score.
@@ -308,6 +350,8 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     lifted.raw = Math.max(lifted.raw, top * (0.8 + 0.15 * lifted.idiom.value));
     lifted.genreMove = true;
   }
+  // One finger along a chromatic line, to a chord that gains a goal: worth hearing however far from the key.
+  for (const r of res) if (r.turn && r.oneFinger) r.raw = Math.max(r.raw, top * 0.5);
   const max = Math.max(...res.map(r => r.raw), 1e-9);
   res.forEach(r => { r.score = r.raw / max; });
   res.sort((a, b) => b.score - a.score);
@@ -315,6 +359,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
   return res;
 }
 
+const LINE_BONUS = 0.25;
 const sameHarmony = (a, b) => pc(a.root) === pc(b.root) && a.q === b.q;
 /** Same place for the ping-pong check: the same root, in any quality (F → C → Fm, F → C → Fsus2), over any bass. */
 const sameRoot = (a, b) => pc(a.root) === pc(b.root);
@@ -349,12 +394,16 @@ function pickVaried(all, ctx, count) {
   const prevE = ctx.prev ? effectiveChord(ctx.prev, key, ctx.sectionTex ?? 1) : null;
   const zPrev = prevE ? brightnessToZ(brightness(prevE, key), key) : brightnessToZ(brightness(tonicChord(key), key), key);
   const tPrev = prevE ? tension(prevE, key) : 0;
+  const adv = ctx.profile?.adventure ?? 0.3;
+  // Out of the key it has to be the genre's own move, one finger along a chromatic line, or a bold but fitting turn.
+  const turns = r => r.turn && (r.analysis.kind === 'diatonic' ? r.score >= SLOT_FLOOR
+    : !!r.idiom || r.oneFinger || (adv >= 0.25 && r.score >= BOLD_FLOOR));
   // Each root is represented by its best variant only: a slot must not take Gsus4 and so shut out G,
   // the second best chord overall.
   const reps = [], seenRoot = new Set();
   // The previous chord's own root is not a move either (C → Csus4, E7 → E7sus4, C → C/E): those
   // colour variants stay in the palette. A genre's own step there is a move (F → Fm → C).
-  const eligible = all.filter(r => !(ctx.prev && pc(r.eff.root) === pc(ctx.prev.root) && !r.genreMove)
+  const eligible = all.filter(r => !r.same && !(ctx.prev && pc(r.eff.root) === pc(ctx.prev.root) && !r.genreMove && !turns(r))
     // Nor the next chord's root, except a sus that resolves into it (C7 or Am7/G before Cmaj7 / Am7 do not move).
     && !(ctx.next && pc(r.eff.root) === pc(ctx.next.root) && !isSus(r.eff.q)));
   for (const r of eligible) {
@@ -364,6 +413,9 @@ function pickVaried(all, ctx, count) {
   }
   all = reps;
   const picked = [], groups = new Set();
+  // One place at most for a chord that turns on the root it stands on.
+  const turn = all.find(r => r.turn && turns(r));
+  const room = () => count - (turn && !picked.includes(turn) ? 1 : 0);
   let sus = 0, inv = 0;
   const ok = r => !groups.has(rootGroup(r)) && !(isSus(r.eff.q) && sus >= 1) && !(r.chord.bass && inv >= 1);
   // The stage tag names the direction a slot was picked for (the panel keeps the full reason).
@@ -381,13 +433,12 @@ function pickVaried(all, ctx, count) {
   if (first) take(first, 'natural');
   // The genre's classic move comes right after the natural one.
   const genreMove = all.find(r => r.idiom && ok(r) && r.score >= SLOT_FLOOR);
-  if (genreMove && picked.length < count) take(genreMove, 'idiom');
+  if (genreMove && picked.length < room()) take(genreMove, 'idiom');
   // In a mode, then the chord that makes it.
   const colour = colourChord(key), own = colour && eligible.find(r => pc(r.chord.root) === pc(colour.root) && r.analysis.diatonic && ok(r));
-  if (own && picked.length < count) take(own, 'colour');
-  const adv = ctx.profile?.adventure ?? 0.3;
+  if (own && picked.length < room()) take(own, 'colour');
   for (const slot of ['light', 'shadow', 'lift', 'bold']) {
-    if (picked.length >= count) break;
+    if (picked.length >= room()) break;
     if (slot === 'bold' && adv < 0.25) continue;
     // Outside the key only in the "bold" slot, unless the chord fits well on its own.
     const r = all.find(r => r.score >= (slot === 'bold' ? BOLD_FLOOR : SLOT_FLOOR) && ok(r) && directions(r, zPrev, tPrev)[slot]
@@ -398,9 +449,10 @@ function pickVaried(all, ctx, count) {
   const inKeyOrStrong = r => r.analysis.kind === 'diatonic' || r.score >= OUT_FLOOR;
   // Fillers: the best acceptable variant of a root not used yet (E/G♯ out of the key must not hide Em7).
   for (const r of eligible) {
-    if (picked.length >= count) break;
+    if (picked.length >= room()) break;
     if (ok(r) && r.score >= FILL_FLOOR && inKeyOrStrong(r)) take(r, 'more');
   }
+  if (turn && ok(turn)) take(turn, 'turn');
   // At least MIN_COUNT, from the best of the rest.
   for (const r of eligible) {
     if (picked.length >= Math.min(count, MIN_COUNT)) break;
@@ -471,6 +523,12 @@ function explain(r, ctx, prevE, nextE, tPrev) {
     reason = MODE_IDIOMS[key.mode]?.includes(r.idiom.idiom) ? 'modeIdiom' : 'idiom'; tag = reason;
     params.idiom = r.idiom.idiom.name; params.seq = idiomChords(r.idiom.idiom, key, r.idiom.start).map(c => chordSymbol(c)).join('–');
   }
+  else if (r.line) {
+    reason = 'line'; tag = 'line';
+    const chords = [...(ctx.history ?? []).map(c => effectiveChord(c, key, ctx.sectionTex ?? 1)), r.eff].slice(-r.line.notes.length);
+    params.line = r.line.notes.map((m, i) => chords[i] && spellPc(mod(m, 12), chords[i])).filter(Boolean).join('–');
+  }
+  else if (r.turn && isSus(ctx.prev.q)) { reason = 'settles'; tag = 'resolution'; }
   else if (isColour(r, key)) { reason = 'modeColour'; tag = 'modeColour'; params.mode = modeName(key.mode); }
   else if (r.passing) { reason = 'passingDim'; tag = 'bass'; params.target = chordSymbol(effectiveChord(r.passing, key, ctx.sectionTex ?? 1)); }
   else if (r.tritoneSub) { reason = 'tritoneSub'; tag = 'tension'; }

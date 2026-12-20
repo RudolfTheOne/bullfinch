@@ -143,7 +143,7 @@ const STRINGS = {
   'pal.grid': 'Grid', 'pal.circle': 'Circle of fifths', 'pal.insert': 'Click = insert after {chord}', 'pal.insertEnd': 'Click = add at the end of the section',
   'pal.replace': 'Click = put it in place of {chord}',
   'pal.row.diatonic': 'In key', 'pal.row.seventh': 'Sevenths', 'pal.row.colour': 'Sus / add9',
-  'pal.row.borrowed': 'Borrowed', 'pal.row.secondary': 'Secondary dominants',
+  'pal.row.borrowed': 'Borrowed', 'pal.row.secondary': 'Secondary dominants', 'pal.row.leading': 'Leading diminished',
   'pal.circleTip': 'Outer ring = major chord on that root, inner ring = minor. The same click always gives the same chord.',
 
   'mod.title': 'Modulate into {section}', 'mod.from': 'from {key} ({prev})', 'mod.first': 'This is the first section: only a key change is possible.',
@@ -192,6 +192,8 @@ const STRINGS = {
   'tag.idiom': 'genre move',
   'reason.passingDim': '{chord} is a passing diminished chord: the bass climbs a semitone into {target}.',
   'reason.tritoneSub': '{chord} stands in for the dominant (tritone substitute): the bass slides a semitone down to {home}.',
+  'reason.line': '{chord} carries a line on by semitones: {line}.', 'tag.line': 'line',
+  'reason.settles': '{chord} settles the suspension of {prev}.',
   'reason.keeps': '{glyph} Holds {notes}.',
   'tag.resolution': 'resolution', 'tag.deceptive': 'deceptive', 'tag.secondary': 'secondary', 'tag.borrowed': 'borrowed',
   'tag.leads': 'leads on', 'tag.suspended': 'suspended', 'tag.home': 'tonic', 'tag.tension': 'tension',

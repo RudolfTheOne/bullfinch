@@ -213,10 +213,25 @@ export function analyze(ch, key) {
   if (kind === 'chromatic' && key.mode !== 'minor'
       && parallelKeys(key).some(par => chordPcs(ch).every(p => scalePcs(par).includes(p)))) kind = 'borrowed';
   // Secondary dominants read "V7/vi": the quality goes on the V, before the slash.
-  const label = kind === 'secondary'
+  // So does a diminished chord on a step of the scale: E° in C is vii°/IV.
+  const leads = /^[b#]/.test(base) ? null : passingTarget(ch, key);
+  const label = leads ? 'vii°' + (ch.q === 'dim7' ? '7/' : '/') + analyze(leads, key).key
+    : kind === 'secondary'
     ? vocab.replace(/^V/, 'V' + withInversion(romanQualitySuffix(ch.q), ch)).replace(/\/(b|#)/, (m, a) => '/' + (a === 'b' ? '♭' : '♯'))
     : base.replace(/^b/, '♭').replace(/^#/, '♯').replace(/°$/, ch.q === 'm7b5' ? '' : '°') + withInversion(romanQualitySuffix(ch.q), ch);   // half-diminished: "iiø7", not "ii°ø7"
   return { key: vocab, label, kind, diatonic };
+}
+
+/**
+ * Diminished chord that leads up a semitone into a chord of the key other than the tonic (C♯°7 → Dm, and
+ * E° → F in C: the top of C7): that chord, or null. The key's own diminished chords are not passing.
+ */
+export function passingTarget(ch, key) {
+  if (!['dim', 'dim7'].includes(ch.q) || ch.bass || (ch.q === 'dim' && inKey(ch, key))) return null;
+  const up = mod(pc(ch.root) + 1, 12);
+  if (up === pc(key.tonic)) return null;       // vii°7 → i is the dominant, not a passing chord
+  const d = scale(key).findIndex(n => pc(n) === up);
+  return d > 0 ? diatonicChord(key, d) : null;
 }
 
 function romanQualitySuffix(q) {
@@ -256,7 +271,7 @@ export function texturedQuality(ch, key, tex) {
   const isV = r === mod(pc(key.tonic) + 7, 12);
   if (q === 'maj') q = has(11, nat) ? 'maj7' : has(10) && isV ? '7' : has(2) ? 'add9' : 'maj';
   else if (q === 'min') q = has(10, nat) ? 'm7' : has(2) ? 'madd9' : 'min';
-  else if (q === 'dim') q = has(10, nat) ? 'm7b5' : 'dim7';
+  else if (q === 'dim') q = has(10, nat) && !passingTarget(ch, key) ? 'm7b5' : 'dim7';
   else if (q === 'sus4') q = has(10) ? '7sus4' : 'sus4';
   if (tex < 2) return q;
   // Step 2: ethereal.

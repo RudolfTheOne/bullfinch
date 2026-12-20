@@ -39,7 +39,8 @@ export function contextAfter(sel) {
   }
   // Place in the phrase: inserting makes the section grow, so its length is not fixed (no `total`).
   const position = { start, beats: prof().beatsPerChord || 4 };
-  return { key: s.key, profile: prof(), sectionTex: s.texture, prev, prevVoicing: prevV, next, nextVoicing: nextV, nextKey, prev2, history, position };
+  const voicings = v.body.slice(0, sel ? sel.idx + 1 : undefined).slice(-4);
+  return { key: s.key, profile: prof(), sectionTex: s.texture, prev, prevVoicing: prevV, next, nextVoicing: nextV, nextKey, prev2, history, position, voicings };
 }
 
 /** What follows the end of the section: the next section's first chord. Null at the song end. */
@@ -73,7 +74,7 @@ export function computeSuggestions() {
     const prev2 = list[S.sel.idx - 2] || null;
     const history = list.slice(Math.max(0, S.sel.idx - 4), S.sel.idx);
     const position = { start: list.slice(0, S.sel.idx).reduce((a, c) => a + c.beats, 0), beats: list[S.sel.idx].beats, total: list.reduce((a, c) => a + c.beats, 0) };
-    S.repCtx = { key: s.key, profile: prof(), sectionTex: s.texture, prev, next, nextKey, prevVoicing: prevV, nextVoicing: nextV, prev2, history, position };
+    S.repCtx = { key: s.key, profile: prof(), sectionTex: s.texture, prev, next, nextKey, prevVoicing: prevV, nextVoicing: nextV, prev2, history, position, voicings: v.body.slice(Math.max(0, S.sel.idx - 4), S.sel.idx) };
     rated.replace = scoreCandidates(S.repCtx);
     S.replaceList = decorate(suggestReplace(S.repCtx, { count: 9, all: rated.replace }));
   } else { S.replaceList = []; S.repCtx = null; }
