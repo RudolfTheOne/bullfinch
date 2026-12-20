@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Playing patterns: what the choice is for and what it plays now share one line.
 - **+ chord** keeps the last chord in view next to the suggestions; in a short section it used to scroll away.
