@@ -9,7 +9,7 @@ import { brightness, brightnessToZ, colourScore, colourTerm, positionScore, wInt
 import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/tension.js';
 import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
 import { phraseState } from '../web/engine/phrase.js';
-import { suggest, suggestReplace, turnsOnRoot } from '../web/engine/suggest.js';
+import { suggest, suggestReplace, turnsOnRoot, chromaticLine } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
 import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
@@ -931,6 +931,19 @@ test('a chromatic inner line: every next chord is among the suggestions', () => 
   const line = after('pop.modern', 'F#', ['F#', 'A#m']).find(r => r.chord.q === 'dim');
   assert.equal(line.reason.key, 'reason.line');
   assert.equal(line.reason.params.line, 'F♯–E♯–E');
+  const goal = after('pop.modern', 'F#', ['F#', 'A#m', 'A#dim'])[0];
+  assert.equal(goal.reason.key, 'reason.arrivesLine');
+  assert.equal(goal.reason.params.line, 'F♯–E♯–E–D♯');
+});
+
+test('chromatic line: one moving finger comes before other lines, the notes are named without a history too', () => {
+  const v = (...upper) => ({ bass: 40, upper, notes: [40, ...upper] });
+  // Both 73–72–71 and 72–71–70 end here; only in the second does nothing else move.
+  assert.deepEqual(chromaticLine(v(71, 70), [v(73, 72), v(72, 71)]), { notes: [72, 71, 70], held: true });
+  assert.equal(chromaticLine(v(60, 64), [v(60, 65), v(60, 65)]), null);
+  const { history, ...ctx } = ctxH('pop.modern', 'F#', ['F#', 'A#m'], null, 0);
+  const voicings = voiceSequence(['F#', 'A#m'].map(s => ({ chord: C(s), tex: 0 })));
+  assert.equal(suggest({ ...ctx, voicings }).find(r => r.chord.q === 'dim').reason.params.line, 'F♯–E♯–E');
 });
 
 test('the same root: a new goal is a move, a shade is not', () => {

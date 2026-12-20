@@ -108,9 +108,10 @@ export function turnsOnRoot(prev, cand, key, an = analyze(cand, key)) {
 }
 
 /**
- * The longest chromatic line that ends on a note of `voicing`: a voice that has moved by semitones in one
+ * The clearest chromatic line that ends on a note of `voicing`: a voice that has moved by semitones in one
  * direction through the voicings before it (F♯–E♯–E). Two semitones in a row never happen inside a scale,
- * so three notes already stand out. Returns { notes, held } or null; held = nothing else moves in the last step.
+ * so three notes already stand out. Returns { notes, held } or null; held = nothing else moves in the last step,
+ * and such a line comes before a longer one among other moving voices.
  */
 export function chromaticLine(voicing, before = []) {
   let best = null;
@@ -119,9 +120,9 @@ export function chromaticLine(voicing, before = []) {
   for (const note of voicing.upper) for (const step of [-1, 1]) {
     const notes = [note];
     for (let i = before.length - 1; i >= 0 && before[i].upper.includes(notes[0] - step); i--) notes.unshift(notes[0] - step);
-    if (notes.length < 3 || (best && best.notes.length >= notes.length)) continue;
-    const others = voicing.notes.filter(n => n !== note);
-    best = { notes, held: others.every(n => last.notes.includes(n)) };
+    if (notes.length < 3) continue;
+    const held = voicing.notes.every(n => n === note || last.notes.includes(n));
+    if (!best || held > best.held || (held === best.held && notes.length > best.notes.length)) best = { notes, held };
   }
   return best;
 }
@@ -219,7 +220,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
   const cw = { vl: 1, dist: 1, res: 1, out: 1, ...(profile.core || {}) };
   const domPull = profile.dominantPull ?? 1;
   const idioms = [...(MODE_IDIOMS[key.mode] ?? []), ...(profile.idioms ?? [])];
-  const history = ctx.history?.length ? ctx.history : [ctx.prev2, ctx.prev].filter(Boolean);
+  const history = historyOf(ctx);
   const prevFn = ctx.prev ? fnOf(ctx.prev, key) : null;
   const nextFn = ctx.next ? fnOf(ctx.next, ctx.nextKey || key) : null;
   const prevE = ctx.prev ? effectiveChord(ctx.prev, key, sectionTex) : null;
@@ -338,7 +339,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     res.push({ chord: cand, eff: e, voicing: v, raw: s, tension: t, brightness: b, z: brightnessToZ(b, key),
       dramatic: isDramatic(e, key, e.q, t), analysis: an, att, attOut, dIn, vlIn, stepIn, stepOut, phrase: pf.role,
       passing: pass, tritoneSub: isTritoneSub(cand, key), idiom: isRealIdiom(idm) ? idm : null,
-      turn, same, line,
+      turn, same, line, arrives: !!dominantGoal && dominantGoal !== home && an.key === dominantGoal && !cand.bass,
       // A cautious genre follows the line, but not into a dominant seventh of another chord (C–Cmaj7–C7).
       oneFinger: !!line?.held && cw.res >= 0.5 && (an.kind !== 'secondary' || (profile.adventure ?? 0.3) >= 0.25) });
   }
@@ -360,6 +361,8 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
 }
 
 const LINE_BONUS = 0.25;
+/** The last chords up to prev, oldest first. */
+const historyOf = ctx => (ctx.history?.length ? ctx.history : [ctx.prev2, ctx.prev].filter(Boolean));
 const sameHarmony = (a, b) => pc(a.root) === pc(b.root) && a.q === b.q;
 /** Same place for the ping-pong check: the same root, in any quality (F → C → Fm, F → C → Fsus2), over any bass. */
 const sameRoot = (a, b) => pc(a.root) === pc(b.root);
@@ -515,6 +518,11 @@ function explain(r, ctx, prevE, nextE, tPrev) {
   const an = r.analysis;
   // A secondary dominant on the tonic (C7 = V7/IV in C) is never "home", however low its tension.
   const isT = isTonic(r.eff, key) || (r.eff.root.l === key.tonic.l && r.eff.root.a === key.tonic.a && !r.eff.bass && r.tension < 0.15 && an.kind !== 'secondary');
+  if (r.line) {
+    const chords = [...historyOf(ctx).map(c => effectiveChord(c, key, ctx.sectionTex ?? 1)), r.eff].slice(-r.line.notes.length);
+    const notes = r.line.notes.slice(-chords.length);
+    params.line = notes.map((m, i) => spellPc(mod(m, 12), chords[i])).filter(Boolean).join('–');
+  }
   let reason, tag;
   const prevAn = prevE ? analyze(prevE, key) : null;
   if (prevAn && prevAn.key === 'V' && ['vi', 'VI', 'bVI'].includes(an.key)) { reason = 'deceptive'; tag = 'deceptive'; }
@@ -523,11 +531,8 @@ function explain(r, ctx, prevE, nextE, tPrev) {
     reason = MODE_IDIOMS[key.mode]?.includes(r.idiom.idiom) ? 'modeIdiom' : 'idiom'; tag = reason;
     params.idiom = r.idiom.idiom.name; params.seq = idiomChords(r.idiom.idiom, key, r.idiom.start).map(c => chordSymbol(c)).join('–');
   }
-  else if (r.line) {
-    reason = 'line'; tag = 'line';
-    const chords = [...(ctx.history ?? []).map(c => effectiveChord(c, key, ctx.sectionTex ?? 1)), r.eff].slice(-r.line.notes.length);
-    params.line = r.line.notes.map((m, i) => chords[i] && spellPc(mod(m, 12), chords[i])).filter(Boolean).join('–');
-  }
+  else if (r.arrives) { reason = r.line ? 'arrivesLine' : 'arrives'; tag = 'resolution'; }
+  else if (r.line) { reason = 'line'; tag = 'line'; }
   else if (r.turn && isSus(ctx.prev.q)) { reason = 'settles'; tag = 'resolution'; }
   else if (isColour(r, key)) { reason = 'modeColour'; tag = 'modeColour'; params.mode = modeName(key.mode); }
   else if (r.passing) { reason = 'passingDim'; tag = 'bass'; params.target = chordSymbol(effectiveChord(r.passing, key, ctx.sectionTex ?? 1)); }

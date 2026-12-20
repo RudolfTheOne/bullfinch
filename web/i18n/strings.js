@@ -193,6 +193,7 @@ const STRINGS = {
   'reason.passingDim': '{chord} is a passing diminished chord: the bass climbs a semitone into {target}.',
   'reason.tritoneSub': '{chord} stands in for the dominant (tritone substitute): the bass slides a semitone down to {home}.',
   'reason.line': '{chord} carries a line on by semitones: {line}.', 'tag.line': 'line',
+  'reason.arrives': '{chord} is where {prev} was leading.', 'reason.arrivesLine': '{chord} is where {prev} was leading, and the line goes on: {line}.',
   'reason.settles': '{chord} settles the suspension of {prev}.',
   'reason.keeps': '{glyph} Holds {notes}.',
   'tag.resolution': 'resolution', 'tag.deceptive': 'deceptive', 'tag.secondary': 'secondary', 'tag.borrowed': 'borrowed',
