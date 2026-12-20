@@ -115,6 +115,20 @@ export async function run(cc) {
     click(document.querySelector('#stage [data-act="append"]'));
     ok('append marker', S.ghostsOpen && S.edMode === 'insert' && !S.sel && document.querySelectorAll('#stage .ghost').length >= 3);
 
+    // The last chord and every suggestion after it are in view together, in a short and in a long section.
+    {
+      const section = S.song.sections[S.si], all = section.chords, box = $('#stageScroll').getBoundingClientRect();
+      const inView = el => { const r = el.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right; };
+      for (const [chords, zoom] of [[all.slice(0, 1), null], [all, 56]]) {
+        section.chords = chords; S.zoom = zoom; S.sel = null; S.ghostsOpen = false; cc.render();
+        click(document.querySelector('#stage [data-act="append"]'));
+        const last = [...document.querySelectorAll(`#stage .gem[data-idx="${chords.length - 1}"], #stage [data-act="chord"][data-idx="${chords.length - 1}"]`)];
+        const ghosts = [...document.querySelectorAll('#stage .ghost > circle')];
+        ok(`"+ chord" after ${chords.length}: the last chord stays in view`, last.length && last.every(inView) && ghosts.length >= 3 && ghosts.every(inView), 'scrolled by ' + $('#stageScroll').scrollLeft);
+      }
+      section.chords = all; S.zoom = null;
+    }
+
     S.sel = null; cc.render();
     ok('roll shows the section', document.querySelectorAll('#roll .roll-chord').length === S.viewModel.body.length);
 

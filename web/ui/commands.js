@@ -12,7 +12,7 @@ import { MAX_SECTION_BEATS, cloneSong, fromJSON, insertChord, partList, removeCh
 import { commit, storedColors } from './edits.js';
 import { auditionInContext, cancelHover, playSteps } from './listening.js';
 import { $, S, following, host, prof, sec } from './state.js';
-import { render, renderMain, renderSide } from './view.js';
+import { render, renderMain, renderSide, showBranches } from './view.js';
 
 export function selectChord(part, idx, { audition = true } = {}) {
   part = part === 'body' ? 'body' : Number(part);
@@ -46,9 +46,9 @@ export function markHover() {
   document.querySelectorAll('#chordPop [data-alt], #sidePanel [data-sug]').forEach(el => el.classList.toggle('hover', +(el.dataset.alt ?? el.dataset.sug) === S.hoverGhost));
 }
 
-export function setEdMode(mode) { S.edMode = mode; S.ghostsOpen = true; S.hoverGhost = null; render(); }
+export function setEdMode(mode) { S.edMode = mode; S.ghostsOpen = true; S.hoverGhost = null; render(); showBranches(); }
 
-export function openAppend() { S.sel = null; S.edMode = 'insert'; S.ghostsOpen = true; S.hoverGhost = null; render(); requestAnimationFrame(() => { const sc = $('#stageScroll'); sc.scrollLeft = sc.scrollWidth; }); }
+export function openAppend() { S.sel = null; S.edMode = 'insert'; S.ghostsOpen = true; S.hoverGhost = null; render(); showBranches(); }
 
 export function closeGhosts() { S.ghostsOpen = false; S.hoverGhost = null; S.sel = null; render(); }
 
@@ -67,7 +67,7 @@ export function insertSuggestion(r) {
   const v = voiceSong(S.song)[S.si];
   const vo = v.body[S.sel.idx];
   if (vo) host.audition(vo.notes);
-  scrollToSel();
+  showBranches();
 }
 
 export function totalBeats(s) { return s.chords.reduce((a, c) => a + c.beats, 0); }

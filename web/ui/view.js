@@ -78,15 +78,30 @@ export function renderHeader() {
 
 function geometryFor(view) {
   const scroll = $('#stageScroll');
-  const rightPad = view.nextPort ? 185 : 150;
-  const avail = (scroll?.clientWidth || 1000) - GEO.ox - GEO.dxz - rightPad - (view.prevPort ? 70 : 0);
-  const total = Math.max(view.totalBeats + (S.ghostsOpen && !(S.sel && S.edMode === 'replace') ? (prof().beatsPerChord || 4) + 2 : 0), 8);
-  const ppb = S.zoom ?? Math.max(8, Math.min(56, avail / total));   // without a zoom the whole section fits
   const inserting = S.ghostsOpen && !(S.sel && S.edMode === 'replace');
-  const extra = inserting ? slotSpan(prof().beatsPerChord || 4, ppb) * ppb + 80 : 0;
+  const after = inserting ? findNode(view, S.sel) : null;
+  const from = after ? after.startBeat + after.beats : view.totalBeats;
+  const rightPad = inserting && from >= view.totalBeats ? 24 : view.nextPort ? 185 : 150;
+  const avail = (scroll?.clientWidth || 1000) - GEO.ox - GEO.dxz - rightPad - (view.prevPort ? 70 : 0);
+  const total = Math.max(view.totalBeats + (inserting ? (prof().beatsPerChord || 4) + 2 : 0), 8);
+  const ppb = S.zoom ?? Math.max(8, Math.min(56, avail / total));   // without a zoom the whole section fits
+  const slot = inserting ? slotSpan(prof().beatsPerChord || 4, ppb) : 0;
+  const extra = (Math.max(view.totalBeats + slot, 8) - Math.max(view.totalBeats, 8)) * ppb;
   const build = height => makeGeometry({ ppb, totalBeats: view.totalBeats, chords: view.body.length, rightPad, height, lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
   const room = stageRoom(), first = build(room);
-  return build(Math.max(STAGE.least, room - (first.height - room)));   // the slope of the floor adds to the height asked for
+  const g = build(Math.max(STAGE.least, room - (first.height - room)));   // the slope of the floor adds to the height asked for
+  if (inserting) g.branches = { from, to: from + slot };
+  return g;
+}
+
+/** Scrolls only as far as needed to show the suggestions on the stage together with the chord they follow. */
+export function showBranches() {
+  const g = S.geometry, scroll = $('#stageScroll');
+  if (!g.branches) return;
+  const before = [...S.viewModel.body].reverse().find(n => n.startBeat < g.branches.from);
+  const least = g.P(g.branches.to, 1.08).x + 12 - scroll.clientWidth;
+  const most = before ? g.P(before.startBeat + before.beats / 2, 0).x - 60 : 0;
+  scroll.scrollLeft = Math.min(most, Math.max(least, scroll.scrollLeft));
 }
 
 const STAGE = { least: 150, most: 640 };
