@@ -33,9 +33,10 @@ export function makeSection(kind, key, chords = [], opts = {}) {
     repeats: opts.repeats ?? 1, texture: opts.texture ?? 1, pattern: null, swing: null, chords, arrival: null };
 }
 
-export function emptySong(genreId = DEFAULT_GENRE_ID) {
+/** One empty verse, in the given key or else in the genre's usual one. */
+export function emptySong(genreId = DEFAULT_GENRE_ID, key = null) {
   const g = getGenre(genreId);
-  const key = makeKey(parseNote(g.profile.mode === 'minor' ? 'A' : 'C'), g.profile.mode);
+  key ??= makeKey(parseNote(g.profile.mode === 'minor' ? 'A' : 'C'), g.profile.mode);
   return { format: FORMAT, version: FORMAT_VERSION, title: 'Untitled', tempo: g.profile.tempo, genre: g.id,
     sections: [makeSection('verse', key, [], { texture: g.profile.texture })] };
 }

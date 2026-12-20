@@ -42,7 +42,7 @@ function bind() {
   $('#saveBtn').addEventListener('click', saveFile);
   $('#loadBtn').addEventListener('click', () => $('#fileIn').click());
   $('#fileIn').addEventListener('change', loadFile);
-  $('#newBtn').addEventListener('click', () => { stopIfPlaying(); commit(() => { S.song = emptySong(S.song.genre); S.si = 0; S.sel = null; S.ghostsOpen = true; S.edMode = 'insert'; }, t('file.newMsg')); });
+  $('#newBtn').addEventListener('click', () => { stopIfPlaying(); commit(() => { S.song = emptySong(S.song.genre, sec().key); S.si = 0; S.sel = null; S.ghostsOpen = true; S.edMode = 'insert'; }, t('file.newMsg')); });
   $('#demoBtn').addEventListener('click', () => {
     stopIfPlaying();
     const genre = S.song.genre;

@@ -464,8 +464,11 @@ export async function run(cc) {
     let differs = false;
     for (let i = 0; i < 4 && !differs; i++) { click($('#demoBtn')); differs = JSON.stringify(S.song.sections.map(x => x.chords.map(c => c.root.l + c.q))) !== first; }
     ok('each example is new', differs);
+    const key = { tonic: { l: 3, a: 1 }, mode: 'dorian' };
+    S.song.sections[S.si].key = key;
     click($('#newBtn'));
     ok('new song keeps genre', S.song.genre === 'retro.synthwave' && S.song.sections.length === 1 && !S.song.sections[0].chords.length);
+    ok('new song keeps the key and scale', JSON.stringify(S.song.sections[0].key) === JSON.stringify(key), JSON.stringify(S.song.sections[0].key));
     click($('#undoBtn'));
     ok('undo brings the example back', S.song.sections.length === 6);
 

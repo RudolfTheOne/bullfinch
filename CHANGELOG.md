@@ -4,6 +4,7 @@
 
 - Playing patterns: what the choice is for and what it plays now share one line.
 - **+ chord** keeps the last chord in view next to the suggestions; in a short section it used to scroll away.
+- **New song** keeps the key and scale you are in.
 
 ## 0.2.1
 
