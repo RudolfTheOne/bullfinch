@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - A chord no longer sounds by itself when something in the window changes under a resting pointer, such as the
   update notes giving way to “installed”. A preview needs the pointer to move.
