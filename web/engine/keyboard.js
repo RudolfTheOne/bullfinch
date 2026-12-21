@@ -13,7 +13,8 @@
 import { QUALITIES, chordSymbol, chordTones, isSus, makeChord } from './chords.js';
 import { diatonicChord, dominantChord, effectiveChord, familyOf, inKey, keyPcSet, scale, scalePcs } from './keys.js';
 import { mod, pc, sameNote, transpose } from './pitch.js';
-import { candidates } from './voicing.js';
+import { voiceSong } from './song.js';
+import { candidates, voiceBetween, voicingInSlot } from './voicing.js';
 
 export const SPLIT = 60;
 export const MODIFIERS = ['base', 'simple', 'rich', 'sus', 'flip', 'tension', 'bass'];
@@ -153,36 +154,65 @@ export function applyModifier(written, modifier, key, tex = 1) {
 export const flipName = result => !result ? 'flip' : isMinorTriad(result.q) ? 'darker' : 'brighter';
 
 // ---------------------------------------------------------------- what the plugin plays
-/** Notes of a chord, bass first, in the genre's register. */
-export function chordNotes(ch, register = {}) {
-  const best = candidates(ch, { tex: ch.texLevel ?? 1, center: register.center, bassCenter: register.bassCenter })[0];
+/**
+ * Notes of a chord, bass first. around = where the chord would go: { slot } (see voicingInSlot) voices it exactly as
+ * the song will once it is there; { prev, next } leads it from the chord before into the one after; without it, the
+ * chord stands alone in the genre's register.
+ */
+export function chordNotes(ch, register = {}, around = null) {
+  const opts = { center: register.center, bassCenter: register.bassCenter };
+  if (around?.slot) return around.slot(ch, ch.texLevel ?? 1)?.notes ?? [];
+  if (around?.prev || around?.next) return voiceBetween(ch, ch.texLevel ?? 1, around.prev ?? null, around.next ?? null, opts)?.notes ?? [];
+  const best = candidates(ch, { tex: ch.texLevel ?? 1, ...opts })[0];
   return best ? [best.bass, ...best.up] : [];
 }
 
-/** The seven modifiers of one chord: [{ modifier, chord (effective) | null, notes }]. */
-export function variantsOf(written, key, tex, register) {
-  return MODIFIERS.map(modifier => {
+const notesOf = v => v?.notes ?? null;
+const variantCache = new Map();
+/**
+ * The seven modifiers of one chord: [{ modifier, chord (effective) | null, notes }]. base = the voicing the song
+ * already gives the chord, kept for Base so that it sounds exactly as in the song.
+ */
+export function variantsOf(written, key, tex, register = {}, around = null, base = null) {
+  const id = JSON.stringify([written.root, written.q, written.bass, key, tex, register.center, register.bassCenter, around?.id ?? null, notesOf(around?.prev), notesOf(around?.next), notesOf(base)]);
+  if (variantCache.has(id)) return variantCache.get(id);
+  const out = MODIFIERS.map(modifier => {
     const chord = applyModifier(written, modifier, key, tex);
-    return { modifier, chord, notes: chord ? chordNotes(chord, register) : [] };
+    return { modifier, chord, notes: !chord ? [] : modifier === 'base' && base ? [...base.notes] : chordNotes(chord, register, around) };
+  });
+  variantCache.set(id, out);
+  if (variantCache.size > 2000) variantCache.delete(variantCache.keys().next().value);
+  return out;
+}
+
+/**
+ * Everything the twelve keys of the left zone play in a section: [{ pc, written, from, snapped, variants }],
+ * indexed by pitch class. around: the voicings the played chord would stand between (see chordNotes).
+ */
+export function sectionKeys(section, register = {}, { inKeyOnly = true } = {}, around = null) {
+  return Array.from({ length: 12 }, (_, p) => {
+    const { chord, from, snapped } = leftChord(section.key, p, { inKeyOnly });
+    return { pc: p, written: chord, from, snapped, variants: variantsOf(chord, section.key, section.texture ?? 1, register, around) };
   });
 }
 
-const cache = new Map();
 /**
- * Everything the twelve keys of the left zone play in a section: [{ pc, written, from, snapped, variants }],
- * indexed by pitch class.
+ * Where a chord played on the keyboard would go in section si: at = its position, replace = in place of the chord
+ * there. The slot voices every candidate exactly as the song will voice it once it is there.
  */
-export function sectionKeys(section, register = {}, { inKeyOnly = true } = {}) {
-  const id = JSON.stringify([section.key, section.texture, register.center, register.bassCenter, inKeyOnly]);
-  if (cache.has(id)) return cache.get(id);
-  const out = Array.from({ length: 12 }, (_, p) => {
-    const { chord, from, snapped } = leftChord(section.key, p, { inKeyOnly });
-    return { pc: p, written: chord, from, snapped, variants: variantsOf(chord, section.key, section.texture ?? 1, register) };
-  });
-  cache.set(id, out);
-  if (cache.size > 200) cache.delete(cache.keys().next().value);
-  return out;
+export function slotIn(song, si, at, replace, register = {}) {
+  const section = song.sections[si];
+  const items = section.chords.map(c => { const e = effectiveChord(c, section.key, section.texture); return { chord: e, tex: e.texLevel }; });
+  const prev = si > 0 ? voiceSong(song)[si - 1].last : null;
+  const id = JSON.stringify([items.map(it => [it.chord.root, it.chord.q, it.chord.bass, it.tex]), at, replace, prev?.notes ?? null]);
+  const cached = slotCache.get(id);
+  if (cached) return cached;
+  const slot = { id, slot: voicingInSlot(items, at, { replace, prev, center: register.center, bassCenter: register.bassCenter }) };
+  slotCache.set(id, slot);
+  if (slotCache.size > 100) slotCache.delete(slotCache.keys().next().value);
+  return slot;
 }
+const slotCache = new Map();
 
 /**
  * What the plugin needs to play the keyboard without its window: the settings, and per section the notes of every
@@ -190,25 +220,34 @@ export function sectionKeys(section, register = {}, { inKeyOnly = true } = {}) {
  * (snap[pc] = 0 or -1) and the tonic. spans: the chords of the song's timeline under every modifier, for the right
  * hand alone while the song plays; velocity = how loud the loop plays it. target: the modifiers of the selected
  * chord, or null.
- *   events  = timeline(song).events, notes = compileSequence(song).notes, selected = a chord of the song or null
+ * A chord played on the keyboard sounds as it will in the song once it is put where the suggestion would go: a left
+ * key after the end of its section, or where around = { si, at, replace } says (after the selection, or in its
+ * place); the selected chord in its own place. A span keeps the song's own voicing for Base, the others are led
+ * between its neighbours.
+ *   events   = timeline(song).events, notes = compileSequence(song).notes
+ *   selected = { si, idx } of the selected chord, or null
  */
 export function compileKeyboard(song, register, { mode = 'assist', inKeyOnly = true, split = SPLIT } = {},
-  { events = [], notes = [], selected = null } = {}) {
-  const variantsAt = (chord, section) => variantsOf(chord, section.key, chord.tex ?? section.texture ?? 1, register).map(v => v.notes);
+  { events = [], notes = [], selected = null, around = null } = {}) {
+  const voiced = voiceSong(song);
+  const variantsAt = (chord, section, near, base) => variantsOf(chord, section.key, chord.tex ?? section.texture ?? 1, register, near, base).map(v => v.notes);
   const round = x => Math.round(x * 1e6) / 1e6;
+  const target = selected && song.sections[selected.si]?.chords[selected.idx];
   return {
     mode, split, inKeyOnly,
-    sections: song.sections.map(s => ({
-      left: sectionKeys(s, register, { inKeyOnly }).map(k => k.variants.map(v => v.notes)),
+    sections: song.sections.map((s, i) => ({
+      left: sectionKeys(s, register, { inKeyOnly }, around?.si === i ? slotIn(song, i, around.at, around.replace, register) : slotIn(song, i, s.chords.length, false, register))
+        .map(k => k.variants.map(v => v.notes)),
       snap: Array.from({ length: 12 }, (_, p) => inKeyOnly ? snapNote(s.key, p) - p : 0),
       tonic: pc(s.key.tonic),
     })),
-    spans: events.map(e => {
+    spans: events.map((e, k) => {
       const own = notes.filter(([start]) => start >= e.startBeat - 1e-6 && start < e.startBeat + e.beats - 1e-6);
       const velocity = own.length ? Math.max(...own.map(n => n[3])) : 0.7;
-      return { start: round(e.startBeat), beats: round(e.beats), velocity: round(velocity), variants: variantsAt(e.chord, song.sections[e.si]) };
+      const near = { prev: events[k - 1]?.voicing ?? null, next: events[k + 1]?.voicing ?? null };
+      return { start: round(e.startBeat), beats: round(e.beats), velocity: round(velocity), variants: variantsAt(e.chord, song.sections[e.si], near, e.voicing) };
     }),
-    target: selected ? variantsAt(selected.chord, selected.section) : null,
+    target: target ? variantsAt(target, song.sections[selected.si], slotIn(song, selected.si, selected.idx, true, register), voiced[selected.si].body[selected.idx]) : null,
   };
 }
 

@@ -6,6 +6,9 @@
   chord played on a MIDI keyboard.
 - The first chord of a song: its suggestions stand in the first bar on their own, under “first chord: pick one of
   these”, instead of on paths that seemed to lead out of nothing.
+- A chord played on a MIDI keyboard sounds exactly as it will in the song once you put it in: the same notes in the
+  same octaves, led from the chord before. It used to stand alone, with its top note often an octave lower than in
+  the song, so it sounded fuller on the keyboard than in playback.
 
 ## 0.3.1
 

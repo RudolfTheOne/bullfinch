@@ -32,11 +32,26 @@ export function useKeyboardSettings(saved) {
   if (Number.isInteger(saved.split) && saved.split > 0 && saved.split < 128) K.split = saved.split;
 }
 
-/** Sends the plugin what every key plays: called on every render, the host skips what it already has. */
+/**
+ * Sends the plugin what every key plays. Called on every render; the work is done once the window has been drawn,
+ * so that a click is answered at once, and the host skips what it already has.
+ */
+let syncPending = false;
 export function syncKeyboard() {
-  const section = sec(), selected = S.sel ? { chord: section.chords[S.sel.idx], section } : null;
-  host.setKeyboard?.(compileKeyboard(S.song, prof().register, keyboardSettings(),
-    { events: S.timeline, notes: S.sequence?.notes ?? [], selected: selected?.chord ? selected : null }));
+  if (syncPending) return;
+  syncPending = true;
+  setTimeout(() => { syncPending = false; sendKeyboard(); }, 0);
+}
+
+/** Where a chord played now would go: where its suggestion would be put. */
+function keyboardPlace() {
+  const idx = S.sel && sec().chords[S.sel.idx] ? S.sel.idx : null;
+  if (idx == null) return { around: { si: S.si, at: sec().chords.length, replace: false }, selected: null };
+  return { around: { si: S.si, at: S.edMode === 'replace' ? idx : idx + 1, replace: S.edMode === 'replace' }, selected: { si: S.si, idx } };
+}
+
+function sendKeyboard() {
+  host.setKeyboard?.(compileKeyboard(S.song, prof().register, keyboardSettings(), { events: S.timeline, notes: S.sequence?.notes ?? [], ...keyboardPlace() }));
   if (!host.isPlugin) host.setPref(KEYS_KEY, JSON.stringify(keyboardSettings()));
 }
 

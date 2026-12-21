@@ -1073,6 +1073,34 @@ test('a chord from the keyboard goes into the song sounding as it was played', (
   assert.equal(writtenChord(sectionKeys(section, {})[5].variants[1].chord, section).tex, 0, 'Simple keeps its own texture');
 });
 
+test('a chord sounds on the keyboard exactly as the song plays it once it is put in', () => {
+  const notesAt = (song, si, idx) => {
+    const ev = timeline(song).events.find(e => e.si === si && e.idx === idx);
+    return compileSequence(song).notes.filter(n => n[0] >= ev.startBeat && n[0] < ev.startBeat + ev.beats).map(n => n[2]).sort((a, b) => a - b);
+  };
+  for (const [key, tex, picks] of [['Cm', 0, [0, 8, 7]], ['C', 1, [0, 9, 5, 7, 2]], ['Am', 2, [9, 5, 0, 7, 4]]]) {
+    const song = emptySong('pop.modern', K(key)), s = song.sections[0];
+    s.texture = tex;
+    const reg = getGenre(song.genre).profile.register;
+    picks.forEach((p, i) => {
+      const heard = compileKeyboard(song, reg).sections[0].left[p][0];
+      s.chords.push(writtenChord(sectionKeys(s, reg)[p].variants[0].chord, s));
+      assert.deepEqual(notesAt(song, 0, i), heard, `${key}: chord ${i + 1} at the end`);
+    });
+  }
+  // In the middle of a section: after the selected chord, and in its place (a modifier from the right hand too).
+  const song = demoSong(), reg = getGenre(song.genre).profile.register, s = song.sections[1];
+  const after = compileKeyboard(song, reg, {}, { around: { si: 1, at: 3, replace: false } }).sections[1].left[2][2];
+  s.chords.splice(3, 0, writtenChord(sectionKeys(s, reg)[2].variants[2].chord, s));
+  assert.deepEqual(notesAt(song, 1, 3), after, 'inserted after the selection');
+  const selected = compileKeyboard(song, reg, {}, { selected: { si: 1, idx: 5 } }).target;
+  assert.deepEqual(selected[0], voiceSong(song)[1].body[5].notes, 'Base of the selected chord is the song itself');
+  const replaced = selected[4];
+  const played = applyModifier(s.chords[5], 'flip', s.key, s.chords[5].tex ?? s.texture);
+  s.chords[5] = writtenChord(played, s);
+  assert.deepEqual(notesAt(song, 1, 5), replaced, 'Darker/Brighter in place of the selected chord');
+});
+
 test('the plugin gets the notes of every key under every modifier, per section', () => {
   const song = demoSong();
   const k = compileKeyboard(song, getGenre(song.genre).profile.register, { inKeyOnly: true });
@@ -1088,7 +1116,7 @@ test('the plugin gets the notes of every key under every modifier, per section',
   assert.equal(k.spans.length, 0);
 
   const { events } = timeline(song), notes = compileSequence(song).notes;
-  const full = compileKeyboard(song, {}, {}, { events, notes, selected: { chord: song.sections[1].chords[2], section: song.sections[1] } });
+  const full = compileKeyboard(song, {}, {}, { events, notes, selected: { si: 1, idx: 2 } });
   assert.equal(full.spans.length, events.length);
   assert.deepEqual([full.spans[1].start, full.spans[1].beats], [4, 4]);
   assert.ok(full.spans.every(s => s.velocity > 0 && s.velocity <= 1 && s.variants.length === 7));

@@ -240,6 +240,71 @@ export function voiceSequence(items, opts = {}) {
   return path.map((s, i) => describe(s, i === 0 ? prev : path[i - 1]));
 }
 
+/**
+ * How voiceSequence would voice one more chord at position `at` of a sequence, or in place of the chord there with
+ * replace. The cost of reaching each voicing before the place and of going on after it are worked out once, so
+ * trying many chords there is cheap. opts: { replace, prev, center, bassCenter } as for voiceSequence.
+ * Returns (chord, tex) => voicing.
+ */
+export function voicingInSlot(items, at, opts = {}) {
+  const center = opts.center ?? VOICING_DEFAULTS.center, bassCenter = opts.bassCenter ?? VOICING_DEFAULTS.bassCenter;
+  const prev = asState(opts.prev);
+  const layer = (chord, tex) => candidates(chord, { tex: tex ?? 1, center, bassCenter });
+  const before = items.slice(0, at), after = items.slice(opts.replace ? at + 1 : at);
+  // A move never costs less than every held note's reward, so a voicing already reached at a higher cost than the
+  // best way found so far plus that reward cannot win: the layers are kept sorted by cost and the search stops there.
+  const reward = (a, b) => VL_WEIGHTS.held * Math.min(a.up.length, b.up.length);
+  const sorted = (L, costs) => L.map((s, i) => ({ s, c: costs[i] })).sort((x, y) => x.c - y.c);
+  const reach = (from, s) => {
+    if (!from) return prev ? transitionCost(prev, s) : 0;
+    let best = Infinity;
+    for (const { s: a, c } of from) {
+      if (c - reward(a, s) >= best) break;
+      const total = c + pairCost(a, s);
+      if (total < best) best = total;
+    }
+    return best;
+  };
+  const onward = (to, s) => {
+    if (!to) return 0;
+    let best = Infinity;
+    for (const { s: b, c } of to) {
+      if (c - reward(s, b) >= best) break;
+      const total = pairCost(s, b) + c;
+      if (total < best) best = total;
+    }
+    return best;
+  };
+  let from = null;
+  for (const it of before) {
+    const L = layer(it.chord, it.tex);
+    from = sorted(L, L.map(s => s.cost + reach(from, s)));
+  }
+  let to = null;
+  for (let i = after.length - 1; i >= 0; i--) {
+    const L = layer(after[i].chord, after[i].tex);
+    to = sorted(L, L.map(s => s.cost + onward(to, s)));
+  }
+  return (chord, tex) => {
+    let best = null, bestCost = Infinity;
+    for (const s of layer(chord, tex)) {
+      const c = reach(from, s) + s.cost + onward(to, s);
+      if (c < bestCost) { bestCost = c; best = s; }
+    }
+    return best ? describe(best, null) : null;
+  };
+}
+
+/** transitionCost of two candidate voicings, remembered: candidates() hands out the same objects each time. */
+const pairCosts = new WeakMap();
+function pairCost(a, b) {
+  let row = pairCosts.get(a);
+  if (!row) pairCosts.set(a, row = new WeakMap());
+  let c = row.get(b);
+  if (c === undefined) row.set(b, c = transitionCost(a, b));
+  return c;
+}
+
 /** Best voicing of one chord between fixed neighbours (used by suggestions). */
 export function voiceBetween(chord, tex, prevV, nextV, opts = {}) {
   return voiceSequence([{ chord, tex }], { ...opts, prev: prevV, next: nextV })[0];
