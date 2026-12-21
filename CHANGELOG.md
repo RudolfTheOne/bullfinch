@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Clearer button names: **Follow host** is now **Play with DAW**, and the piano switch reads **Piano + MIDI** or **MIDI only**.
+- With **MIDI only**, a MIDI keyboard on the Bullfinch track plays the other track instead of staying silent.
 
 ## 0.2.2
 

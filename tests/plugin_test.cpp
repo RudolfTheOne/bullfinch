@@ -347,9 +347,19 @@ void testKeyboard()
     rig.plugin.setPlayback ({ .piano = false });
     send (M::noteOff (1, 48), 4);
     check (level() < 0.0005f, "a key held while the piano is turned off still ends");
+    check (rig.notes.empty(), "keys on the piano are not passed on as MIDI");
     send (M::noteOn (1, 60, 0.8f), 0.2);
     check (level() < 0.0005f, "keys are silent with the piano off");
-    check (rig.notes.empty(), "keys are not passed on as MIDI");
+    check (rig.notes.size() == 1 && rig.notes[0].pitch == 60 && rig.notes[0].on, "and passed on as MIDI instead");
+    send (M::noteOff (1, 60), 0.1);
+    check (rig.notes.size() == 2 && rig.notes[1].pitch == 60 && ! rig.notes[1].on, "with their release");
+
+    send (M::noteOn (2, 64, 0.8f), 0.1);
+    rig.plugin.setPlayback ({});
+    rig.run (0.1);
+    check (rig.notes.size() == 4 && rig.notes[3].pitch == 64 && ! rig.notes[3].on && rig.balanced(), "a key passed on ends when the piano comes back");
+    send (M::noteOff (2, 64), 0.1);
+    check (rig.notes.size() == 4, "and its release is not sent twice");
 }
 
 void testState()

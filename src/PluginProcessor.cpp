@@ -30,6 +30,7 @@ bool BullfinchProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
 void BullfinchProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     piano.prepare (sampleRate, samplesPerBlock);
+    keyboardOut.ensureSize (4096);
 }
 
 void BullfinchProcessor::reset()
@@ -37,6 +38,8 @@ void BullfinchProcessor::reset()
     piano.reset();
     pedalDown = false;
     heldByPedal.reset();
+    passedOn.reset();
+    pedalPassedOn.reset();
 }
 
 //==============================================================================
@@ -87,11 +90,12 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     numPianoEvents = 0;
+    keyboardOut.clear();
 
     if (numSamples > 0)
         processKeyboard (midi, numSamples);
 
-    midi.clear();
+    midi.swapWith (keyboardOut);
 
     if (numSamples == 0 || buffer.getNumChannels() == 0 || getSampleRate() <= 0)
         return;
@@ -219,10 +223,17 @@ void BullfinchProcessor::processAudition (juce::MidiBuffer& unused, int numSampl
 
 void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, int numSamples)
 {
+    const bool toPiano = pianoOn;
+
+    if (toPiano)
+        endPassedOn();
+
     for (const auto metadata : midi)
     {
         const auto message = metadata.getMessage();
         const int sample = juce::jlimit (0, numSamples - 1, metadata.samplePosition);
+        const int channel = juce::jlimit (1, 16, message.getChannel());
+        const auto key = (size_t) ((channel - 1) * 128 + (message.isNoteOnOrOff() ? message.getNoteNumber() : 0));
         const auto release = [&] (int note) { queue ({ sample, keyboardSource, note, 0, 0, false }); };
         const auto releasePedal = [&]
         {
@@ -234,12 +245,36 @@ void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, int numS
             pedalDown = false;
         };
 
+        if (message.isNoteOff() && passedOn[key])
+        {
+            keyboardOut.addEvent (message, sample);
+            passedOn.reset (key);
+            continue;
+        }
+
+        if (! toPiano && message.getChannel() > 0 && ! message.isNoteOff())
+        {
+            keyboardOut.addEvent (message, sample);
+
+            if (message.isNoteOn())
+            {
+                passedOn.set (key);
+                continue;
+            }
+
+            if (message.isSustainPedalOn())
+                pedalPassedOn.set ((size_t) channel - 1);
+            else if (message.isSustainPedalOff())
+                pedalPassedOn.reset ((size_t) channel - 1);
+            else if (message.isAllNotesOff() || message.isAllSoundOff())
+                for (int note = 0; note < 128; ++note)
+                    passedOn.reset ((size_t) ((channel - 1) * 128 + note));
+        }
+
         if (message.isNoteOn())
         {
             heldByPedal.reset ((size_t) message.getNoteNumber());
-
-            if (pianoOn)
-                queue ({ sample, keyboardSource, message.getNoteNumber(), message.getFloatVelocity(), 0, true });
+            queue ({ sample, keyboardSource, message.getNoteNumber(), message.getFloatVelocity(), 0, true });
         }
         else if (message.isNoteOff())
         {
@@ -262,6 +297,22 @@ void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, int numS
             releasePedal();
         }
     }
+}
+
+void BullfinchProcessor::endPassedOn()
+{
+    for (int channel = 1; channel <= 16; ++channel)
+    {
+        for (int note = 0; note < 128; ++note)
+            if (passedOn[(size_t) ((channel - 1) * 128 + note)])
+                keyboardOut.addEvent (juce::MidiMessage::noteOff (channel, note), 0);
+
+        if (pedalPassedOn[(size_t) channel - 1])
+            keyboardOut.addEvent (juce::MidiMessage::controllerEvent (channel, 64, 0), 0);
+    }
+
+    passedOn.reset();
+    pedalPassedOn.reset();
 }
 
 //==============================================================================

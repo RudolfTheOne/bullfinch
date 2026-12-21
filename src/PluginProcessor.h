@@ -83,8 +83,10 @@ private:
     void processFollow (const Transport&, juce::MidiBuffer&, int numSamples);
     void processPreview (const Transport&, juce::MidiBuffer&, int numSamples);
     void processAudition (juce::MidiBuffer& unused, int numSamples);
-    /** Notes played on this track sound on the piano and are never passed on as MIDI. */
+    /** Notes played on this track sound on the piano or, with the piano off, are passed on as MIDI. */
     void processKeyboard (const juce::MidiBuffer&, int numSamples);
+    /** Ends the keys and pedals passed on as MIDI when the piano is turned back on. */
+    void endPassedOn();
     void queue (PianoEvent);
 
     static double playableTempo (double bpm) { return std::isfinite (bpm) ? juce::jlimit (20.0, 999.0, bpm) : 120.0; }
@@ -113,6 +115,9 @@ private:
     bool previewRunning = false;
     bool pedalDown = false;
     std::bitset<128> heldByPedal;
+    juce::MidiBuffer keyboardOut;
+    std::bitset<16 * 128> passedOn;
+    std::bitset<16> pedalPassedOn;
 
     std::atomic<bool> uiHostPlaying { false }, uiPreviewPlaying { false };
     std::atomic<double> uiHostBpm { 0 }, uiSongBeat { -1 }, uiPreviewBeat { 0 };

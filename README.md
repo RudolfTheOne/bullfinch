@@ -62,11 +62,11 @@ it installs only releases signed with the project's key.
 6. Open the **Song map** when one section is not enough. The clip of the whole song is there too.
 
 To play another instrument live, set that track's **MIDI From** to the Bullfinch track, pick **Bullfinch**
-(not Post FX) in the menu below it and set **Monitor** to **In**. Then turn off **Piano** in Bullfinch, or
-you will hear both.
+(not Post FX) in the menu below it and set **Monitor** to **In**. Then switch Bullfinch from **Piano + MIDI**
+to **MIDI only**, or you will hear both.
 
-A MIDI keyboard on the Bullfinch track plays the built-in piano, so you can try a melody over the chords. Those
-notes never reach other tracks.
+A MIDI keyboard on the Bullfinch track plays wherever the chords play: on the built-in piano, or with **MIDI
+only** on the other track, so you can try a melody over the chords with the same sound.
 
 ## Development
 

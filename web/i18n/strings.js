@@ -73,7 +73,7 @@ const STRINGS = {
   'pat.swing': 'Swing', 'pat.swing.0': 'none', 'pat.swing.1': 'light', 'pat.swing.2': 'full', 'pat.swingTip': 'Moves the notes between the beats later, as in jazz, shuffle and lo-fi. Auto = what the pattern asks for. Triplet patterns do not change.',
   'file.lastSong': 'This is the song you worked on last. “+ New song” starts an empty one.',
   'piano.on': '🔊 Piano + MIDI', 'piano.off': '🔇 MIDI only',
-  'piano.tip': 'Piano + MIDI: Bullfinch plays the chords on its built-in piano and sends them as MIDI too. MIDI only: the piano stays silent, for when another track plays the chords through MIDI From; a MIDI keyboard on this track is silent then too. Previews of single chords always use the piano.',
+  'piano.tip': 'Piano + MIDI: Bullfinch plays the chords on its built-in piano and sends them as MIDI too. MIDI only: the piano stays silent, for when another track plays the chords through MIDI From; a MIDI keyboard on this track then plays that track too. Previews of single chords always use the piano.',
   'midi.drag': 'Drag to track', 'midi.song': 'Whole song',
   'midi.tip': 'MIDI clip: press, hold and drag it onto a MIDI track in your DAW.',
   'midi.how': 'Press and hold the clip, then drag it onto a MIDI track in your DAW.',
