@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A chord no longer sounds by itself when something in the window changes under a resting pointer, such as the
+  update notes giving way to “installed”. A preview needs the pointer to move.
+
 ## 0.3.0
 
 - Clearer button names: **Follow host** is now **Play with DAW**, and the piano switch reads **Piano + MIDI** or **MIDI only**.

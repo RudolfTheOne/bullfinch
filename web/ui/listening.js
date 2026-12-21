@@ -6,9 +6,18 @@ import { S, following, host, sec } from './state.js';
 
 let hoverTimer = null;
 
+// A preview needs the pointer to move onto something. When the page changes under a pointer at rest (the update
+// notes in the menu shrink to one line), the browser reports an entry too, and a chord would sound by itself.
+let lastPointer = '', movedAt = -Infinity;
+if (typeof document !== 'undefined') document.addEventListener('pointermove', e => {
+  const at = e.screenX + ',' + e.screenY;
+  if (at !== lastPointer) { lastPointer = at; movedAt = performance.now(); }
+}, { capture: true, passive: true });
+const pointerMoved = () => performance.now() - movedAt < 400;
+
 export function hoverAudition(fn) {
   clearTimeout(hoverTimer);
-  if (!S.hover || S.play || following()) return;
+  if (!S.hover || S.play || following() || !pointerMoved()) return;
   hoverTimer = setTimeout(fn, 240);
 }
 

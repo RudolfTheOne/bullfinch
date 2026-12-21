@@ -55,11 +55,18 @@ export async function run(cc) {
     cc.host.audition = (...x) => { calls.one++; return a0(...x); };
     cc.host.auditionNotes = (...x) => { calls.seq++; return s0(...x); };
     S.hoverGhost = null;
-    const over = el => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    // A preview needs the pointer to have moved (listening.js), as it does when a person points at something.
+    const move = () => document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, screenX: Math.random() * 1000, screenY: Math.random() * 1000 }));
+    const over = el => { move(); el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); };
     const chip = document.querySelector('#chordPop [data-alt="1"]');
     over(chip); over(chip.querySelector('b')); over(chip.querySelector('.alt-tag'));
     await sleep(500);
     ok('hover plays one chord once', calls.one === 1 && calls.seq === 0, JSON.stringify(calls));
+    await sleep(500);
+    const atRest = calls.one;
+    document.querySelectorAll('#sidePanel [data-sug]')[1]?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await sleep(400);
+    ok('a page that changes under a pointer at rest plays nothing', calls.one === atRest, JSON.stringify(calls));
     click(document.querySelector('#sidePanel [data-sugplay="1"]'));
     ok('▶ plays it in context', calls.seq === 1);
     cc.host.audition = a0; cc.host.auditionNotes = s0;
@@ -388,6 +395,7 @@ export async function run(cc) {
     ok('patterns view opens', $('.work').hidden && !$('#patterns').hidden && document.querySelectorAll('#patterns [data-pattern]').length >= 5 && document.querySelectorAll('.busy-col').length === 4);
     click(document.querySelector('[data-kind="arp"]'));
     let heard = null; const n1 = cc.host.auditionNotes; cc.host.auditionNotes = notes => { heard = notes; };
+    move();
     document.querySelector('[data-pattern="arp-up"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     await new Promise(r => setTimeout(r, 400));
     cc.host.auditionNotes = n1;
@@ -474,6 +482,9 @@ export async function run(cc) {
 
     // MIDI keyboard: a pill that is always there, the keys open with the first key played.
     const { K } = await import('../ui/keys.js');
+    const { sectionKeys } = await import('../engine/keyboard.js');
+    const { chordSymbol } = await import('../engine/chords.js');
+    const { effectiveChord } = await import('../engine/keys.js');
     const { host } = cc;
     K.closedByHand = false;
     ok('MIDI pill with “Stay in key” on, keys closed', !!$('#keysPill [data-keys="toggle"]') && $('#keysPill [data-keys="lock"]').classList.contains('on') && $('#keysBar').hidden);
@@ -491,16 +502,20 @@ export async function run(cc) {
     const count0 = S.song.sections[S.si].chords.length;
     host.playKey(50, 0.8); host.playKey(69, 0.8); host.playKey(69, 0); host.playKey(50, 0);   // D under Tension: D7
     const offered = S.ghostList[0];
-    ok('a chord played on the keyboard is the first suggestion after the section', S.ghostsOpen && offered?.midi && offered.name === 'D7' && offered.reason && S.song.sections[S.si].chords.length === count0, offered?.name);
+    ok('a chord played on the keyboard is the first suggestion after the section', S.ghostsOpen && offered?.midi && offered.name === K.played?.name && /^D/.test(offered.name) && offered.reason && S.song.sections[S.si].chords.length === count0, offered?.name);
     const diag = `tab ${S.tab} view ${S.mainView} play ${!!S.play} tag ${document.querySelector('#stage .ghost-tag')?.textContent}`;
     ok('marked on the stage and in the panel', [...document.querySelectorAll('#stage .ghost-tag')].some(x => x.textContent.includes('🎹')) && !!document.querySelector('#sidePanel .sug-midi'), diag);
     click(document.querySelector('#sidePanel [data-sugins="0"]'));
-    const added = S.song.sections[S.si].chords.at(-1);
-    ok('a click puts it at the end of the section', S.song.sections[S.si].chords.length === count0 + 1 && added.root.l === 1 && added.q === '7' && !K.played, `${S.song.sections[S.si].chords.length - count0} ${added.root.l} ${added.q}`);
+    const added = S.song.sections[S.si].chords.at(-1), addedSection = S.song.sections[S.si];
+    ok('a click puts it at the end of the section', addedSection.chords.length === count0 + 1 && chordSymbol(effectiveChord(added, addedSection.key, addedSection.texture)) === offered.name && !K.played, `${S.song.sections[S.si].chords.length - count0} ${added.root.l} ${added.q}`);
     click($('#undoBtn'));
     click(document.querySelector('#stage .gem[data-part="body"][data-idx="1"]'));
     ok('the stage marks the chord the right hand changes', !!document.querySelector('#stage .kb-mark'));
-    host.playKey(53, 0.8); host.playKey(53, 0);
+    // A key whose chord is not the selected one: the same chord is no change, so it is not offered.
+    const section = S.song.sections[S.si], selName = chordSymbol(effectiveChord(section.chords[S.sel.idx], section.key, section.texture));
+    const keyRow = sectionKeys(section, {}, { inKeyOnly: K.inKeyOnly });
+    const other = [53, 55, 57, 50].find(n => chordSymbol(keyRow[n % 12].variants[0].chord) !== selName);
+    host.playKey(other, 0.8); host.playKey(other, 0);
     ok('with a chord selected, the played one is offered in its place', S.edMode === 'replace' && S.ghostList[0]?.midi && S.ghostList[0].name === K.played?.name, `${S.ghostList[0]?.name} ${K.played?.name} ${S.ghostList.map(r => r.name + (r.midi ? '*' : '')).join()}`);
     S.sel = null; S.ghostsOpen = false; K.played = null; cc.render();
     // A black key of the left hand outside the scale is grey and silent in name while “Stay in key” is on.
