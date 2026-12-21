@@ -61,7 +61,7 @@ function rightTarget(keys) {
 }
 
 // ---------------------------------------------------------------- drawing
-const H = 96, BLACK_H = 54;
+const H = 96, BLACK_H = 54, HEAD = 17, GAP = 12;   // HEAD: the names of the zones; GAP: between the hands
 const BLACK_PCS = [1, 3, 6, 8, 10];
 
 function badge(x, y) {   // the chord the right hand changes: a small keyboard in the colour of paper
@@ -89,10 +89,11 @@ function playedChord() {
   return rightTarget(sectionKeys(sec(), prof().register, { inKeyOnly: K.inKeyOnly })).variants[live.modifier]?.chord ?? null;
 }
 
-/** The crystal on the stage that the right hand alone changes, while a keyboard is in use: the loop's or the selected one. */
+/** The crystal on the stage that the right hand is changing right now: the selected one, or the loop's. */
 export function keyboardTarget() {
-  if (K.mode !== 'assist' || !K.live.strikes || K.live.source === 'left') return null;
-  return following() && S.playing ? S.playing : S.sel;
+  if (K.mode !== 'assist') return null;
+  if (K.live.source === 'loop') return S.playing;
+  return K.live.source === 'target' && K.live.root < 0 ? S.sel : null;
 }
 
 function drawBoard(width) {
@@ -100,8 +101,11 @@ function drawBoard(width) {
   const assist = K.mode === 'assist', held = new Set(K.live.held);
   const lo = Math.min(K.split - 12, K.seenLo), hi = Math.max(K.split + 12, K.seenHi);
   const notes = []; for (let n = lo - lo % 12; n <= hi + (12 - hi % 12) % 12 && n < 128; n++) notes.push(n);
-  const whites = notes.filter(isWhite), kw = width / whites.length, bw = kw * 0.62;
-  const xOf = n => whites.indexOf(n) * kw;
+  const gap = assist && K.split > notes[0] && K.split <= notes[notes.length - 1] ? GAP : 0;
+  const whites = notes.filter(isWhite), kw = (width - gap) / whites.length, bw = kw * 0.62;
+  const xOf = n => whites.indexOf(n) * kw + (n >= K.split ? gap : 0);
+  // The right hand has seven keys; the ones above them repeat the seven and are drawn fainter.
+  const rightWhites = whites.filter(n => n >= K.split), repeat = n => assist && n >= K.split && rightWhites.indexOf(n) >= 7;
   const target = assist ? rightTarget(keys) : null;
   const live = K.live, active = live.source !== 'none' ? live.modifier : -1;
   const snap = n => K.inKeyOnly && keys[n % 12].snapped;
@@ -120,7 +124,7 @@ function drawBoard(width) {
 
   const white = n => {
     const x = xOf(n), down = held.has(n), dim = assist ? false : snap(n);
-    let h = `<g class="key" data-note="${n}"><title>${esc(tip(n))}</title><rect x="${x + 0.5}" y="0.5" width="${kw - 1}" height="${H - 1}" rx="3" fill="${down ? '#cfd6ff' : '#e9e5dc'}" opacity="${dim ? 0.4 : 1}"/>`;
+    let h = `<g class="key" data-note="${n}"${repeat(n) && !down ? ' opacity="0.45"' : ''}><title>${esc(tip(n))}</title><rect x="${x + 0.5}" y="0.5" width="${kw - 1}" height="${H - 1}" rx="3" fill="${down ? '#cfd6ff' : '#e9e5dc'}" opacity="${dim ? 0.4 : 1}"/>`;
     if (assist && n < K.split) {
       h += keyLabel(x, H - 22, kw, describe(keys[n % 12].variants[0].chord, key));
       if (target.root === n % 12) h += badge(x + kw / 2, BLACK_H + 6);
@@ -145,9 +149,14 @@ function drawBoard(width) {
     return h + '</g>';
   };
 
-  const split = assist && K.split > notes[0] && K.split <= notes[notes.length - 1]
-    ? `<line x1="${xOf(K.split) + 0.5}" y1="-2" x2="${xOf(K.split) + 0.5}" y2="${H + 2}" stroke="var(--c-anchor)" stroke-width="2"/>` : '';
-  return { svg: `<svg viewBox="-1 -3 ${width + 2} ${H + 6}" preserveAspectRatio="none" style="height:${H + 6}px">${whites.map(white).join('')}${notes.filter(n => BLACK_PCS.includes(n % 12) && n > notes[0]).map(black).join('')}${split}</svg>`, target };
+  // Above the keys, what each hand does, each over its own keys.
+  const zone = (from, to, text) => to - from < 40 ? '' : `<path d="M ${from + 1} ${HEAD - 4} V ${HEAD - 8} H ${to - 1} V ${HEAD - 4}" fill="none" stroke="var(--dim2)" stroke-width="1"/>`
+    + `<text x="${(from + to) / 2}" y="${HEAD - 9}" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--dim)" paint-order="stroke" stroke="var(--panel)" stroke-width="6">${esc(text)}</text>`;
+  const leftWhites = whites.filter(n => n < K.split), lastRight = rightWhites[Math.min(6, rightWhites.length - 1)];
+  const heads = !assist ? '' : (leftWhites.length ? zone(0, xOf(leftWhites.at(-1)) + kw, t('keys.left')) : '')
+    + (rightWhites.length ? zone(xOf(rightWhites[0]), xOf(lastRight) + kw, t('keys.right')) : '');
+  const top = assist ? HEAD : 0;
+  return { svg: `<svg viewBox="-1 -1 ${width + 2} ${H + top + 2}" preserveAspectRatio="none" style="height:${H + top + 2}px">${heads}<g transform="translate(0,${top})">${whites.map(white).join('')}${notes.filter(n => BLACK_PCS.includes(n % 12) && n > notes[0]).map(black).join('')}</g></svg>`, target };
 }
 
 function modName(m, chord) {
@@ -172,7 +181,7 @@ export function renderKeys() {
   const assist = K.mode === 'assist';
   const splitName = K.split === 60 ? t('keys.middleC') : String(K.split);
   const about = !assist ? t(K.inKeyOnly ? 'keys.plainLocked' : 'keys.plain')
-    : `${esc(t('keys.left'))}<br>${esc(t('keys.right'))}<br><b>${esc(t(target.caption, { chord: chordSymbol(target.variants[0].chord) }))}</b>`;
+    : `<b>${esc(t(target.caption, { chord: chordSymbol(target.variants[0].chord) }))}</b>`;
   bar.querySelector('.keys-ctl').innerHTML = `<div class="seg"><button class="${assist ? 'on' : ''}" data-keys="assist" data-tip="${esc(t('keys.mode.assistTip'))}">${esc(t('keys.mode.assist'))}</button><button class="${assist ? '' : 'on'}" data-keys="plain" data-tip="${esc(t('keys.mode.plainTip'))}">${esc(t('keys.mode.plain'))}</button></div>`
     + (assist ? `<button class="keys-split${K.learning ? ' learning' : ''}" data-keys="split" data-tip="${esc(t('keys.splitTip'))}">${esc(K.learning ? t('keys.splitLearn') : t('keys.split', { note: splitName }))}</button>` : '')
     + `<div class="hint">${assist ? about : esc(about)}</div>`;
@@ -180,7 +189,7 @@ export function renderKeys() {
 
 /** What the plugin (or the browser) reports about the keys. */
 export function onKeyboard(state, { render }) {
-  const before = K.live;
+  const before = K.live, markBefore = keyboardTarget();
   K.live = { held: state.held ?? [], root: state.root ?? -1, modifier: state.modifier ?? -1, source: state.source ?? 'none', strikes: state.strikes ?? 0 };
   if (K.live.source === 'left' && K.live.root >= 0) K.lastRoot = K.live.root;
   const struck = K.live.held.filter(n => !before.held.includes(n));
@@ -196,8 +205,8 @@ export function onKeyboard(state, { render }) {
     if (!S.sel && S.mainView === 'chords') S.ghostsOpen = reveal = true;
     redraw = true;
   }
-  // The 🎹 mark on the stage moves when the left hand starts or stops changing the chord.
-  if (!before.strikes !== !K.live.strikes || (before.source === 'left') !== (K.live.source === 'left')) redraw = true;
+  // The 🎹 mark on the stage: on the chord the right hand is changing, while it does.
+  if (JSON.stringify(markBefore) !== JSON.stringify(keyboardTarget())) redraw = true;
   if (redraw) render(); else renderKeys();
   if (reveal) showBranches();
 }

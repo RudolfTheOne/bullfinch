@@ -510,7 +510,16 @@ export async function run(cc) {
     ok('a click puts it at the end of the section', addedSection.chords.length === count0 + 1 && chordSymbol(effectiveChord(added, addedSection.key, addedSection.texture)) === offered.name && !K.played, `${S.song.sections[S.si].chords.length - count0} ${added.root.l} ${added.q}`);
     click($('#undoBtn'));
     click(document.querySelector('#stage .gem[data-part="body"][data-idx="1"]'));
-    ok('the stage marks the chord the right hand changes', !!document.querySelector('#stage .kb-mark'));
+    const mark = () => !!document.querySelector('#stage .kb-mark');
+    const markIdle = mark();
+    host.playKey(64, 0.7);
+    const markHeld = mark();
+    host.playKey(64, 0);
+    const markLetGo = mark();
+    host.playKey(50, 0.7);
+    const markLeft = mark();
+    host.playKey(50, 0);
+    ok('the stage marks the selected chord while the right hand changes it, and only then', !markIdle && markHeld && !markLetGo && !markLeft, [markIdle, markHeld, markLetGo, markLeft].join());
     // A key whose chord is not the selected one: the same chord is no change, so it is not offered.
     const section = S.song.sections[S.si], selName = chordSymbol(effectiveChord(section.chords[S.sel.idx], section.key, section.texture));
     const keyRow = sectionKeys(section, {}, { inKeyOnly: K.inKeyOnly });

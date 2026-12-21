@@ -4,6 +4,9 @@
 
 - A chord no longer sounds by itself when something in the window changes under a resting pointer, such as the
   update notes giving way to “installed”. A preview needs the pointer to move.
+- The keys of the MIDI keyboard say which hand does what, with a gap between the hands; the keys above the seven of
+  the right hand, which repeat them, are fainter.
+- The 🎹 mark on a crystal shows the chord the right hand is changing while it does, instead of the one it would change.
 
 ## 0.3.0
 
