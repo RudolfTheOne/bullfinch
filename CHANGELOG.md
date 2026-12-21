@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
 
 - Point at a chord of the song to hear it also while suggestions for the next one are open, as they are after every
   chord played on a MIDI keyboard.
