@@ -475,6 +475,8 @@ export async function run(cc) {
     const key = { tonic: { l: 3, a: 1 }, mode: 'dorian' };
     S.song.sections[S.si].key = key;
     click($('#newBtn'));
+    ok('first chords stand alone: no path leads to them from nothing', S.ghostsOpen && document.querySelectorAll('#stage .ghost').length > 2
+      && !document.querySelector('#stage .ghost path') && /first chord/.test(document.querySelector('#stage .slot-cap')?.textContent));
     ok('new song keeps genre', S.song.genre === 'retro.synthwave' && S.song.sections.length === 1 && !S.song.sections[0].chords.length);
     ok('new song keeps the key and scale', JSON.stringify(S.song.sections[0].key) === JSON.stringify(key), JSON.stringify(S.song.sections[0].key));
     click($('#undoBtn'));
@@ -504,6 +506,16 @@ export async function run(cc) {
     const offered = S.ghostList[0];
     ok('a chord played on the keyboard is the first suggestion after the section', S.ghostsOpen && offered?.midi && offered.name === K.played?.name && /^D/.test(offered.name) && offered.reason && S.song.sections[S.si].chords.length === count0, offered?.name);
     const diag = `tab ${S.tab} view ${S.mainView} play ${!!S.play} tag ${document.querySelector('#stage .ghost-tag')?.textContent}`;
+    // Choosing the next chord, the ones already in the song can still be heard by pointing at them.
+    let heardSong = 0;
+    const a1 = host.audition;
+    host.audition = (...x) => { heardSong++; return a1(...x); };
+    const songGem = document.querySelector('#stage .gem[data-part="body"]');
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, screenX: 11, screenY: 22 }));
+    songGem.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await sleep(400);
+    host.audition = a1;
+    ok('a chord of the song sounds under the pointer while suggestions are open', S.ghostsOpen && heardSong === 1, String(heardSong));
     ok('marked on the stage and in the panel', [...document.querySelectorAll('#stage .ghost-tag')].some(x => x.textContent.includes('🎹')) && !!document.querySelector('#sidePanel .sug-midi'), diag);
     click(document.querySelector('#sidePanel [data-sugins="0"]'));
     const added = S.song.sections[S.si].chords.at(-1), addedSection = S.song.sections[S.si];

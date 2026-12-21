@@ -533,36 +533,37 @@ export function renderStage(m) {
   if (m.ghosts?.length && m.ghostFrom) {
     L.overlay = `<rect x="0" y="0" width="${g.width}" height="${g.height}" fill="${th.overlay}" opacity="0.55" data-act="bg"/>`;
     const from = all.find(p => p.n.part === m.ghostFrom.part && p.n.idx === m.ghostFrom.idx);
-    // Origin: the selected crystal; in an empty section the previous section's port, else the home tile.
-    let fromAir;
+    // Origin: the selected crystal; in an empty section the previous section's port. The first chord of a song
+    // comes from nothing before it: its suggestions stand alone, with no path leading to them.
+    let fromAir = null;
     if (from) fromAir = from.air;
     else if (view.prevPort) fromAir = P(-0.6 - (g.lead || 1.2) / 2 - 0.1, view.prevPort.z, view.prevPort.tension, view.lift + (view.prevPort.liftDelta || 0));
-    else fromAir = P(-0.32, view.homeZ ?? 0.5);
     const fromEnd = from ? sb(from.n) + from.n.beats : 0;
     if (from) {
       const cr = crystal(from.n, g, from.air.x, from.air.y, from.ground, { selected: true });
       L.ghosts += cr.aura + `<g data-act="chord" data-part="${from.n.part}" data-idx="${from.n.idx}">${cr.gem}</g>` + cr.label;
-    }
-    // Where the new chord will land: one slot of its length, with a caption: pick one of these.
-    {
-      const s0 = fromEnd, s1 = fromEnd + slotBeats;
-      const q = [P(s0, FRONT), P(s1, FRONT), P(s1, 1.08), P(s0, 1.08)];
-      L.ghosts += `<polygon points="${pts(q.map(p => [p.x, p.y]))}" fill="rgba(255,255,255,0.045)" stroke="rgba(255,255,255,0.32)" stroke-dasharray="5 5" pointer-events="none"/>`;
-      const cap = P((s0 + s1) / 2, FRONT);
-      L.ghosts += `<text x="${f(cap.x)}" y="${f(cap.y + 28)}" text-anchor="middle" class="slot-cap" pointer-events="none">${esc(t('stage.slotPick', { n: placed.length }))}</text>`;
     }
     // A name above its crystal must not land on another suggestion's crystal (similar brightness and
     // tension put them on top of each other); then it goes below its own crystal.
     const nameHits = (p) => placed.some(o => o !== p && Math.abs(o.air.x - p.air.x) < 34 + g.r
       && o.air.y + g.r + 4 > p.air.y - g.r * 1.18 - 34 && o.air.y - g.r - 4 < p.air.y - g.r * 1.18 + 2);
     for (const pl of placed) pl.below = nameHits(pl);
+    // Where the new chord will land: one slot of its length, with a caption under it, clear of the tags below crystals.
+    {
+      const s0 = fromEnd, s1 = fromEnd + slotBeats;
+      const q = [P(s0, FRONT), P(s1, FRONT), P(s1, 1.08), P(s0, 1.08)];
+      L.ghosts += `<polygon points="${pts(q.map(p => [p.x, p.y]))}" fill="rgba(255,255,255,0.045)" stroke="rgba(255,255,255,0.32)" stroke-dasharray="5 5" pointer-events="none"/>`;
+      const cap = P((s0 + s1) / 2, FRONT);
+      const lowest = Math.max(cap.y + 28, ...placed.filter(p => p.below).map(p => p.air.y + g.r * 1.18 + 26 + 18));
+      L.ghosts += `<text x="${f(cap.x)}" y="${f(lowest)}" text-anchor="middle" class="slot-cap" pointer-events="none">${esc(t(fromAir ? 'stage.slotPick' : 'stage.slotFirst', { n: placed.length }))}</text>`;
+    }
     for (const { s, i, air, ground, below } of placed.sort((a, b) => b.s.z - a.s.z)) {
       const col = atmosphere(s.z);
       const w = 1.2 + 2.4 * Math.max(0, Math.min(1, s.score));
       const hover = m.hoverGhost === i;
-      const mx = (fromAir.x + air.x) / 2;
       L.ghosts += `<g class="ghost${hover ? ' hover' : ''}" data-act="ghost" data-i="${i}">`;
-      L.ghosts += `<path d="M ${f(fromAir.x + (from ? g.r : 6))} ${f(fromAir.y)} C ${f(mx)} ${f(fromAir.y)}, ${f(mx)} ${f(air.y)}, ${f(air.x - g.r)} ${f(air.y)}" fill="none" stroke="${col}" stroke-width="${f(w)}" stroke-opacity="${hover ? 0.75 : 0.42}" stroke-dasharray="7 5" stroke-linecap="round" pointer-events="none"/>`;
+      const mx = fromAir && (fromAir.x + air.x) / 2;
+      if (fromAir) L.ghosts += `<path d="M ${f(fromAir.x + (from ? g.r : 6))} ${f(fromAir.y)} C ${f(mx)} ${f(fromAir.y)}, ${f(mx)} ${f(air.y)}, ${f(air.x - g.r)} ${f(air.y)}" fill="none" stroke="${col}" stroke-width="${f(w)}" stroke-opacity="${hover ? 0.75 : 0.42}" stroke-dasharray="7 5" stroke-linecap="round" pointer-events="none"/>`;
       L.ghosts += `<ellipse cx="${f(ground.x)}" cy="${f(ground.y)}" rx="14" ry="5" fill="${rgba(col, 0.18)}" stroke="${rgba(col, 0.5)}" stroke-dasharray="3 3" pointer-events="none"/>`;
       L.ghosts += `<line x1="${f(ground.x)}" y1="${f(ground.y)}" x2="${f(air.x)}" y2="${f(air.y + g.r)}" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 3" opacity="0.5" pointer-events="none"/>`;
       const node = { z: s.z, tension: s.tension, dramatic: s.dramatic, sus: s.sus, outOfKey: s.analysis.kind !== 'diatonic', tex: s.eff.texLevel ?? 1, name: s.name, roman: s.analysis.label, eff: s.eff };

@@ -55,8 +55,9 @@ export function bindStage() {
     }
     const pg = e.target.closest('[data-act="portplay"]');
     if (pg && !pg.contains(e.relatedTarget)) { const n = portNotes(pg); if (n) hoverChord(n); return; }
+    // A chord of the song sounds also while suggestions are open: choosing the next one, you want to hear this one again.
     const c = e.target.closest('[data-act="chord"]');
-    if (c && !S.ghostsOpen) hoverAudition(() => {
+    if (c && !c.contains(e.relatedTarget)) hoverAudition(() => {
       const v = voiceSong(S.song)[S.si];
       const p = c.dataset.part, idx = +c.dataset.idx;
       const vo = v.body[idx];

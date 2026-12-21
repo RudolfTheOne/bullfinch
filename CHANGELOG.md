@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Point at a chord of the song to hear it also while suggestions for the next one are open, as they are after every
+  chord played on a MIDI keyboard.
+- The first chord of a song: its suggestions stand in the first bar on their own, under “first chord: pick one of
+  these”, instead of on paths that seemed to lead out of nothing.
+
 ## 0.3.1
 
 - A chord no longer sounds by itself when something in the window changes under a resting pointer, such as the
