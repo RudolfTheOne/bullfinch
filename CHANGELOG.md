@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Clearer button names: **Follow host** is now **Play with DAW**, and the piano switch reads **Piano + MIDI** or **MIDI only**.
+
 ## 0.2.2
 
 - Playing patterns: what the choice is for and what it plays now share one line.
