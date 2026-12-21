@@ -11,7 +11,7 @@ async function waitAudio(host, sec) {
 
 export async function run(cc) {
   const { S } = cc;
-  const out = [];
+  const out = window.__selftestProgress = [];
   const ok = (name, cond, extra = '') => out.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`);
   const $ = s => document.querySelector(s);
   const click = el => el && el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -471,6 +471,55 @@ export async function run(cc) {
     ok('new song keeps the key and scale', JSON.stringify(S.song.sections[0].key) === JSON.stringify(key), JSON.stringify(S.song.sections[0].key));
     click($('#undoBtn'));
     ok('undo brings the example back', S.song.sections.length === 6);
+
+    // MIDI keyboard: a pill that is always there, the keys open with the first key played.
+    const { K } = await import('../ui/keys.js');
+    const { host } = cc;
+    K.closedByHand = false;
+    ok('MIDI pill with “Stay in key” on, keys closed', !!$('#keysPill [data-keys="toggle"]') && $('#keysPill [data-keys="lock"]').classList.contains('on') && $('#keysBar').hidden);
+    host.playKey(57, 0.8);
+    const keyRect = n => document.querySelector(`#keysBar .key[data-note="${n}"] rect`);
+    ok('the first key played opens the keys and lights up', !$('#keysBar').hidden && keyRect(57)?.getAttribute('fill') === '#cfd6ff' && K.live.source === 'left' && K.live.root === 9);
+    const labels = () => [...document.querySelectorAll('#keysBar text')].map(x => x.textContent);
+    ok('the right hand shows what each modifier gives', ['Base', 'Simple', 'Rich', 'Sus', 'Tension', 'Bass'].every(l => labels().includes(l)), labels().slice(-14).join(' '));
+    host.playKey(64, 0.6);
+    ok('a modifier changes the chord held', K.live.modifier === 2 && document.querySelector('#keysBar .key[data-note="64"] rect')?.getAttribute('fill') === '#cfd6ff');
+    host.playKey(64, 0); host.playKey(57, 0);
+    ok('letting go ends it', K.live.source === 'none' && !K.live.held.length);
+    // The last chord played is a suggestion at once: rated, explained, marked 🎹, and nothing is added by itself.
+    S.sel = null; S.ghostsOpen = false; S.tab = 'suggest'; cc.render();
+    const count0 = S.song.sections[S.si].chords.length;
+    host.playKey(50, 0.8); host.playKey(69, 0.8); host.playKey(69, 0); host.playKey(50, 0);   // D under Tension: D7
+    const offered = S.ghostList[0];
+    ok('a chord played on the keyboard is the first suggestion after the section', S.ghostsOpen && offered?.midi && offered.name === 'D7' && offered.reason && S.song.sections[S.si].chords.length === count0, offered?.name);
+    const diag = `tab ${S.tab} view ${S.mainView} play ${!!S.play} tag ${document.querySelector('#stage .ghost-tag')?.textContent}`;
+    ok('marked on the stage and in the panel', [...document.querySelectorAll('#stage .ghost-tag')].some(x => x.textContent.includes('🎹')) && !!document.querySelector('#sidePanel .sug-midi'), diag);
+    click(document.querySelector('#sidePanel [data-sugins="0"]'));
+    const added = S.song.sections[S.si].chords.at(-1);
+    ok('a click puts it at the end of the section', S.song.sections[S.si].chords.length === count0 + 1 && added.root.l === 1 && added.q === '7' && !K.played, `${S.song.sections[S.si].chords.length - count0} ${added.root.l} ${added.q}`);
+    click($('#undoBtn'));
+    click(document.querySelector('#stage .gem[data-part="body"][data-idx="1"]'));
+    ok('the stage marks the chord the right hand changes', !!document.querySelector('#stage .kb-mark'));
+    host.playKey(53, 0.8); host.playKey(53, 0);
+    ok('with a chord selected, the played one is offered in its place', S.edMode === 'replace' && S.ghostList[0]?.midi && S.ghostList[0].name === K.played?.name, `${S.ghostList[0]?.name} ${K.played?.name} ${S.ghostList.map(r => r.name + (r.midi ? '*' : '')).join()}`);
+    S.sel = null; S.ghostsOpen = false; K.played = null; cc.render();
+    // A black key of the left hand outside the scale is grey and silent in name while “Stay in key” is on.
+    const greyKey = [...document.querySelectorAll('#keysBar .key')].find(k => +k.dataset.note < K.split && k.querySelector('rect')?.getAttribute('fill') === '#4a4641');
+    const names = () => greyKey ? document.querySelectorAll(`#keysBar .key[data-note="${greyKey.dataset.note}"] text`).length : -1;
+    const locked = names();
+    click($('#keysPill [data-keys="lock"]'));
+    ok('“Stay in key” off: the black keys get chords of their own', !K.inKeyOnly && locked === 0 && names() === 1, `${greyKey?.dataset.note} ${locked} ${names()}`);
+    click($('#keysPill [data-keys="lock"]'));
+    click(document.querySelector('#keysBar [data-keys="plain"]'));
+    ok('plain keyboard', K.mode === 'plain' && !document.querySelector('#keysBar [data-keys="split"]'));
+    click(document.querySelector('#keysBar [data-keys="assist"]'));
+    click(document.querySelector('#keysBar [data-keys="split"]'));
+    host.playKey(55, 0.8); host.playKey(55, 0);
+    ok('the split point is set by pressing a key', K.split === 55 && !K.learning, String(K.split));
+    K.split = 60;
+    click(document.querySelector('#keysBar [data-keys="close"]'));
+    host.playKey(48, 0.8); host.playKey(48, 0);
+    ok('closed by hand, the keys stay closed', $('#keysBar').hidden);
 
     // Sampler + colour-vision filter.
     click(document.querySelector('.view-tab[data-view="sampler"]'));

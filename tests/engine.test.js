@@ -987,3 +987,111 @@ test('tension: a suspended dominant hangs between the tonic and the dominant', (
   assert.ok(t('Gsus4', 'Am') < t('G', 'Am'));
   assert.ok(t('Gsus2') < 0.3, 'a sus2 rests');
 });
+
+// ---------------------------------------------------------------- MIDI keyboard
+import { SPLIT, MODIFIERS, zoneOf, modifierOf, leftChord, snapNote, applyModifier, flipName, sectionKeys, compileKeyboard, triadOf, writtenChord } from '../web/engine/keyboard.js';
+
+const keyboardRow = (key, p, opts) => {
+  const section = makeSection('verse', K(key), [], { texture: 1 });
+  return sectionKeys(section, {}, opts)[p].variants.map(v => v.chord ? chordSymbol(v.chord, v.chord.q, { ascii: true }) : null);
+};
+
+test('keyboard zones: left below middle C, seven white modifier keys from it, black ones mute', () => {
+  assert.equal(SPLIT, 60);
+  assert.equal(zoneOf(59), 'left');
+  assert.equal(zoneOf(36), 'left');
+  assert.deepEqual([60, 62, 64, 65, 67, 69, 71].map(n => modifierOf(n)), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual([61, 63, 66, 68, 70].map(n => zoneOf(n)), ['mute', 'mute', 'mute', 'mute', 'mute']);
+  assert.equal(modifierOf(72), 0, 'the next octave repeats the modifiers');
+  assert.equal(modifierOf(59), -1);
+  assert.equal(modifierOf(53, 48), 3, 'a split point elsewhere moves the modifiers with it');
+  assert.deepEqual([55, 57, 59, 60, 62, 64, 65, 67].map(n => modifierOf(n, 55)), [0, 1, 2, 3, 4, 5, 6, 0], 'counted in white keys, from any key');
+  assert.equal(modifierOf(56, 55), -1);
+});
+
+test('left hand: the key is the root; the kind of chord comes from the key, the minor dominant is major', () => {
+  const am = K('Am');
+  assert.deepEqual([9, 5, 0, 7, 2, 4, 11].map(p => chordSymbol(leftChord(am, p).chord, undefined, { ascii: true })), ['Am', 'F', 'C', 'G', 'Dm', 'E', 'Bdim'.replace('dim', '°')]);
+  assert.equal(chordSymbol(leftChord(K('C'), 7).chord), 'G');
+});
+
+test('stay in key: the five other keys give way to the scale note below, never to a chord outside the key', () => {
+  const am = K('Am');
+  for (const p of [1, 3, 6, 8, 10]) {
+    const { chord, snapped, from } = leftChord(am, p);
+    assert.ok(snapped && from === p - 1, 'key ' + p);
+    assert.ok(inKey(chord, am) || chordSymbol(chord) === 'E', chordSymbol(chord));
+  }
+  assert.equal(snapNote(K('C'), 61), 60);
+  assert.equal(snapNote(K('Am'), 68), 68, 'the leading tone of minor is in the key');
+  assert.equal(snapNote(K('Am'), 70), 69);
+});
+
+test('all twelve keys: borrowed and passing chords on the five others', () => {
+  const name = (k, p) => chordSymbol(leftChord(K(k), p, { inKeyOnly: false }).chord, undefined, { ascii: true });
+  assert.deepEqual([10, 8, 1, 3, 6].map(p => name('Am', p)), ['Bb', 'G#°7', 'C#°7', 'D#°7', 'F#ø7']);
+  assert.deepEqual([1, 3, 6, 8, 10].map(p => name('C', p)), ['Db', 'Eb', 'F#°7', 'Ab', 'Bb']);
+});
+
+test('right hand: Base plus one change, in A minor with a warm texture', () => {
+  assert.deepEqual(keyboardRow('Am', 5), ['Fmaj7', 'F', 'Fmaj9', 'Fsus2', 'Fmadd9', 'F7', 'Fmaj7/A']);
+  assert.deepEqual(keyboardRow('Am', 9), ['Am7', 'Am', 'Am9', 'A7sus4', 'Aadd9', 'A7', 'Am7/C']);
+  assert.equal(keyboardRow('Am', 4)[4], 'Em7', 'E7 → Em7');
+  assert.equal(keyboardRow('Am', 11)[4], 'Bm7', 'Bm7b5 → Bm7');
+  assert.equal(keyboardRow('C', 7)[5], 'G7♭9', 'a dominant gets more tension still');
+});
+
+test('Darker/Brighter: named by what it gives, grey on augmented and on sus over a diminished degree', () => {
+  const am = K('Am');
+  assert.equal(flipName(applyModifier(C('F'), 'flip', am)), 'darker');
+  assert.equal(flipName(applyModifier(C('Am'), 'flip', am)), 'brighter');
+  assert.equal(applyModifier(C('Caug'), 'flip', am), null);
+  assert.equal(applyModifier(C('Bsus4'), 'flip', am), null);
+  assert.equal(chordSymbol(applyModifier(C('Dsus4'), 'flip', am, 0)), 'D', 'Dm is the degree, so its sus turns major');
+  assert.equal(flipName(null), 'flip');
+});
+
+test('modifiers on a chord of the stage keep it recognisable', () => {
+  const c = K('C');
+  assert.equal(chordSymbol(applyModifier(C('C/G'), 'bass', c, 0)), 'C', 'an inverted chord goes back to its root');
+  assert.equal(chordSymbol(applyModifier(C('Am7'), 'simple', c, 1)), 'Am');
+  assert.equal(triadOf('m7b5'), 'dim');
+  assert.equal(triadOf('9sus4'), 'sus4');
+  for (const m of MODIFIERS) assert.ok(applyModifier(C('G'), m, c) || m === 'flip', m);
+});
+
+test('a chord from the keyboard goes into the song sounding as it was played', () => {
+  const section = makeSection('verse', K('Am'), [], { texture: 1 });
+  for (const p of [0, 4, 5, 9, 11]) {
+    for (const v of sectionKeys(section, {})[p].variants) {
+      if (!v.chord) continue;
+      const kept = writtenChord(v.chord, section);
+      assert.equal(chordSymbol(effectiveChord(kept, section.key, section.texture)), chordSymbol(v.chord), v.modifier + ' on ' + p);
+    }
+  }
+  assert.equal(writtenChord(sectionKeys(section, {})[5].variants[0].chord, section).tex, null, 'Base follows the section');
+  assert.equal(writtenChord(sectionKeys(section, {})[5].variants[1].chord, section).tex, 0, 'Simple keeps its own texture');
+});
+
+test('the plugin gets the notes of every key under every modifier, per section', () => {
+  const song = demoSong();
+  const k = compileKeyboard(song, getGenre(song.genre).profile.register, { inKeyOnly: true });
+  assert.equal(k.mode, 'assist');
+  assert.equal(k.split, 60);
+  assert.equal(k.sections.length, song.sections.length);
+  assert.equal(k.sections[0].left.length, 12);
+  assert.ok(k.sections[0].left.every(row => row.length === 7 && row.every(notes => notes.length >= 3)));
+  assert.deepEqual(k.sections[0].snap, [0, -1, 0, -1, 0, 0, -1, 0, 0, 0, -1, 0]);
+  assert.deepEqual(compileKeyboard(song, {}, { inKeyOnly: false }).sections[0].snap, Array(12).fill(0));
+  assert.equal(k.target, null);
+  assert.equal(k.sections[0].tonic, 9);
+  assert.equal(k.spans.length, 0);
+
+  const { events } = timeline(song), notes = compileSequence(song).notes;
+  const full = compileKeyboard(song, {}, {}, { events, notes, selected: { chord: song.sections[1].chords[2], section: song.sections[1] } });
+  assert.equal(full.spans.length, events.length);
+  assert.deepEqual([full.spans[1].start, full.spans[1].beats], [4, 4]);
+  assert.ok(full.spans.every(s => s.velocity > 0 && s.velocity <= 1 && s.variants.length === 7));
+  assert.equal(full.target.length, 7);
+  assert.deepEqual([...new Set(full.target[1].map(n => n % 12))].sort((a, b) => a - b), [0, 5, 9], 'the selected F, Simple');
+});

@@ -13,6 +13,7 @@ import { demoSong, emptySong, fromJSON, partList } from '../engine/song.js';
 import { applyCvd, installCvdFilters } from './color-vision.js';
 import { applyPath, closeGhosts, deleteSelected, loadFile, openAppend, pickModKey, saveFile, selectChord, setGenre, switchSection } from './commands.js';
 import { applyTheme, colorsOverride, commit, doRedo, doUndo, keepColors, persist, storedColors } from './edits.js';
+import { KEYS_KEY, bindKeys, useKeyboardSettings } from './keys.js';
 import { bindMidiDrag, bindSectionMap } from './map-events.js';
 import { bindPatterns } from './pattern-events.js';
 import { onTransport, playSection, playSongFromHere, stopIfPlaying, stopPlay } from './playback.js';
@@ -66,6 +67,7 @@ function bind() {
   bindStage();
   bindStageDrag();
   bindSidePanel();
+  bindKeys({ render });
 
   // Sampler.
   $('#sampler').addEventListener('input', e => {
@@ -147,6 +149,8 @@ export async function boot() {
   if (params.get('tab')) S.tab = params.get('tab');
   if (params.get('cvd')) S.cvd = params.get('cvd');
   if (song && initial.playback) usePlayback(initial.playback);
+  if (host.isPlugin) useKeyboardSettings(initial.keyboard);
+  else { try { useKeyboardSettings(JSON.parse(host.getPref(KEYS_KEY))); } catch { /* the defaults */ } }
   if (initial.isNew) { S.waiting = true; S.follow = false; }
   if (initial.isLastSong && song) S.message = t('file.lastSong');
   if (problems.length) S.message = t('pat.loadProblems', { n: problems.length, first: problems[0] });
@@ -156,9 +160,10 @@ export async function boot() {
   host.onTransport(onTransport);
   if (initial.update) showUpdate(initial.update);
   host.onUpdate?.(showUpdate);
-  host.onStateLoaded(({ state, playback }) => {
+  host.onStateLoaded(({ state, playback, keyboard }) => {
     const loaded = readSong(state);
     if (!loaded) return;
+    useKeyboardSettings(keyboard);
     stopIfPlaying();
     undo.length = redo.length = 0;
     S.song = loaded; S.sel = null; S.ghostsOpen = false;

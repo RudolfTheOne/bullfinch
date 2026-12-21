@@ -86,6 +86,16 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
             bullfinch.choosePlayback (Playback::fromVar (argument (a, 0)));
             done ({});
         })
+        .withNativeFunction ("setKeyboard", [this] (const Arguments& a, Completion done)
+        {
+            bullfinch.setKeyboard (argument (a, 0));
+            done ({});
+        })
+        .withNativeFunction ("playKey", [this] (const Arguments& a, Completion done)
+        {
+            bullfinch.playKey (argument (a, 0), argument (a, 1));
+            done ({});
+        })
         .withNativeFunction ("audition", [this] (const Arguments& a, Completion done)
         {
             bullfinch.audition (sequenceFromVar (argument (a, 0)), argument (a, 1));
@@ -163,6 +173,15 @@ juce::var BullfinchEditor::describeState() const
     o->setProperty ("isNew", saved.song.isEmpty());
     o->setProperty ("isLastSong", last.isNotEmpty());
     o->setProperty ("playback", saved.playback.toVar());
+
+    if (saved.keyboard.isObject())
+    {
+        auto* k = new juce::DynamicObject();
+        for (const auto* setting : { "mode", "split", "inKeyOnly" })
+            k->setProperty (setting, saved.keyboard[setting]);
+        o->setProperty ("keyboard", k);
+    }
+
     return o;
 }
 
@@ -249,6 +268,23 @@ void BullfinchEditor::timerCallback()
     }
 
     lastSent = now;
+
+    if (const auto keys = bullfinch.getKeyboardState(); ! (keys == lastKeys))
+    {
+        lastKeys = keys;
+        juce::Array<juce::var> held;
+        for (int note = 0; note < 128; ++note)
+            if ((keys.held[(size_t) note / 32] >> (note % 32)) & 1u)
+                held.add (note);
+
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("held", held);
+        o->setProperty ("root", keys.root);
+        o->setProperty ("modifier", keys.modifier);
+        o->setProperty ("source", juce::StringArray { "none", "left", "target", "loop" }[keys.source]);
+        o->setProperty ("strikes", keys.strikes);
+        web.emitEventIfBrowserIsVisible ("keyboard", o);
+    }
 
     if (const auto revision = updater->getStatus().revision; revision != lastUpdateRevision)
     {

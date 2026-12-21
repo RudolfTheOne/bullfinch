@@ -40,6 +40,11 @@ void BullfinchProcessor::reset()
     heldByPedal.reset();
     passedOn.reset();
     pedalPassedOn.reset();
+    keyShift.reset();
+    keysHeld.reset();
+    followSounding.reset();
+    loopOverride = false;
+    chords = {};
 }
 
 //==============================================================================
@@ -53,6 +58,14 @@ struct BullfinchProcessor::NoteSink
 
     void noteOn (const NoteEvent& n, int sample)
     {
+        if (source == followSource)
+        {
+            if (owner.loopSilenced (n))
+                return;
+
+            owner.followSounding.set ((size_t) n.note);
+        }
+
         strummed = sample == lastSample ? strummed + 1 : 0;
         lastSample = sample;
 
@@ -65,10 +78,42 @@ struct BullfinchProcessor::NoteSink
 
     void noteOff (const NoteEvent& n, int sample)
     {
+        if (source == followSource)
+        {
+            if (! owner.followSounding[(size_t) n.note])
+                return;
+
+            owner.followSounding.reset ((size_t) n.note);
+        }
+
         if (source != auditionSource)
             midi.addEvent (juce::MidiMessage::noteOff (1, n.note), sample);
 
         owner.queue ({ sample, source, n.note, 0, 0, false });
+    }
+};
+
+/** Chords of the keyboard assistant: sent as MIDI and played on the piano, like the song's own. */
+struct BullfinchProcessor::ChordSink
+{
+    BullfinchProcessor& owner;
+    int lastSample = -1, strummed = 0;
+
+    void noteOn (int note, float velocity, int sample)
+    {
+        owner.silenceLoop (sample);
+        strummed = sample == lastSample ? strummed + 1 : 0;
+        lastSample = sample;
+        owner.keyboardOut.addEvent (juce::MidiMessage::noteOn (1, note, velocity), sample);
+
+        if (owner.pianoOn)
+            owner.queue ({ sample, chordSource, note, velocity, (int) (strummed * strumSeconds * owner.getSampleRate()), true });
+    }
+
+    void noteOff (int note, int sample)
+    {
+        owner.keyboardOut.addEvent (juce::MidiMessage::noteOff (1, note), sample);
+        owner.queue ({ sample, chordSource, note, 0, 0, false });
     }
 };
 
@@ -91,16 +136,16 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     const int numSamples = buffer.getNumSamples();
     numPianoEvents = 0;
     keyboardOut.clear();
+    const auto transport = readTransport();
 
     if (numSamples > 0)
-        processKeyboard (midi, numSamples);
+        processKeyboard (midi, transport, numSamples);
 
     midi.swapWith (keyboardOut);
 
     if (numSamples == 0 || buffer.getNumChannels() == 0 || getSampleRate() <= 0)
         return;
 
-    const auto transport = readTransport();
     uiHostBpm = transport.bpm;
     uiHostPlaying = transport.playing;
 
@@ -221,82 +266,223 @@ void BullfinchProcessor::processAudition (juce::MidiBuffer& unused, int numSampl
     auditionBeat += numSamples * beatsPerSample;
 }
 
-void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, int numSamples)
+void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, const Transport& transport, int numSamples)
 {
-    const bool toPiano = pianoOn;
+    const auto& map = keyboardHandoff.acquire();
+    blockKeyboard = &map;
+    const bool assist = map.compiled && map.mode == KeyboardMap::Mode::assist;
 
-    if (toPiano)
+    blockFollowing = transport.playing && follow;
+
+    if (! blockFollowing)
+        loopOverride = false;
+
+    if (pianoOn || assist)
         endPassedOn();
 
-    for (const auto metadata : midi)
+    if (! assist && chords.isSounding())
     {
-        const auto message = metadata.getMessage();
-        const int sample = juce::jlimit (0, numSamples - 1, metadata.samplePosition);
-        const int channel = juce::jlimit (1, 16, message.getChannel());
-        const auto key = (size_t) ((channel - 1) * 128 + (message.isNoteOnOrOff() ? message.getNoteNumber() : 0));
-        const auto release = [&] (int note) { queue ({ sample, keyboardSource, note, 0, 0, false }); };
-        const auto releasePedal = [&]
+        ChordSink sink { *this };
+        chords.allOff (0, sink);
+    }
+
+    {
+        const juce::SpinLock::ScopedTryLockType guard (windowKeyLock);
+
+        if (guard.isLocked())
         {
-            for (int note = 0; note < 128; ++note)
-                if (heldByPedal[(size_t) note])
-                    release (note);
-
-            heldByPedal.reset();
-            pedalDown = false;
-        };
-
-        if (message.isNoteOff() && passedOn[key])
-        {
-            keyboardOut.addEvent (message, sample);
-            passedOn.reset (key);
-            continue;
-        }
-
-        if (! toPiano && message.getChannel() > 0 && ! message.isNoteOff())
-        {
-            keyboardOut.addEvent (message, sample);
-
-            if (message.isNoteOn())
+            const auto scope = windowKeys.read (windowKeys.getNumReady());
+            scope.forEach ([&] (int index)
             {
-                passedOn.set (key);
-                continue;
-            }
-
-            if (message.isSustainPedalOn())
-                pedalPassedOn.set ((size_t) channel - 1);
-            else if (message.isSustainPedalOff())
-                pedalPassedOn.reset ((size_t) channel - 1);
-            else if (message.isAllNotesOff() || message.isAllSoundOff())
-                for (int note = 0; note < 128; ++note)
-                    passedOn.reset ((size_t) ((channel - 1) * 128 + note));
+                const auto [note, velocity] = windowKeyData[(size_t) index];
+                processKey (velocity > 0 ? juce::MidiMessage::noteOn (1, note, velocity) : juce::MidiMessage::noteOff (1, note), 0, map, transport);
+            });
         }
+    }
+
+    for (const auto metadata : midi)
+        processKey (metadata.getMessage(), juce::jlimit (0, numSamples - 1, metadata.samplePosition), map, transport);
+
+    for (size_t word = 0; word < uiKeysHeld.size(); ++word)
+    {
+        juce::uint32 bits = 0;
+        for (size_t bit = 0; bit < 32; ++bit)
+            bits |= keysHeld[word * 32 + bit] ? (1u << bit) : 0u;
+        uiKeysHeld[word] = bits;
+    }
+
+    uiChordRoot = chords.getRoot();
+    uiChordModifier = chords.getModifier();
+    uiChordSource = (int) chords.getSource();
+}
+
+void BullfinchProcessor::processKey (const juce::MidiMessage& incoming, int sample, const KeyboardMap& map, const Transport& transport)
+{
+    auto message = incoming;
+    const int channel = juce::jlimit (1, 16, message.getChannel());
+
+    if (message.isNoteOn())
+    {
+        keysHeld.set ((size_t) message.getNoteNumber());
+        ++uiStrikes;
+    }
+    else if (message.isNoteOff())
+    {
+        keysHeld.reset ((size_t) message.getNoteNumber());
+    }
+    else if (message.isAllNotesOff() || message.isAllSoundOff())
+    {
+        keysHeld.reset();
+    }
+
+    if (map.compiled && map.mode == KeyboardMap::Mode::assist && message.getChannel() > 0)
+    {
+        int section = followedSection;
+
+        if (const double beat = uiSongBeat; wholeSong && beat >= 0)
+        {
+            const auto& song = songHandoff.acquire();
+            for (int i = 0; i < (int) song.sections.size(); ++i)
+                if (beat >= song.sections[(size_t) i].start && beat < song.sections[(size_t) i].start + song.sections[(size_t) i].beats)
+                    section = i;
+        }
+
+        const ChordKeyboard::Context context { map, section, transport.playing && follow, uiSongBeat };
+        ChordSink sink { *this };
+
+        if (message.isNoteOn())
+            chords.noteOn (context, message.getNoteNumber(), message.getFloatVelocity(), sample, sink);
+        else if (message.isNoteOff())
+            chords.noteOff (message.getNoteNumber(), sample, sink);
+        else if (message.isSustainPedalOn() || message.isSustainPedalOff())
+            chords.pedal (message.isSustainPedalOn(), sample, sink);
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+            chords.allOff (sample, sink);
+
+        if (loopOverride && overrideSpan == -2 && ! chords.isSounding())
+            overrideSpan = map.spanAt (uiSongBeat);
+
+        return;
+    }
+
+    // "Stay in key" on an ordinary keyboard: a key outside the key plays the scale note below it.
+    if (message.isNoteOnOrOff() && message.getChannel() > 0)
+    {
+        const auto key = (size_t) ((channel - 1) * 128 + message.getNoteNumber());
+        const auto* section = map.section (followedSection);
+
+        if (message.isNoteOn())
+            keyShift[key] = section != nullptr && message.getNoteNumber() > 0 && section->snap[(size_t) (message.getNoteNumber() % 12)] < 0;
+
+        if (keyShift[key])
+            message.setNoteNumber (message.getNoteNumber() - 1);
+
+        if (message.isNoteOff())
+            keyShift.reset (key);
+    }
+
+    const bool toPiano = pianoOn;
+    const auto key = (size_t) ((channel - 1) * 128 + (message.isNoteOnOrOff() ? message.getNoteNumber() : 0));
+    const auto release = [&] (int note) { queue ({ sample, keyboardSource, note, 0, 0, false }); };
+    const auto releasePedal = [&]
+    {
+        for (int note = 0; note < 128; ++note)
+            if (heldByPedal[(size_t) note])
+                release (note);
+
+        heldByPedal.reset();
+        pedalDown = false;
+    };
+
+    if (message.isNoteOff() && passedOn[key])
+    {
+        keyboardOut.addEvent (message, sample);
+        passedOn.reset (key);
+        return;
+    }
+
+    if (! toPiano && message.getChannel() > 0 && ! message.isNoteOff())
+    {
+        keyboardOut.addEvent (message, sample);
 
         if (message.isNoteOn())
         {
-            heldByPedal.reset ((size_t) message.getNoteNumber());
-            queue ({ sample, keyboardSource, message.getNoteNumber(), message.getFloatVelocity(), 0, true });
+            passedOn.set (key);
+            return;
         }
-        else if (message.isNoteOff())
-        {
-            if (pedalDown)
-                heldByPedal.set ((size_t) message.getNoteNumber());
-            else
-                release (message.getNoteNumber());
-        }
-        else if (message.isSustainPedalOn())
-        {
-            pedalDown = true;
-        }
+
+        if (message.isSustainPedalOn())
+            pedalPassedOn.set ((size_t) channel - 1);
         else if (message.isSustainPedalOff())
-        {
-            releasePedal();
-        }
+            pedalPassedOn.reset ((size_t) channel - 1);
         else if (message.isAllNotesOff() || message.isAllSoundOff())
-        {
-            heldByPedal.set();
-            releasePedal();
-        }
+            for (int note = 0; note < 128; ++note)
+                passedOn.reset ((size_t) ((channel - 1) * 128 + note));
     }
+
+    if (message.isNoteOn())
+    {
+        heldByPedal.reset ((size_t) message.getNoteNumber());
+        queue ({ sample, keyboardSource, message.getNoteNumber(), message.getFloatVelocity(), 0, true });
+    }
+    else if (message.isNoteOff())
+    {
+        if (pedalDown)
+            heldByPedal.set ((size_t) message.getNoteNumber());
+        else
+            release (message.getNoteNumber());
+    }
+    else if (message.isSustainPedalOn())
+    {
+        pedalDown = true;
+    }
+    else if (message.isSustainPedalOff())
+    {
+        releasePedal();
+    }
+    else if (message.isAllNotesOff() || message.isAllSoundOff())
+    {
+        heldByPedal.set();
+        releasePedal();
+    }
+}
+
+void BullfinchProcessor::silenceLoop (int sample)
+{
+    if (! blockFollowing)
+        return;
+
+    overrideSpan = -2;
+
+    if (loopOverride)
+        return;
+
+    loopOverride = true;
+
+    for (int note = 0; note < 128; ++note)
+        if (followSounding[(size_t) note])
+        {
+            keyboardOut.addEvent (juce::MidiMessage::noteOff (1, note), sample);
+            queue ({ sample, followSource, note, 0, 0, false });
+        }
+
+    followSounding.reset();
+}
+
+bool BullfinchProcessor::loopSilenced (const NoteEvent& n)
+{
+    if (! loopOverride)
+        return false;
+
+    if (chords.isSounding() || overrideSpan == -2 || blockKeyboard == nullptr)
+        return true;
+
+    const int span = blockKeyboard->spanAt (n.start);
+
+    if (span != overrideSpan || (span >= 0 && std::abs (n.start - blockKeyboard->spans[(size_t) span].start) < 1.0e-6))
+        loopOverride = false;
+
+    return loopOverride;
 }
 
 void BullfinchProcessor::endPassedOn()
@@ -331,6 +517,28 @@ void BullfinchProcessor::startPreview (Sequence sequence, double bpm, bool loop,
 void BullfinchProcessor::stopPreview()
 {
     previewHandoff.publish (std::make_unique<Preview> (Preview { {}, false, 0, ++lastPreviewRequest }));
+}
+
+void BullfinchProcessor::playKey (int note, float velocity)
+{
+    if (note < 0 || note > 127)
+        return;
+
+    const juce::SpinLock::ScopedLockType guard (windowKeyLock);
+    const auto scope = windowKeys.write (1);
+    scope.forEach ([&] (int index) { windowKeyData[(size_t) index] = { note, std::isfinite (velocity) ? juce::jlimit (0.0f, 1.0f, velocity) : 0.7f }; });
+}
+
+BullfinchProcessor::KeyboardState BullfinchProcessor::getKeyboardState() const
+{
+    KeyboardState k;
+    for (size_t i = 0; i < k.held.size(); ++i)
+        k.held[i] = uiKeysHeld[i];
+    k.root = uiChordRoot;
+    k.modifier = uiChordModifier;
+    k.source = uiChordSource;
+    k.strikes = uiStrikes;
+    return k;
 }
 
 BullfinchProcessor::Position BullfinchProcessor::getPosition() const
@@ -385,6 +593,22 @@ void BullfinchProcessor::choosePlayback (Playback playback)
         updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
+void BullfinchProcessor::setKeyboard (const juce::var& keyboard)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock guard (stateLock);
+        for (const auto* setting : { "mode", "split", "inKeyOnly" })
+            changed = changed || state.keyboard[setting] != keyboard[setting];
+        state.keyboard = keyboard;
+    }
+
+    keyboardHandoff.publish (std::make_unique<KeyboardMap> (keyboardFromVar (keyboard)));
+
+    if (changed)
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
 void BullfinchProcessor::setEditorSize (int width, int height)
 {
     const juce::ScopedLock guard (stateLock);
@@ -411,6 +635,7 @@ void BullfinchProcessor::setStateInformation (const void* data, int size)
     }
 
     songHandoff.publish (std::make_unique<Sequence> (sequenceFromVar (loaded->sequence)));
+    keyboardHandoff.publish (std::make_unique<KeyboardMap> (keyboardFromVar (loaded->keyboard)));
     setPlayback (loaded->playback);
     sendChangeMessage();
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include "Keyboard.h"
 #include "Sequence.h"
 
 /** What to play along with the host's transport. */
@@ -31,6 +32,7 @@ struct SavedState
 
     juce::String song;
     juce::var sequence;
+    juce::var keyboard;   // see keyboardFromVar; void in projects from before the keyboard assistant
     Playback playback;
     int editorWidth = 1280, editorHeight = 820;
 
@@ -40,6 +42,12 @@ struct SavedState
 
 /** Reads { notes: [[start, beats, note, velocity]], sections: [{ name, start, beats }] }. */
 Sequence sequenceFromVar (const juce::var&);
+
+/**
+ * Reads { mode: 'assist' | 'plain', split, sections: [{ left: [12][7][notes], snap: [12], tonic }],
+ * spans: [{ start, beats, velocity, variants: [7][notes] }], target: [7][notes] | null }.
+ */
+KeyboardMap keyboardFromVar (const juce::var&);
 
 /** Writes one section (or the whole song for index -1) as a MIDI file named after it. */
 juce::File writeMidiFile (const juce::var& sequence, int section, const juce::File& folder);

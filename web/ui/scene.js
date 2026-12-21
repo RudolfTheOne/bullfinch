@@ -480,6 +480,10 @@ export function renderStage(m) {
     L.aura += cr.aura;
     L.gems += `<g class="gem${isSel(p.n) ? ' sel' : ''}${isPlay(p.n) ? ' playing' : ''}" ${attrs}>${cr.gem}<circle cx="${f(p.air.x)}" cy="${f(p.air.y)}" r="${g.r + 6}" fill="transparent"/></g>`;
     L.labels += `<g ${attrs} class="lbl">${cr.label}</g>`;
+    // The chord the right hand of a MIDI keyboard changes: a small keyboard in the colour of paper.
+    if (m.keyboardOn && m.keyboardOn.part === p.n.part && m.keyboardOn.idx === p.n.idx)
+      L.marks += `<g class="kb-mark" pointer-events="none" transform="translate(${f(p.air.x + g.r * 0.9)},${f(p.air.y - g.r * 1.25)})"><title>${esc(t('keys.stageMark'))}</title>`
+        + `<rect width="14" height="9" rx="1.5" fill="${c.anchor}"/>` + [4, 7, 10].map(v => `<line x1="${v}" y1="0" x2="${v}" y2="5.5" stroke="#12100f" stroke-width="1.3"/>`).join('') + '</g>';
   }
 
   // "+ chord" at the end of the section, when nothing is open (insert after the last chord).

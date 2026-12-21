@@ -362,6 +362,172 @@ void testKeyboard()
     check (rig.notes.size() == 4, "and its release is not sent twice");
 }
 
+/** A keyboard map in which the left key with pitch class p under modifier m plays 36 + p and 72 + p + m. */
+juce::var keyboardMap (const juce::String& mode = "assist", bool withTarget = false)
+{
+    const auto variants = [] (int p)
+    {
+        juce::Array<juce::var> row;
+        for (int m = 0; m < 7; ++m)
+            row.add (juce::Array<juce::var> { 36 + p, 72 + p + m });
+        return juce::var (row);
+    };
+
+    juce::Array<juce::var> left, snap, spans;
+    for (int p = 0; p < 12; ++p)
+    {
+        left.add (variants (p));
+        snap.add (juce::Array<int> { 1, 3, 6, 8, 10 }.contains (p) ? -1 : 0);
+    }
+
+    auto* section = new juce::DynamicObject();
+    section->setProperty ("left", left);
+    section->setProperty ("snap", snap);
+    section->setProperty ("tonic", 9);
+
+    for (int i = 0; i < 4; ++i)
+    {
+        auto* span = new juce::DynamicObject();
+        span->setProperty ("start", i * 4);
+        span->setProperty ("beats", 4);
+        span->setProperty ("velocity", 0.5);
+        span->setProperty ("variants", variants (i));
+        spans.add (span);
+    }
+
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("mode", mode);
+    o->setProperty ("split", 60);
+    o->setProperty ("inKeyOnly", true);
+    o->setProperty ("sections", juce::Array<juce::var> { section });
+    o->setProperty ("spans", spans);
+    o->setProperty ("target", withTarget ? variants (5) : juce::var());
+    return o;
+}
+
+void testChordKeyboard()
+{
+    using M = juce::MidiMessage;
+    Rig rig (256);
+    rig.plugin.setKeyboard (keyboardMap());
+    const auto send = [&rig] (const M& message, double seconds = 0.05)
+    {
+        rig.keyboard.addEvent (message, 10);
+        rig.run (seconds);
+    };
+    const auto sent = [&rig]
+    {
+        juce::StringArray s;
+        for (const auto& n : rig.notes)
+            s.add ((n.on ? "+" : "-") + juce::String (n.pitch));
+        rig.notes.clear();
+        return s.joinIntoString (" ");
+    };
+
+    send (M::noteOn (1, 57, 0.8f), 0.3);
+    check (sent() == "+45 +81" && rig.peak > 0.01f, "a left key plays the chord on its note, sent as MIDI and on the piano");
+    send (M::noteOn (1, 64, 0.3f));
+    check (sent() == "-45 -81 +45 +83", "a right key plays it again under its modifier");
+    check (rig.plugin.getKeyboardState().root == 9 && rig.plugin.getKeyboardState().modifier == 2, "the window learns which chord sounds");
+    send (M::noteOff (1, 64));
+    check (sent().isEmpty(), "letting the right key go keeps the change");
+    send (M::noteOn (1, 62, 0.8f));
+    send (M::noteOn (1, 50, 0.8f));
+    check (sent() == "-45 -83 +45 +82 -45 -82 +38 +75", "a left chord played while a modifier is held gets it too");
+    send (M::noteOff (1, 62));
+    send (M::noteOff (1, 57));
+    check (sent().isEmpty(), "the chord sounds while a left key is still held");
+    send (M::noteOff (1, 50));
+    check (sent() == "-38 -75", "and ends with the last one");
+
+    send (M::controllerEvent (1, 64, 127));
+    send (M::noteOn (1, 52, 0.8f));
+    send (M::noteOff (1, 52));
+    check (sent() == "+40 +76", "the pedal holds a chord");
+    send (M::noteOn (1, 65, 0.8f));
+    check (sent() == "-40 -76 +40 +79", "and the right hand changes the chord it holds");
+    send (M::controllerEvent (1, 64, 0));
+    check (sent() == "-40 -79", "until the pedal goes up: the right hand changes a chord, it does not hold it");
+    send (M::noteOff (1, 65));
+    check (sent().isEmpty(), "so letting the right key go ends nothing more");
+
+    send (M::noteOn (1, 61, 0.8f));
+    send (M::noteOff (1, 61));
+    check (sent().isEmpty(), "black keys of the right hand are silent");
+    KeyboardMap split;
+    split.split = 55;
+    check (split.modifierOf (55) == 0 && split.modifierOf (65) == 6 && split.modifierOf (67) == 0 && split.modifierOf (56) < 0,
+           "modifiers are counted in white keys from any split point");
+
+    send (M::noteOn (1, 67, 0.8f));
+    check (sent() == "+40 +80", "the right hand alone changes the last left chord");
+    send (M::noteOff (1, 67));
+    check (sent() == "-40 -80", "while its key is held");
+    rig.plugin.setKeyboard (keyboardMap ("assist", true));
+    send (M::noteOn (1, 60, 0.8f));
+    send (M::noteOff (1, 60));
+    check (sent() == "+41 +77 -41 -77", "or the chord selected in the window");
+
+    rig.plugin.playKey (55, 0.8f);
+    rig.run (0.05);
+    rig.plugin.playKey (55, 0);
+    rig.run (0.05);
+    check (sent() == "+43 +79 -43 -79", "keys clicked in the window play like the keyboard");
+
+    send (M::noteOn (1, 48, 0.8f));
+    rig.plugin.setKeyboard (keyboardMap ("plain"));
+    rig.run (0.05);
+    check (sent() == "+36 +72 -36 -72", "a chord ends when the assistant is turned off");
+    rig.plugin.setPlayback ({ .piano = false });
+    send (M::noteOn (1, 61, 0.8f));
+    send (M::noteOff (1, 61));
+    check (sent() == "+60 -60", "an ordinary keyboard stays in key: C# plays C");
+    rig.plugin.setKeyboard (juce::var());
+    send (M::noteOn (1, 61, 0.8f));
+    send (M::noteOff (1, 61));
+    check (sent() == "+61 -61", "and without a map, as in older projects, every key plays itself");
+    check (rig.balanced(), "every note ends");
+}
+
+void testKeyboardOverLoop()
+{
+    using M = juce::MidiMessage;
+    Rig rig (256);
+    rig.plugin.setSong ("{}", juce::JSON::parse (R"({
+        "notes": [[0, 1, 60, 0.7], [1, 1, 60, 0.7], [2, 1, 60, 0.7], [3, 1, 60, 0.7], [4, 4, 62, 0.7], [8, 4, 64, 0.7], [12, 4, 65, 0.7]],
+        "sections": [{ "name": "Verse", "start": 0, "beats": 16 }] })"));
+    rig.plugin.setKeyboard (keyboardMap());
+    rig.transport.playing = true;
+    const auto onsets = [&rig] (double from, double to)
+    {
+        juce::StringArray s;
+        for (const auto& n : rig.notes)
+            if (n.on && n.sample >= from * Rig::sampleRate && n.sample < to * Rig::sampleRate)
+                s.add (juce::String (n.pitch));
+        return s.joinIntoString (" ");
+    };
+
+    rig.run (0.6);                                 // beat 1.2 of the first chord
+    rig.keyboard.addEvent (M::noteOn (1, 69, 0.9f), 0);
+    rig.run (0.5);
+    check (onsets (0.6, 1.1) == "36 77", "the right hand alone changes the chord the loop plays: " + onsets (0.6, 1.1));
+    rig.keyboard.addEvent (M::noteOff (1, 69), 0);
+    rig.run (0.7);
+    check (onsets (1.1, 1.8).isEmpty(), "the loop stays silent until its next chord: " + onsets (1.1, 1.8));
+    rig.run (0.4);
+    check (onsets (1.8, 2.2) == "62", "and comes back with it: " + onsets (1.8, 2.2));
+
+    rig.keyboard.addEvent (M::noteOn (1, 52, 0.9f), 0);
+    rig.run (2.5);
+    check (onsets (2.2, 4.7) == "40 76", "a held chord takes the loop's place: " + onsets (2.2, 4.7));
+    rig.keyboard.addEvent (M::noteOff (1, 52), 0);
+    rig.run (2);
+    check (onsets (4.7, 6.7) == "65", "which comes back with its next chord: " + onsets (4.7, 6.7));
+    rig.transport.playing = false;
+    rig.run (0.1);
+    check (rig.balanced(), "every note of both ends");
+}
+
 void testState()
 {
     Rig saved (128), restored (128);
@@ -369,6 +535,7 @@ void testState()
     saved.plugin.setSong (song, testSequence());
     saved.plugin.setPlayback ({ .section = 1, .waiting = true, .repeatSong = false });
     saved.plugin.setEditorSize (1400, 900);
+    saved.plugin.setKeyboard (keyboardMap());
 
     juce::MemoryBlock block;
     saved.plugin.getStateInformation (block);
@@ -379,6 +546,10 @@ void testState()
     restored.transport.playing = true;
     restored.run (0.5);
     check (restored.onsets() == "64@0", "a restored state plays without a window");
+    restored.keyboard.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+    restored.notes.clear();
+    restored.run (0.05);
+    check (restored.onsets().startsWith ("45@") && restored.plugin.getSavedState().keyboard["mode"] == "assist", "and so does its keyboard");
 
     restored.plugin.setStateInformation ("garbage", 7);
     check (restored.plugin.getSavedState().song == song, "an unreadable state is ignored");
@@ -419,6 +590,8 @@ int main()
     testSameSoundEachTime();
     testPianoSwitch();
     testKeyboard();
+    testChordKeyboard();
+    testKeyboardOverLoop();
     testState();
     testMidiFile();
 

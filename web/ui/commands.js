@@ -10,6 +10,7 @@ import { applyModulation, clearBridge, modulationPaths, seamPreview } from '../e
 import { pc } from '../engine/pitch.js';
 import { MAX_SECTION_BEATS, cloneSong, fromJSON, insertChord, partList, removeChord, replaceChord, setBeats, setSectionKey, toJSON, transposeSections, voiceSong } from '../engine/song.js';
 import { commit, storedColors } from './edits.js';
+import { K } from './keys.js';
 import { auditionInContext, cancelHover, playSteps } from './listening.js';
 import { $, S, following, host, prof, sec } from './state.js';
 import { render, renderMain, renderSide, showBranches } from './view.js';
@@ -33,6 +34,7 @@ export function selectChord(part, idx, { audition = true } = {}) {
 export function applyGhost(i) {
   const r = S.ghostList[i];
   if (!r) return;
+  if (r.midi) K.played = null;
   if (S.sel && S.edMode === 'replace') replaceSelected(r.chord); else insertSuggestion(r);
 }
 

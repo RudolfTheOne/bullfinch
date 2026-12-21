@@ -2,7 +2,8 @@
 // (plugin-host.js, notes played by C++) and a plain browser (web-host.js, WebAudio).
 //
 //   isPlugin                                      true inside the plugin
-//   init()                                        → { state, playback, isNew, isLastSong }: saved song JSON or null;
+//   init()                                        → { state, playback, keyboard, isNew, isLastSong }: saved song JSON or null;
+//                                                 keyboard = { mode, split, inKeyOnly } saved with the project, or absent;
 //                                                 isNew = no song saved in this project yet; isLastSong =
 //                                                 not from this project but the one edited last;
 //                                                 userPatterns: [{ name, text }], the user's JSON files;
@@ -17,6 +18,12 @@
 //                                                 waiting = follow is off only until the first edit
 //   saveState(json, sequence, edited)             sequence = compileSequence(song); edited = false when the song
 //                                                 was only opened
+//   setKeyboard(map)                              what a MIDI keyboard on the track plays: compileKeyboard() in
+//                                                 engine/keyboard.js; the plugin keeps it with the project
+//   playKey(note, velocity)                       a key of the keyboard on screen, as if played; velocity 0 lets go
+//   listenToMidi()                                browser only: asks for the MIDI keyboards of the computer
+//   onKeyboard(fn)                                { held: [notes], root, modifier, source: none | left | target | loop,
+//                                                 strikes }: keys held, the chord of the assistant, keys struck so far
 //   saveFile(name, text)                          → true when the file was written
 //   dragMidi(section | null)                      starts a native drag of a section or the whole song
 //   openPatternsFolder()                          plugin only: where those files are kept

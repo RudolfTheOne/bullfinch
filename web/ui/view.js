@@ -1,6 +1,7 @@
 // Draws the state: the whole window, or only the part that has changed.
 
 import { t } from '../i18n/strings.js';
+import { keyboardTarget, renderKeys, syncKeyboard } from './keys.js';
 import { renderCircle, renderGrid } from './palette.js';
 import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, secName, useSongForNames } from './panels.js';
 import { ownPattern, renderPatternMenu, renderPatterns, renderViewBar } from './patterns.js';
@@ -29,7 +30,9 @@ export function render() {
   $('#app').classList.remove('hidden'); $('#sampler').classList.add('hidden');
   clampSel();
   syncPlayback();
+  syncKeyboard();
   renderHeader();
+  renderKeys();
   $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.play ? S.si : null, clips());
   drawViewBar();
   $('#sectionMap').hidden = !S.mapOpen;
@@ -224,7 +227,7 @@ export function drawStage() {
     mode: S.sel ? S.edMode : 'insert',
     preview: replacing && !S.play ? (hovered ? previewOf(hovered) : S.palPreview) : null,
     playing: S.playing, playBeat: S.playBeat, hoverGhost: S.hoverGhost,
-    appendable: !S.ghostsOpen && !S.play,
+    appendable: !S.ghostsOpen && !S.play, keyboardOn: keyboardTarget(),
   });
 }
 

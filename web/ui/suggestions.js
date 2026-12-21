@@ -4,7 +4,9 @@ import { sectionView } from './view-model.js';
 import { QUALITIES, chordSymbol } from '../engine/chords.js';
 import { effectiveChord } from '../engine/keys.js';
 import { partList, voiceSong } from '../engine/song.js';
-import { scoreCandidates, suggest, suggestReplace } from '../engine/suggest.js';
+import { writtenChord } from '../engine/keyboard.js';
+import { candidatePool, scoreCandidates, suggest, suggestReplace } from '../engine/suggest.js';
+import { K } from './keys.js';
 import { S, prof, sec } from './state.js';
 
 const voicingIn = (v, part, idx) => v.body[idx];
@@ -91,6 +93,27 @@ export function computeSuggestions() {
   const seen = new Set();
   S.moreList = decorate(replacing ? rated.replace : rated.insert).filter(r => { if (shown.has(r.name) || seen.has(r.name)) return false; seen.add(r.name); return true; })
     .map(r => replacing ? r : { ...r, chord: { ...r.chord, beats: Math.min(prof().beatsPerChord || 4, 16) } });
+  addPlayed(replacing);
+}
+
+/**
+ * The last chord played on the MIDI keyboard, first among the suggestions: in place of the selected chord, or
+ * else after the end of the section. Rated and explained like every other; a chord already listed is only marked.
+ */
+function addPlayed(replacing) {
+  const played = K.played, s = sec();
+  if (!played || played.si !== S.si || K.mode !== 'assist') return;
+  const ctx = replacing ? S.repCtx : S.sugCtx;
+  const current = replacing ? partList(s, S.sel.part)[S.sel.idx] : null;
+  if (!ctx || (current && chordSymbol(effectiveChord(current, s.key, s.texture)) === played.name)) return;
+  const known = S.ghostList.findIndex(r => r.name === played.name);
+  if (known >= 0) { S.ghostList = [{ ...S.ghostList[known], midi: true, tag: 'tag.midi' }, ...S.ghostList.filter((_, i) => i !== known)]; return; }
+  const beats = current ? current.beats : Math.min(prof().beatsPerChord || 4, 16);
+  const chord = writtenChord(played.chord, s, beats);
+  const rated = scoreCandidates(ctx, [...candidatePool(ctx.key, beats, ctx.profile), chord]).find(r => chordSymbol(r.eff) === played.name);
+  if (!rated) return;
+  S.ghostList = [{ ...decorate([rated])[0], chord, midi: true, tag: 'tag.midi' }, ...S.ghostList];
+  S.moreList = S.moreList.filter(r => r.name !== played.name);
 }
 
 export function findNode(view, sel) {

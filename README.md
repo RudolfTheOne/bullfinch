@@ -65,8 +65,11 @@ To play another instrument live, set that track's **MIDI From** to the Bullfinch
 (not Post FX) in the menu below it and set **Monitor** to **In**. Then switch Bullfinch from **Piano + MIDI**
 to **MIDI only**, or you will hear both.
 
-A MIDI keyboard on the Bullfinch track plays wherever the chords play: on the built-in piano, or with **MIDI
-only** on the other track, so you can try a melody over the chords with the same sound.
+A MIDI keyboard on the Bullfinch track plays chords for you: the left hand, below middle C, chooses the chord by its
+root, and the seven white keys from middle C up change how it sounds. **🎹 MIDI** at the bottom right shows what each
+key plays; switch it to **Plain keyboard** to play a melody over the chords instead. Either way the keyboard plays
+wherever the chords play: on the built-in piano, or with **MIDI only** on the other track. Chords from the keyboard
+are sent as MIDI too, so the other track can record them.
 
 ## Development
 

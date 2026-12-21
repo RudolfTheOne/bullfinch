@@ -25,7 +25,7 @@ const toSequence = (notes, beats) => ({ notes: notes.map(n => [n.start, n.beats,
 export function createPluginHost() {
   const call = createBridge();
   let preview = null;   // { id, onBeat, onEnd }
-  let lastPlayback = '', playCount = 0;
+  let lastPlayback = '', lastKeyboard = '', playCount = 0;
 
   function endPreview() {
     const p = preview;
@@ -57,6 +57,13 @@ export function createPluginHost() {
       if (key !== lastPlayback) { lastPlayback = key; call('setPlayback', p); }
     },
     saveState(json, sequence, edited = true) { call('saveState', json, sequence, edited); },
+    setKeyboard(map) {
+      const key = JSON.stringify(map);
+      if (key !== lastKeyboard) { lastKeyboard = key; call('setKeyboard', map); }
+    },
+    playKey(note, velocity) { call('playKey', note, velocity); },
+    listenToMidi() {},
+    onKeyboard(fn) { backend().addEventListener('keyboard', fn); },
     saveFile: (name, text) => call('saveFile', name, text),
     dragMidi(section) { call('dragMidi', section ?? -1); },
     openPatternsFolder() { call('openPatternsFolder'); },
@@ -66,6 +73,6 @@ export function createPluginHost() {
     getPref, setPref,
     onUpdate(fn) { backend().addEventListener('update', fn); },
     onTransport(fn) { backend().addEventListener('transport', fn); },
-    onStateLoaded(fn) { backend().addEventListener('stateLoaded', s => { lastPlayback = ''; fn(s); }); },
+    onStateLoaded(fn) { backend().addEventListener('stateLoaded', s => { lastPlayback = lastKeyboard = ''; fn(s); }); },
   };
 }

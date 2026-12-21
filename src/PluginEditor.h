@@ -37,6 +37,7 @@ private:
     juce::ZipFile pages;
     std::unique_ptr<juce::FileChooser> chooser;
     BullfinchProcessor::Position lastSent;
+    BullfinchProcessor::KeyboardState lastKeys;
     juce::SharedResourcePointer<Updater> updater;    // one for all open windows
     int lastUpdateRevision = 0;
     juce::WebBrowserComponent web;

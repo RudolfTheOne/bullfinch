@@ -1,5 +1,6 @@
 // Host implementation for a plain browser: WebAudio piano, lookahead scheduler, localStorage.
 
+import { createChordKeyboard } from './chord-keyboard.js';
 import { createPiano } from './piano.js';
 import { getPref, setPref } from './prefs.js';
 
@@ -99,6 +100,59 @@ export function createWebHost() {
     transport.tempo = bpm;
   }
 
+  // ---------------------------------------------------------------- MIDI keyboard (Web MIDI and the keys on screen)
+  let keyMap = null, section = 0, strikes = 0, midiAsked = false, keyPedal = false;
+  const held = new Set(), plainVoices = new Map(), chordVoices = new Map(), pedalled = new Set(), keyListeners = [];
+  const chords = createChordKeyboard({
+    noteOn(note, velocity) { chordVoices.set(note, piano.noteOn(note, velocity, ctx.currentTime + 0.005 + chordVoices.size * STRUM)); },
+    noteOff(note) { if (chordVoices.has(note)) piano.noteOff(chordVoices.get(note), ctx.currentTime + 0.01); chordVoices.delete(note); },
+  });
+  const assist = () => keyMap?.mode === 'assist';
+  const reportKeys = () => { const s = { held: [...held].sort((a, b) => a - b), strikes, ...chords.state() }; keyListeners.forEach(fn => fn(s)); };
+
+  function plainKey(note, velocity) {
+    const snapped = note + (keyMap?.sections?.[section]?.snap[note % 12] ?? 0);
+    if (velocity > 0) {
+      if (plainVoices.has(note)) piano.noteOff(plainVoices.get(note).id, ctx.currentTime + 0.01);
+      plainVoices.set(note, { id: piano.noteOn(snapped, velocity, ctx.currentTime + 0.005) });
+      pedalled.delete(note);
+    } else if (plainVoices.has(note)) {
+      if (keyPedal) { pedalled.add(note); return; }
+      piano.noteOff(plainVoices.get(note).id, ctx.currentTime + 0.01);
+      plainVoices.delete(note);
+    }
+  }
+  function key(note, velocity) {
+    context();
+    if (velocity > 0) { held.add(note); strikes++; } else held.delete(note);
+    if (!assist()) plainKey(note, velocity);
+    else if (velocity > 0) chords.noteOn(keyMap, section, note, velocity);
+    else chords.noteOff(note);
+    reportKeys();
+  }
+  function pedal(down) {
+    keyPedal = down;
+    if (assist()) chords.pedal(down);
+    else if (!down) { pedalled.forEach(n => plainKey(n, 0)); pedalled.clear(); }
+    reportKeys();
+  }
+  function onMidi({ data: [status, a, b] }) {
+    const type = status & 0xf0;
+    if (type === 0x90 && b > 0) key(a, b / 127);
+    else if (type === 0x80 || type === 0x90) key(a, 0);
+    else if (type === 0xb0 && a === 64) pedal(b >= 64);
+  }
+  async function listenToMidi() {
+    if (midiAsked || !navigator.requestMIDIAccess) return;
+    midiAsked = true;
+    try {
+      const access = await navigator.requestMIDIAccess();
+      const attach = () => access.inputs.forEach(input => { input.onmidimessage = onMidi; });
+      attach();
+      access.onstatechange = attach;
+    } catch { /* no permission: the keys on screen still play */ }
+  }
+
   function saveFile(name, text) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -113,6 +167,14 @@ export function createWebHost() {
     init: async () => ({ state: getPref('song'), playback: null }),
     audition, auditionNotes, stopAudition, play, stop, setTempo, saveFile, getPref, setPref, context,
     saveState(json) { setPref('song', json); },
-    setPlayback() {}, dragMidi() {}, onTransport() {}, onStateLoaded() {},
+    setPlayback(p) { section = p.section ?? 0; },
+    setKeyboard(map) {
+      if (assist() && map.mode !== 'assist') chords.allOff();
+      keyMap = map;
+    },
+    playKey: key,
+    listenToMidi,
+    onKeyboard(fn) { keyListeners.push(fn); },
+    dragMidi() {}, onTransport() {}, onStateLoaded() {},
   };
 }

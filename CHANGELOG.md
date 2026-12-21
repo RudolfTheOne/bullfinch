@@ -4,6 +4,17 @@
 
 - Clearer button names: **Follow host** is now **Play with DAW**, and the piano switch reads **Piano + MIDI** or **MIDI only**.
 - With **MIDI only**, a MIDI keyboard on the Bullfinch track plays the other track instead of staying silent.
+- A MIDI keyboard can play chords for you. Below middle C a key plays the chord on its note, in the key and texture of
+  the section. The seven white keys from middle C up change how it sounds: Base, Simple, Rich, Sus, Darker/Brighter,
+  Tension, Bass. The right hand alone changes the selected chord or, while the song plays, the chord in the loop,
+  which is silent until its next chord. It works with the window closed too.
+- **🎹 MIDI** in the status row shows the keys and what each one plays, and opens by itself when you play a key.
+  **Stay in key** is next to it and on by default: the black keys play the chord below them, or on a plain keyboard the
+  note below. Switch it off for borrowed and passing chords on all twelve keys. **Plain keyboard** plays the notes as
+  they are, and the split point can be any key.
+- The last chord you play on the keyboard is the first suggestion, rated and explained like the others and marked 🎹:
+  in place of the selected chord, or else after the end of the section. Nothing goes into the song until you click it.
+- While a keyboard is in use, a small keyboard mark shows which crystal on the stage the right hand changes.
 
 ## 0.2.2
 

@@ -32,6 +32,7 @@ juce::String SavedState::toJson() const
     o->setProperty ("version", formatVersion);
     o->setProperty ("song", song);
     o->setProperty ("sequence", sequence);
+    o->setProperty ("keyboard", keyboard);
     o->setProperty ("playback", playback.toVar());
     o->setProperty ("editorWidth", editorWidth);
     o->setProperty ("editorHeight", editorHeight);
@@ -48,6 +49,7 @@ std::optional<SavedState> SavedState::fromJson (const juce::String& text)
     SavedState s;
     s.song = root["song"].toString();
     s.sequence = root["sequence"];
+    s.keyboard = root["keyboard"];
     s.playback = Playback::fromVar (root["playback"]);
     s.editorWidth = root.getProperty ("editorWidth", s.editorWidth);
     s.editorHeight = root.getProperty ("editorHeight", s.editorHeight);
@@ -89,6 +91,76 @@ Sequence sequenceFromVar (const juce::var& v)
 
     std::stable_sort (seq.notes.begin(), seq.notes.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
     return seq;
+}
+
+static KeyChord chordFromVar (const juce::var& v)
+{
+    KeyChord chord;
+
+    if (const auto* notes = v.getArray())
+        for (const auto& n : *notes)
+            if (const int note = n; n.isInt() || n.isDouble())
+                if (note >= 0 && note < 128 && chord.size < (int) chord.notes.size())
+                    chord.notes[(size_t) chord.size++] = (std::uint8_t) note;
+
+    return chord;
+}
+
+static KeyVariants variantsFromVar (const juce::var& v)
+{
+    KeyVariants variants;
+
+    for (int i = 0; i < (int) variants.size(); ++i)
+        variants[(size_t) i] = chordFromVar (v[i]);
+
+    return variants;
+}
+
+KeyboardMap keyboardFromVar (const juce::var& v)
+{
+    KeyboardMap map;
+    const auto* sections = v["sections"].getArray();
+
+    if (sections == nullptr)
+        return map;
+
+    map.compiled = true;
+    map.mode = v["mode"].toString() == "assist" ? KeyboardMap::Mode::assist : KeyboardMap::Mode::plain;
+    map.split = juce::jlimit (1, 127, (int) v.getProperty ("split", 60));
+
+    for (const auto& item : *sections)
+    {
+        KeyboardMap::Section section;
+
+        for (int pc = 0; pc < 12; ++pc)
+        {
+            section.left[(size_t) pc] = variantsFromVar (item["left"][pc]);
+            section.snap[(size_t) pc] = juce::jlimit (-2, 2, (int) item["snap"][pc]);
+        }
+
+        section.tonic = juce::jlimit (0, 11, (int) item["tonic"]);
+        map.sections.push_back (section);
+    }
+
+    if (const auto* spans = v["spans"].getArray())
+        for (const auto& item : *spans)
+        {
+            const double start = item["start"], beats = item["beats"];
+            const float velocity = item.getProperty ("velocity", 0.7f);
+
+            if (isRange (start, beats))
+                map.spans.push_back ({ start, beats, variantsFromVar (item["variants"]),
+                                       std::isfinite (velocity) ? juce::jlimit (0.05f, 1.0f, velocity) : 0.7f });
+        }
+
+    std::stable_sort (map.spans.begin(), map.spans.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
+
+    map.hasTarget = v["target"].isArray();
+
+    if (map.hasTarget)
+        map.target = variantsFromVar (v["target"]);
+
+    return map;
 }
 
 juce::File writeMidiFile (const juce::var& source, int section, const juce::File& folder)

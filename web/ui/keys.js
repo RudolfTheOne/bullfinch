@@ -1,0 +1,235 @@
+// The MIDI keyboard in the window: a pill in the status row that is always there (with "Stay in key"), and the
+// keys above it once opened, or as soon as a key is played. The keys show what each one plays and light up while
+// they are held; they can be clicked, too.
+
+import { t } from '../i18n/strings.js';
+import { atmosphere } from './colors.js';
+import { esc } from './panels.js';
+import { $, S, following, host, prof, sec } from './state.js';
+import { showBranches } from './view.js';
+import { brightness, brightnessToZ } from '../engine/brightness.js';
+import { chordSymbol } from '../engine/chords.js';
+import { MODIFIERS, SPLIT, compileKeyboard, flipName, isWhite, modifierOf, outOfKey, sectionKeys, variantsOf } from '../engine/keyboard.js';
+import { pc } from '../engine/pitch.js';
+
+export const KEYS_KEY = 'keyboard';   // preference: the settings in the browser, where there is no project
+
+/** Settings saved with the project, and what the window knows about the keys. */
+export const K = {
+  mode: 'assist', inKeyOnly: true, split: SPLIT,
+  open: false, closedByHand: false, learning: false,
+  live: { held: [], root: -1, modifier: -1, source: 'none', strikes: 0 },
+  lastRoot: -1, seenLo: 128, seenHi: -1, pressed: null,
+  played: null,   // the last chord played on the keyboard, offered as a suggestion: { chord (effective), name, si }
+};
+
+export const keyboardSettings = () => ({ mode: K.mode, inKeyOnly: K.inKeyOnly, split: K.split });
+
+export function useKeyboardSettings(saved) {
+  if (!saved) return;
+  if (saved.mode === 'assist' || saved.mode === 'plain') K.mode = saved.mode;
+  if (typeof saved.inKeyOnly === 'boolean') K.inKeyOnly = saved.inKeyOnly;
+  if (Number.isInteger(saved.split) && saved.split > 0 && saved.split < 128) K.split = saved.split;
+}
+
+/** Sends the plugin what every key plays: called on every render, the host skips what it already has. */
+export function syncKeyboard() {
+  const section = sec(), selected = S.sel ? { chord: section.chords[S.sel.idx], section } : null;
+  host.setKeyboard?.(compileKeyboard(S.song, prof().register, keyboardSettings(),
+    { events: S.timeline, notes: S.sequence?.notes ?? [], selected: selected?.chord ? selected : null }));
+  if (!host.isPlugin) host.setPref(KEYS_KEY, JSON.stringify(keyboardSettings()));
+}
+
+// ---------------------------------------------------------------- what the keys play
+function describe(chord, key) {
+  if (!chord) return null;
+  return { name: chordSymbol(chord), colour: atmosphere(brightnessToZ(brightness(chord, key), key)), out: outOfKey(chord, key) };
+}
+
+/** The chord the right hand changes now, as the plugin decides it: [{ modifier, chord }] and a caption. */
+function rightTarget(keys) {
+  const section = sec(), live = K.live;
+  const fromRoot = (root, caption) => ({ variants: keys[root].variants, root, caption });
+  if (live.source === 'left' && live.root >= 0) return fromRoot(live.root, 'keys.changes');
+  if (following() && S.timeline[S.playStep]) {
+    const e = S.timeline[S.playStep], s = S.song.sections[e.si];
+    return { variants: variantsOf(e.chord, s.key, e.chord.tex ?? s.texture, prof().register), root: -1, caption: 'keys.changesLoop' };
+  }
+  const chord = S.sel && section.chords[S.sel.idx];
+  if (chord) return { variants: variantsOf(chord, section.key, chord.tex ?? section.texture, prof().register), root: -1, caption: 'keys.changesSel' };
+  return fromRoot(K.lastRoot >= 0 ? K.lastRoot : pc(section.key.tonic), 'keys.changes');
+}
+
+// ---------------------------------------------------------------- drawing
+const H = 96, BLACK_H = 54;
+const BLACK_PCS = [1, 3, 6, 8, 10];
+
+function badge(x, y) {   // the chord the right hand changes: a small keyboard in the colour of paper
+  return `<g class="badge" transform="translate(${x - 7},${y})"><rect width="14" height="9" rx="1.5" fill="var(--c-anchor)"/>`
+    + [4, 7, 10].map(v => `<line x1="${v}" y1="0" x2="${v}" y2="5.5" stroke="#12100f" stroke-width="1.3"/>`).join('') + '</g>';
+}
+
+/** Relative luminance of a #rrggbb colour, for ink that stays readable on it. */
+const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+
+/** A chord's name on its colour; a dashed outline when it leaves the key. */
+function keyLabel(x, y, w, info, { size = 10 } = {}) {
+  if (!info) return '';
+  const fit = Math.max(7, Math.min(size, (w - 3) / Math.max(3, info.name.length) * 1.75));
+  const ink = luminance(info.colour) > 0.25 ? '#12100f' : '#f4f1ea';
+  return `<rect x="${x + 2}" y="${y}" width="${w - 4}" height="${size + 7}" rx="3" fill="${info.colour}"${info.out ? ` stroke="${ink}" stroke-width="1.2" stroke-dasharray="3 2"` : ''}/>`
+    + `<text x="${x + w / 2}" y="${y + size + 2}" text-anchor="middle" font-size="${fit}" font-weight="600" fill="${ink}">${esc(info.name)}</text>`;
+}
+
+/** The chord the assistant plays now, as the plugin chose it, or null. */
+function playedChord() {
+  const live = K.live;
+  if (K.mode !== 'assist' || live.source === 'none' || live.modifier < 0) return null;
+  return rightTarget(sectionKeys(sec(), prof().register, { inKeyOnly: K.inKeyOnly })).variants[live.modifier]?.chord ?? null;
+}
+
+/** The crystal on the stage that the right hand alone changes, while a keyboard is in use: the loop's or the selected one. */
+export function keyboardTarget() {
+  if (K.mode !== 'assist' || !K.live.strikes || K.live.source === 'left') return null;
+  return following() && S.playing ? S.playing : S.sel;
+}
+
+function drawBoard(width) {
+  const section = sec(), key = section.key, keys = sectionKeys(section, prof().register, { inKeyOnly: K.inKeyOnly });
+  const assist = K.mode === 'assist', held = new Set(K.live.held);
+  const lo = Math.min(K.split - 12, K.seenLo), hi = Math.max(K.split + 12, K.seenHi);
+  const notes = []; for (let n = lo - lo % 12; n <= hi + (12 - hi % 12) % 12 && n < 128; n++) notes.push(n);
+  const whites = notes.filter(isWhite), kw = width / whites.length, bw = kw * 0.62;
+  const xOf = n => whites.indexOf(n) * kw;
+  const target = assist ? rightTarget(keys) : null;
+  const live = K.live, active = live.source !== 'none' ? live.modifier : -1;
+  const snap = n => K.inKeyOnly && keys[n % 12].snapped;
+
+  const tip = n => {
+    if (!assist) return snap(n) ? t('keys.snappedNote') : '';
+    if (n < K.split) {
+      const k = keys[n % 12], base = describe(k.variants[0].chord, key);
+      return k.snapped ? t('keys.snapped', { chord: base.name }) : base.name;
+    }
+    const m = modifierOf(n, K.split);
+    if (m < 0) return t('keys.muted');
+    const v = target.variants[m], name = modName(m, v.chord);
+    return v.chord ? `${name}: ${chordSymbol(v.chord)}. ${t('keys.modTip.' + (MODIFIERS[m] === 'flip' ? 'flip' : MODIFIERS[m]))}` : `${name}: ${t('keys.modOff', { chord: chordSymbol(target.variants[0].chord) })}`;
+  };
+
+  const white = n => {
+    const x = xOf(n), down = held.has(n), dim = assist ? false : snap(n);
+    let h = `<g class="key" data-note="${n}"><title>${esc(tip(n))}</title><rect x="${x + 0.5}" y="0.5" width="${kw - 1}" height="${H - 1}" rx="3" fill="${down ? '#cfd6ff' : '#e9e5dc'}" opacity="${dim ? 0.4 : 1}"/>`;
+    if (assist && n < K.split) {
+      h += keyLabel(x, H - 22, kw, describe(keys[n % 12].variants[0].chord, key));
+      if (target.root === n % 12) h += badge(x + kw / 2, BLACK_H + 6);
+    } else if (assist) {
+      const m = modifierOf(n, K.split), v = target.variants[m];
+      h += `<text x="${x + kw / 2}" y="${BLACK_H + 13}" text-anchor="middle" font-size="${Math.min(10, kw / 5.2)}" font-weight="${m === active ? 700 : 500}" fill="${v.chord ? '#3a3631' : '#a8a299'}">${esc(modName(m, v.chord))}</text>`;
+      h += v.chord ? keyLabel(x, H - 22, kw, describe(v.chord, key)) : '';
+      if (m === active) h += `<rect x="${x + 2}" y="${H - 4}" width="${kw - 4}" height="2.5" rx="1" fill="var(--c-resolved)"/>`;
+    }
+    if (n === 60) h += `<circle cx="${x + kw / 2}" cy="${assist ? 8 : H - 8}" r="2" fill="#8e877c"/>`;
+    return h + '</g>';
+  };
+
+  const black = n => {
+    const x = xOf(n - 1) + kw - bw / 2, down = held.has(n);
+    const off = assist ? (n >= K.split || snap(n)) : snap(n);
+    let h = `<g class="key" data-note="${n}"><title>${esc(tip(n))}</title><rect x="${x}" y="0" width="${bw}" height="${BLACK_H}" rx="2.5" fill="${down ? '#5b63a8' : off ? '#4a4641' : '#1c1a18'}" stroke="#000" stroke-width="0.6"/>`;
+    if (assist && n < K.split && !snap(n)) {
+      h += keyLabel(x - 1, BLACK_H - 18, bw + 2, describe(keys[n % 12].variants[0].chord, key), { size: 8.5 });
+      if (target.root === n % 12) h += badge(x + bw / 2, 5);
+    }
+    return h + '</g>';
+  };
+
+  const split = assist && K.split > notes[0] && K.split <= notes[notes.length - 1]
+    ? `<line x1="${xOf(K.split) + 0.5}" y1="-2" x2="${xOf(K.split) + 0.5}" y2="${H + 2}" stroke="var(--c-anchor)" stroke-width="2"/>` : '';
+  return { svg: `<svg viewBox="-1 -3 ${width + 2} ${H + 6}" preserveAspectRatio="none" style="height:${H + 6}px">${whites.map(white).join('')}${notes.filter(n => BLACK_PCS.includes(n % 12) && n > notes[0]).map(black).join('')}${split}</svg>`, target };
+}
+
+function modName(m, chord) {
+  const id = MODIFIERS[m];
+  return t('keys.mod.' + (id === 'flip' ? flipName(chord) : id));
+}
+
+// ---------------------------------------------------------------- the pill and the bar
+export function renderKeys() {
+  const live = K.live;
+  $('#keysPill').innerHTML = `<button class="keys-open${K.open ? ' on' : ''}" data-keys="toggle" aria-expanded="${K.open}" data-tip="${esc(t('keys.pillTip'))}"><i class="activity${live.held.length ? ' on' : ''}"></i>${esc(t('keys.pill'))}</button>`
+    + `<button class="keys-lock${K.inKeyOnly ? ' on' : ''}" data-keys="lock" data-tip="${esc(t('keys.lockTip'))}">${esc(t(K.inKeyOnly ? 'keys.lock.on' : 'keys.lock.off'))}</button>`;
+  const bar = $('#keysBar');
+  bar.hidden = !K.open;
+  if (!K.open) { bar.innerHTML = ''; return; }
+  if (!bar.querySelector('.keys-board')) {
+    bar.innerHTML = `<div class="keys-ctl"></div><div class="keys-board"></div><button class="keys-close" data-keys="close" data-tip="${esc(t('keys.close'))}">×</button>`;
+  }
+  const board = bar.querySelector('.keys-board');
+  const { svg, target } = drawBoard(Math.max(200, board.clientWidth || 700));
+  board.innerHTML = svg;
+  const assist = K.mode === 'assist';
+  const splitName = K.split === 60 ? t('keys.middleC') : String(K.split);
+  const about = !assist ? t(K.inKeyOnly ? 'keys.plainLocked' : 'keys.plain')
+    : `${esc(t('keys.left'))}<br>${esc(t('keys.right'))}<br><b>${esc(t(target.caption, { chord: chordSymbol(target.variants[0].chord) }))}</b>`;
+  bar.querySelector('.keys-ctl').innerHTML = `<div class="seg"><button class="${assist ? 'on' : ''}" data-keys="assist" data-tip="${esc(t('keys.mode.assistTip'))}">${esc(t('keys.mode.assist'))}</button><button class="${assist ? '' : 'on'}" data-keys="plain" data-tip="${esc(t('keys.mode.plainTip'))}">${esc(t('keys.mode.plain'))}</button></div>`
+    + (assist ? `<button class="keys-split${K.learning ? ' learning' : ''}" data-keys="split" data-tip="${esc(t('keys.splitTip'))}">${esc(K.learning ? t('keys.splitLearn') : t('keys.split', { note: splitName }))}</button>` : '')
+    + `<div class="hint">${assist ? about : esc(about)}</div>`;
+}
+
+/** What the plugin (or the browser) reports about the keys. */
+export function onKeyboard(state, { render }) {
+  const before = K.live;
+  K.live = { held: state.held ?? [], root: state.root ?? -1, modifier: state.modifier ?? -1, source: state.source ?? 'none', strikes: state.strikes ?? 0 };
+  if (K.live.source === 'left' && K.live.root >= 0) K.lastRoot = K.live.root;
+  const struck = K.live.held.filter(n => !before.held.includes(n));
+  for (const n of K.live.held) { K.seenLo = Math.min(K.seenLo, n); K.seenHi = Math.max(K.seenHi, n); }
+  if (K.learning && struck.length) { K.split = struck[0]; K.learning = false; render(); return; }
+  let redraw = false;
+  if (struck.length && !K.open && !K.closedByHand) { K.open = true; host.setPref(KEYS_KEY + 'Open', '1'); redraw = true; }
+  // The last chord played becomes a suggestion at once; nothing goes into the song by itself.
+  const chord = playedChord();
+  let reveal = false;
+  if (chord && chordSymbol(chord) !== K.played?.name) {
+    K.played = { chord, name: chordSymbol(chord), si: S.si };
+    if (!S.sel && S.mainView === 'chords') S.ghostsOpen = reveal = true;
+    redraw = true;
+  }
+  // The 🎹 mark on the stage moves when the left hand starts or stops changing the chord.
+  if (!before.strikes !== !K.live.strikes || (before.source === 'left') !== (K.live.source === 'left')) redraw = true;
+  if (redraw) render(); else renderKeys();
+  if (reveal) showBranches();
+}
+
+export function bindKeys({ render }) {
+  K.open = host.getPref(KEYS_KEY + 'Open') === '1';
+  const act = e => {
+    const what = e.target.closest('[data-keys]')?.dataset.keys;
+    if (!what) return;
+    if (what === 'toggle') { K.open = !K.open; if (!K.open) K.closedByHand = true; else host.listenToMidi?.(); }
+    if (what === 'close') { K.open = false; K.closedByHand = true; }
+    if (what === 'lock') K.inKeyOnly = !K.inKeyOnly;
+    if (what === 'assist' || what === 'plain') K.mode = what;
+    if (what === 'split') { K.learning = !K.learning; renderKeys(); return; }
+    host.setPref(KEYS_KEY + 'Open', K.open ? '1' : '0');
+    render();
+  };
+  $('#keysPill').addEventListener('click', act);
+  const bar = $('#keysBar');
+  bar.addEventListener('click', act);
+  bar.addEventListener('pointerdown', e => {
+    const note = +e.target.closest('.key')?.dataset.note;
+    if (!Number.isInteger(note)) return;
+    e.preventDefault();
+    K.pressed = note;
+    host.listenToMidi?.();
+    host.playKey?.(note, 0.75);
+  });
+  const letGo = () => { if (K.pressed != null) { host.playKey?.(K.pressed, 0); K.pressed = null; } };
+  bar.addEventListener('pointerup', letGo);
+  bar.addEventListener('pointerleave', letGo);
+  window.addEventListener('resize', () => { if (K.open) renderKeys(); });
+  host.onKeyboard?.(state => onKeyboard(state, { render }));
+  if (K.open) host.listenToMidi?.();
+}

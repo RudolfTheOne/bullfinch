@@ -132,7 +132,7 @@ export function renderChordPop(node, alts, hoverIdx) {
   return `<div class="pop-head"><span>${esc(t('pop.title', { chord: node.name }))}</span><span class="pop-hint">${esc(t('pop.hint'))}</span></div>
     <div class="pop-chips">${alts.map((r, i) => {
       const c = atmosphere(r.z);
-      return `<button class="alt-chip${r.dramatic ? ' dramatic' : ''}${hoverIdx === i ? ' hover' : ''}" draggable="true" data-alt="${i}" data-tip="${esc(reasonText(r))}"><span class="alt-dot" style="background:${c}"></span><b>${esc(r.name)}</b><span class="alt-tag">${esc(r.analysis.label)}</span></button>`;
+      return `<button class="alt-chip${r.dramatic ? ' dramatic' : ''}${hoverIdx === i ? ' hover' : ''}" draggable="true" data-alt="${i}" data-tip="${esc(reasonText(r))}"><span class="alt-dot" style="background:${c}"></span>${r.midi ? '<span class="sug-midi">🎹</span>' : ''}<b>${esc(r.name)}</b><span class="alt-tag">${esc(r.analysis.label)}</span></button>`;
     }).join('')}</div>`;
 }
 
@@ -155,7 +155,7 @@ export function renderSuggestPanel(list, { mode, title, sub, current, hoverIdx }
   list.forEach((r, i) => {
     const c = atmosphere(r.z);
     h += `<div class="sug${hoverIdx === i ? ' hover' : ''}" data-sug="${i}" draggable="true">
-      <div class="sug-top"><span class="sug-gem" style="--g:${c}" data-sus="${r.sus ? 1 : 0}" data-dr="${r.dramatic ? 1 : 0}"></span><strong>${esc(r.name)}</strong><span class="sug-roman">${esc(r.analysis.label)}</span>
+      <div class="sug-top"><span class="sug-gem" style="--g:${c}" data-sus="${r.sus ? 1 : 0}" data-dr="${r.dramatic ? 1 : 0}"></span>${r.midi ? `<span class="sug-midi" data-tip="${esc(t('sug.midiTip'))}">🎹</span>` : ''}<strong>${esc(r.name)}</strong><span class="sug-roman">${esc(r.analysis.label)}</span>
       <span class="sug-bar"><i style="width:${pct(r.score)}%;background:${c}"></i></span>
       <button class="sug-play" data-sugplay="${i}" title="${esc(t('sug.play'))}">▶</button><button class="sug-insert" data-sugins="${i}">${esc(t(mode === 'replace' ? 'sug.replace' : 'sug.insert'))}</button></div>
       <div class="sug-why">${esc(reasonText(r))}</div></div>`;

@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <bitset>
+#include "Keyboard.h"
 #include "Piano.h"
 #include "RealtimeHandoff.h"
 #include "Sequence.h"
@@ -45,6 +46,10 @@ public:
     /** The same, chosen in the window: the host learns that its project has changed. */
     void choosePlayback (Playback);
     void setEditorSize (int width, int height);
+    /** What a MIDI keyboard on the track plays, from web/engine/keyboard.js; kept with the project. */
+    void setKeyboard (const juce::var&);
+    /** A key of the keyboard drawn in the window, played as if it came from the track. velocity 0 lets it go. */
+    void playKey (int note, float velocity);
 
     /** The song edited last on this computer, offered by an instance that has no saved state yet. */
     juce::String readLastSong() const { return settingsFolder.getChildFile ("last-song.json").loadFileAsString(); }
@@ -70,10 +75,22 @@ public:
     };
     Position getPosition() const;
 
+    /** The keyboard as the window shows it. */
+    struct KeyboardState
+    {
+        std::array<juce::uint32, 4> held {};   // keys held down, one bit per note
+        int root = -1, modifier = -1;          // the chord the assistant plays: left key's pitch class, modifier
+        int source = 0;                        // ChordKeyboard::Source
+        int strikes = 0;                       // keys struck so far, to notice the first one
+        bool operator== (const KeyboardState&) const = default;
+    };
+    KeyboardState getKeyboardState() const;
+
 private:
-    enum Source { followSource, previewSource, auditionSource, keyboardSource };
+    enum Source { followSource, previewSource, auditionSource, keyboardSource, chordSource };
     using PianoEvent = Piano::Event;
     struct NoteSink;
+    struct ChordSink;
 
     struct Preview { Sequence sequence; bool loop = false; int id = 0, request = 0; };    // id is the window's own name for it
     struct Audition { Sequence sequence; double bpm = 120; int id = 0; };
@@ -83,8 +100,15 @@ private:
     void processFollow (const Transport&, juce::MidiBuffer&, int numSamples);
     void processPreview (const Transport&, juce::MidiBuffer&, int numSamples);
     void processAudition (juce::MidiBuffer& unused, int numSamples);
-    /** Notes played on this track sound on the piano or, with the piano off, are passed on as MIDI. */
-    void processKeyboard (const juce::MidiBuffer&, int numSamples);
+    /**
+     * Notes played on this track: with the assistant, chords sent as MIDI and played on the piano like the
+     * song's; otherwise the keys themselves, on the piano or, with the piano off, passed on as MIDI.
+     */
+    void processKeyboard (const juce::MidiBuffer&, const Transport&, int numSamples);
+    void processKey (const juce::MidiMessage&, int sample, const KeyboardMap&, const Transport&);
+    /** The song's own notes are silent while a chord from the keyboard sounds, and until the loop's next chord. */
+    bool loopSilenced (const NoteEvent&);
+    void silenceLoop (int sample);
     /** Ends the keys and pedals passed on as MIDI when the piano is turned back on. */
     void endPassedOn();
     void queue (PianoEvent);
@@ -118,6 +142,21 @@ private:
     juce::MidiBuffer keyboardOut;
     std::bitset<16 * 128> passedOn;
     std::bitset<16> pedalPassedOn;
+
+    RealtimeHandoff<KeyboardMap> keyboardHandoff;
+    ChordKeyboard chords;
+    const KeyboardMap* blockKeyboard = nullptr;
+    std::bitset<16 * 128> keyShift;        // plain keyboard with "stay in key": keys moved a semitone down
+    std::bitset<128> keysHeld;
+    bool loopOverride = false, blockFollowing = false;
+    int overrideSpan = -1;
+    std::bitset<128> followSounding;       // the song's notes sent and not yet ended
+    juce::AbstractFifo windowKeys { 64 };
+    std::array<std::pair<int, float>, 64> windowKeyData;
+    juce::SpinLock windowKeyLock;
+
+    std::array<std::atomic<juce::uint32>, 4> uiKeysHeld {};
+    std::atomic<int> uiChordRoot { -1 }, uiChordModifier { -1 }, uiChordSource { 0 }, uiStrikes { 0 };
 
     std::atomic<bool> uiHostPlaying { false }, uiPreviewPlaying { false };
     std::atomic<double> uiHostBpm { 0 }, uiSongBeat { -1 }, uiPreviewBeat { 0 };
