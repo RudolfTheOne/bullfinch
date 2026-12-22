@@ -2,6 +2,7 @@
 // dense. Each card draws the pattern on the section's own first chord.
 
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, BUSY_LEVELS, SWING, getPattern, playChord, busyLevel, patternsFor, filterPatterns, patternHits, isTriplet, swingOf } from '../engine/patterns.js';
+import { genreName, groupName, patternName } from './names.js';
 import { getGenre } from '../engine/genres.js';
 import { t } from '../i18n/strings.js';
 import { atmosphere } from './colors.js';
@@ -66,7 +67,7 @@ function badgesOf(pattern) {
 function card(pattern, { preview, current, favourites, showKind }) {
   const on = pattern.id === current?.id, liked = favourites.has(pattern.id);
   return `<div class="pattern${on ? ' on' : ''}${pattern.bars > 2 ? ' goes-on' : ''}" role="button" tabindex="0" data-pattern="${pattern.id}" aria-pressed="${on}">
-    <span class="pattern-name"><b>${esc(pattern.name)}</b>${badgesOf(pattern)}<em${on ? ` data-tip="${esc(t('pat.inUse'))}"` : ''}>${on ? '✓' : showKind ? esc(t('pat.kind.' + pattern.kind)) : ''}</em>
+    <span class="pattern-name"><b>${esc(patternName(pattern))}</b>${badgesOf(pattern)}<em${on ? ` data-tip="${esc(t('pat.inUse'))}"` : ''}>${on ? '✓' : showKind ? esc(t('pat.kind.' + pattern.kind)) : ''}</em>
       <button class="like${liked ? ' on' : ''}" data-like="${pattern.id}" aria-pressed="${liked}" data-tip="${esc(t(liked ? 'pat.unlike' : 'pat.like'))}">${liked ? '★' : '☆'}</button></span>
     ${drawing(pattern, preview, 44)}</div>`;
 }
@@ -93,7 +94,7 @@ export function renderViewBar({ song, section, view, nodes, clip }) {
   const tab = (id, icon, what) => `<button role="tab" aria-selected="${id === view}" class="view-choice${id === view ? ' on' : ''}" data-mainview="${id}">
       ${icon}<span><b>${esc(t('mainview.' + id))}</b><small>${esc(what)}</small></span></button>`;
   return `<h2>${esc(secName(section))}</h2>
-    <div class="view-choices" role="tablist">${tab('chords', progressionIcon(nodes), progression)}${tab('patterns', ARPEGGIO_ICON, differ ? t('mainview.patternsOwn', { name: pattern.name, n: differ }) : t('mainview.patternsWhat', { name: pattern.name }))}</div>
+    <div class="view-choices" role="tablist">${tab('chords', progressionIcon(nodes), progression)}${tab('patterns', ARPEGGIO_ICON, differ ? t('mainview.patternsOwn', { name: patternName(pattern), n: differ }) : t('mainview.patternsWhat', { name: patternName(pattern) }))}</div>
     ${clip ? renderClip(song.sections.indexOf(section), t('midi.drag'), clip.range, clip.notes) : ''}`;
 }
 
@@ -107,7 +108,8 @@ export function renderPatternColumns({ song, section, target, preview, kind, fil
   if (kind === 'mine' && !filter.search && !PATTERNS.some(p => p.own)) return `<div class="busy-none"><p>${esc(t('pat.mineEmpty'))}</p><button data-patternfolder="1">${esc(t('pat.openFolder'))}</button></div>`;
   // A search looks through the whole library, whatever kind is open.
   const from = filter.search ? PATTERNS : patternsOf(kind, song.genre, favourites);
-  const shown = filterPatterns(from, filter.search ? { search: filter.search, length: filter.length } : filter);
+  const alsoNamed = p => [patternName(p), groupName(PATTERN_GROUPS.find(g => g.id === p.group) ?? { id: p.group, name: '' })];
+  const shown = filterPatterns(from, filter.search ? { search: filter.search, length: filter.length, alsoNamed } : { ...filter, alsoNamed });
   if (!shown.length) return `<p class="busy-none">${esc(t(kind === 'liked' && !filter.search && !favourites.size ? 'pat.noFavourites' : 'pat.nothing'))}</p>`;
   const options = { preview: preview ?? FALLBACK, current: getPattern(section.chords[target]?.pattern ?? section.pattern), favourites, showKind: ['fit', 'liked', 'mine'].includes(kind) || !!filter.search };
   return BUSY_LEVELS.map((_, level) => {
@@ -120,7 +122,7 @@ export function renderPatternColumns({ song, section, target, preview, kind, fil
 /** Filters that would leave nothing to choose between are not shown. */
 function renderFilters({ song, kind, filter, favourites }) {
   const own = patternsOf(kind, song.genre, favourites);
-  const groups = PATTERN_KINDS.includes(kind) ? PATTERN_GROUPS.filter(g => own.some(p => p.group === g.id)).map(g => [g.id, g.name])
+  const groups = PATTERN_KINDS.includes(kind) ? PATTERN_GROUPS.filter(g => own.some(p => p.group === g.id)).map(g => [g.id, groupName(g)])
     : PATTERN_KINDS.filter(k => own.some(p => p.kind === k)).map(k => [k, t('pat.kind.' + k)]);
   const chips = (name, value, list) => list.length < 2 ? '' : `<span class="chips" role="group">${[[null, t('pat.all')], ...list].map(([id, label]) =>
     `<button class="chip${value === id ? ' on' : ''}" data-chip="${name}" data-value="${id ?? ''}" aria-pressed="${value === id}">${esc(label)}</button>`).join('')}</span>`;
@@ -137,12 +139,12 @@ function renderTargets(section, target, chordNames) {
   const button = (id, on, name, details, tip) => `<button class="${on ? 'on' : ''}" data-patternfor="${id}" aria-pressed="${on}" data-tip="${esc(tip)}">${esc(name)}${details ? `<small>${esc(details)}</small>` : ''}</button>`;
   let beat = 0;
   const chords = section.chords.map((c, i) => {
-    const own = ownPattern(c, section), name = getPattern(c.pattern ?? section.pattern).name, on = i === target;
+    const own = ownPattern(c, section), name = patternName(getPattern(c.pattern ?? section.pattern)), on = i === target;
     const at = { bar: Math.floor(beat / 4) + 1, beat: beat % 4 + 1, name };
     beat += c.beats;
-    return button(i, on, chordNames[i], on ? t('pat.inBar', at) : own?.name, t('pat.forChord', at));
+    return button(i, on, chordNames[i], on ? t('pat.inBar', at) : patternName(own), t('pat.forChord', at));
   }).join('');
-  return `<div class="pat-for"><span>${esc(t('pat.for'))}</span>${button('section', target == null, t('pat.forSection', { section: secName(section) }), getPattern(section.pattern).name, t('pat.forSectionTip'))}${chords}
+  return `<div class="pat-for"><span>${esc(t('pat.for'))}</span>${button('section', target == null, t('pat.forSection', { section: secName(section) }), patternName(getPattern(section.pattern)), t('pat.forSectionTip'))}${chords}
     ${section.chords[target]?.pattern ? `<button class="pat-reset" data-patternreset="1">${esc(t('pat.reset'))}</button>` : ''}</div>`;
 }
 
@@ -155,7 +157,7 @@ export function renderPatternMenu({ song, section, target, preview, favourites, 
   const shown = [...new Set([...(own ? [own] : []), ...PATTERNS.filter(p => favourites.has(p.id)), ...fits])];
   const options = { preview: preview ?? FALLBACK, current: own, favourites, showKind: true };
   return `<header><b>${esc(t('pat.nowChord', { chord: chordNames[target] }))}</b><span>${esc(t('pat.how'))}</span><button data-allpatterns="1">${esc(t('pat.showAll'))}</button></header>
-    <button class="same${own ? '' : ' on'}" data-samepattern="1" aria-pressed="${!own}">${esc(t('pat.reset'))} <small>${esc(getPattern(section.pattern).name)}</small></button>
+    <button class="same${own ? '' : ' on'}" data-samepattern="1" aria-pressed="${!own}">${esc(t('pat.reset'))} <small>${esc(patternName(getPattern(section.pattern)))}</small></button>
     <div class="pattern-grid">${shown.map(p => card(p, options)).join('')}</div>`;
 }
 
@@ -169,7 +171,7 @@ export function renderPatterns(state) {
   const chord = section.chords[target], genre = getGenre(song.genre);
   const entry = (k, icon, name, what) => `<button class="kind${k === kind ? ' on' : ''}" data-kind="${k}" aria-pressed="${k === kind}">
       <span class="kind-icon">${icon}</span><span class="kind-text"><b>${esc(name)}</b><span>${esc(what)}</span></span><span class="kind-count">${patternsOf(k, song.genre, favourites).length}</span></button>`;
-  const kinds = entry('fit', '♪', t('pat.fits', { genre: genre.name }), t('pat.kindWhat.fit')) + entry('liked', '★', t('pat.favourites'), t('pat.kindWhat.liked'))
+  const kinds = entry('fit', '♪', t('pat.fits', { genre: genreName(genre) }), t('pat.kindWhat.fit')) + entry('liked', '★', t('pat.favourites'), t('pat.kindWhat.liked'))
     + (canAdd ? entry('mine', '✎', t('pat.mine'), t('pat.kindWhat.mine')) : '')
     + PATTERN_KINDS.map(k => entry(k, drawing(getPattern(ICONS[k]), FALLBACK, 30), t('pat.kind.' + k), t('pat.kindWhat.' + k))).join('');
   const choice = (value, label) => `<button class="${section.swing === value ? 'on' : ''}" data-swing="${value ?? 'auto'}">${esc(label)}</button>`;

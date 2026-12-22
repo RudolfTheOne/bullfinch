@@ -1,9 +1,10 @@
 // Draws the state: the whole window, or only the part that has changed.
 
 import { t } from '../i18n/strings.js';
+import { patternName } from './names.js';
 import { keyboardTarget, pendingIndex, renderKeys, syncKeyboard } from './keys.js';
 import { renderCircle, renderGrid } from './palette.js';
-import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, secName, useSongForNames } from './panels.js';
+import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, renderTransition, secName, useSongForNames } from './panels.js';
 import { ownPattern, renderPatternMenu, renderPatterns, renderViewBar } from './patterns.js';
 import { renderRoll, rollHeight, rollPlayhead } from './pianoroll.js';
 import { renderSampler } from './sampler.js';
@@ -11,8 +12,9 @@ import { FRONT, GEO, makeGeometry, renderStage, slotSpan, stagePlayhead } from '
 import { sectionView, stageNodes } from './view-model.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
 import { QUALITIES, chordSymbol } from '../engine/chords.js';
-import { analyze, effectiveChord, inKey, tonicChord } from '../engine/keys.js';
-import { eff, voiceSong } from '../engine/song.js';
+import { analyze, effectiveChord, inKey, keysEqual, tonicChord } from '../engine/keys.js';
+import { entryOf, pathsInto } from '../engine/modulation.js';
+import { eff, roughVoicings, voiceSong } from '../engine/song.js';
 import { isDramatic, tension as tensionOf } from '../engine/tension.js';
 import { $, S, clampSel, clips, host, prof, redo, sec, songEnded, undo } from './state.js';
 import { computeSuggestions, findNode } from './suggestions.js';
@@ -31,6 +33,7 @@ export function render() {
   clampSel();
   syncPlayback();
   syncKeyboard();
+  renderTransitionPop();
   renderHeader();
   renderKeys();
   $('#sectionMap').innerHTML = renderSectionMap(S.song, S.si, S.play ? S.si : null, clips());
@@ -45,6 +48,20 @@ export function render() {
   if (S.ghostsOpen || S.tab === 'suggest' || S.sel) computeSuggestions();
   renderMain();
   renderSide();
+}
+
+/** Index of the section the transition window is about, or -1. */
+export const transitionAt = () => S.trans ? S.song.sections.findIndex(s => s.id === S.trans.id) : -1;
+
+export function renderTransitionPop() {
+  const pop = $('#transPop'), si = transitionAt();
+  if (si < 1) S.trans = null;
+  pop.hidden = !S.trans;
+  if (!S.trans) { pop.innerHTML = ''; return; }
+  pop.innerHTML = renderTransition(S.song, si, S.trans.smooth);
+  const { left, top, bottom } = S.trans.at, w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.round(Math.max(8, Math.min(left, window.innerWidth - w - 8))) + 'px';
+  pop.style.top = Math.round(bottom + 6 + h <= window.innerHeight ? bottom + 6 : Math.max(8, top - 6 - h)) + 'px';
 }
 
 export function renderHeader() {
@@ -70,8 +87,10 @@ export function renderHeader() {
   $('#hoverBtn').classList.toggle('on', S.hover);
   $('#playSec').classList.toggle('on', S.play ? S.play.mode === 'section' : host.isPlugin && S.follow && S.playMode === 'section');
   $('#playSong').classList.toggle('on', S.play ? S.play.mode === 'song' : host.isPlugin && S.follow && S.playMode === 'song');
-  $('#playSec').textContent = t(S.play?.mode === 'section' ? 'transport.stop' : 'transport.loop');
-  $('#playSong').textContent = t(S.play?.mode === 'song' ? 'transport.stop' : 'transport.song');
+  // Both labels share one cell and only one shows: the button keeps the width of the longer, so nothing beside it moves.
+  const both = (el, playing, idle) => { el.innerHTML = [idle, 'transport.stop'].map(k => `<span class="lbl${(k === 'transport.stop') === playing ? ' on' : ''}">${esc(t(k))}</span>`).join(''); };
+  both($('#playSec'), S.play?.mode === 'section', 'transport.loop');
+  both($('#playSong'), S.play?.mode === 'song', 'transport.song');
   [...$('#snapSel').options].forEach(o => { o.textContent = t('stage.snap.' + o.value); });
   $('#undoBtn').disabled = !undo.length; $('#redoBtn').disabled = !redo.length;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
@@ -157,8 +176,8 @@ export function renderMain() {
   const selNode = findNode(view, S.sel);
   const legendKeys = ['drama', 'bass', 'dim', 'home', 'drag'];
   $('#stageLegend').innerHTML = legendKeys.map(k => `<span data-tip="${esc(t('legend.' + k).replace(/<[^>]+>/g, ''))}">${t('legendS.' + k)}</span>`).join('');
-  $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode, patternMenu: S.patternMenu, pattern: selNode && ownPattern(selNode.chord, sec())?.name });
-  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><span class="help" data-tip="${esc(t('roll.legend.anchorTip'))}"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}</span><i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
+  $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode, patternMenu: S.patternMenu, pattern: selNode && patternName(ownPattern(selNode.chord, sec())) });
+  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><button class="small" data-smoothvoices="1"${roughVoicings(S.song, S.si) ? '' : ' disabled'} data-tip="${esc(t('roll.smoothTip'))}">${esc(t('roll.smooth'))}</button><span class="legend"><span class="help" data-tip="${esc(t('roll.legend.anchorTip'))}"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}</span><i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
   S.geometry = geometryFor(view);
   syncViewCtl();
   drawStage();
@@ -312,7 +331,11 @@ export function renderSide() {
       <div class="panel-note pal-what">${esc(what)}</div>`
       + (S.palView === 'grid' ? renderGrid(sec().key, sec().texture, replacing ? 'replace' : 'insert') : renderCircle(sec().key, 300));
   } else {
-    el.innerHTML = renderModPanel(S.song, S.si, S.modTarget, S.modPaths, S.hoverPath);
+    // The key the section has now, when it is not that of the section before, is already chosen.
+    const at = entryOf(S.song, S.si), s = S.song.sections[at], prev = S.song.sections[at - 1];
+    const target = S.modTarget ?? (prev && !keysEqual(prev.key, s.key) ? s.key : null);
+    S.modPaths = target && prev ? pathsInto(S.song, at, target, Math.min(4, prof().beatsPerChord || 4)) : null;
+    el.innerHTML = renderModPanel(S.song, at, target, S.modPaths, S.modPick);
   }
 }
 

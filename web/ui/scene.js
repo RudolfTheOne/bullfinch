@@ -10,6 +10,7 @@ import { theme } from './theme.js';
 import { t } from '../i18n/strings.js';
 import { noteName } from '../engine/pitch.js';
 import { QUALITIES } from '../engine/chords.js';
+import { keyName, keysEqual } from '../engine/keys.js';
 import { mixOklch } from './colors.js';
 
 /** Depth of the floor's front edge: a margin in front of the darkest chords (z ≈ 0.08) so their tiles never touch it. */
@@ -65,6 +66,13 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const f = n => n.toFixed(1);
 
 let gradId = 0;
+
+/** Under the name of a neighbouring section: the key, or the change of key, into the later one. Opens the transition window. */
+function joinLabel(x, y, join) {
+  if (!join) return '';
+  const same = keysEqual(join.from, join.to), text = (same ? keyName(join.to) : keyName(join.from) + ' → ' + keyName(join.to)) + ' ▾', w = text.length * 6.6 + 14;
+  return `<g class="join-chip${same ? '' : ' on'}" data-trans="${join.si}" data-tip="${esc(t('trans.portTip'))}"><rect x="${f(x - w / 2)}" y="${f(y - 11)}" width="${f(w)}" height="17" rx="8.5"/><text x="${f(x)}" y="${f(y + 1.5)}" text-anchor="middle">${esc(text)}</text></g>`;
+}
 
 /** Crystal outline points around (x, y). slim: a narrower, sharper crystal for diminished chords. */
 function gemPoints(x, y, r, slim = false) {
@@ -421,10 +429,11 @@ export function renderStage(m) {
     if (ex.state === 'resolved') {
       L.shadows += `<ellipse cx="${f(p.ground.x)}" cy="${f(p.ground.y)}" rx="30" ry="11" fill="${rgba(col, 0.2)}" stroke="${col}" stroke-width="1.4"/>`;
     } else if (ex.state === 'loop' && body.length) {
-      const f0 = body[0].ground, l0 = p.ground;
-      const yb = Math.max(f0.y, l0.y, P(0, FRONT).y) + 34;
-      L.under += `<path d="M ${f(l0.x)} ${f(l0.y + 4)} C ${f(l0.x + 30)} ${f(yb + 10)}, ${f(f0.x - 30)} ${f(yb + 10)}, ${f(f0.x)} ${f(f0.y + 4)}" fill="none" stroke="${col}" stroke-width="2.2" stroke-dasharray="7 5" opacity="0.85" class="flow"/>`;
-      L.under += `<text x="${f((f0.x + l0.x) / 2)}" y="${f(yb + 22)}" text-anchor="middle" class="axis-label" fill="${col}">${esc(t('stage.portLoop'))}</text>`;
+      // From under the last chord back to under the first, below the bar numbers on the floor's front edge.
+      const below = q => { const e = P(q.center, FRONT); return { x: e.x, y: e.y + thick + 30 }; };
+      const f0 = below(body[0]), l0 = below(p), yb = Math.max(f0.y, l0.y) + 18;
+      L.under += `<path d="M ${f(l0.x)} ${f(l0.y)} C ${f(l0.x + 20)} ${f(yb + 14)}, ${f(f0.x - 20)} ${f(yb + 14)}, ${f(f0.x)} ${f(f0.y)}" fill="none" stroke="${col}" stroke-width="2.2" stroke-dasharray="7 5" opacity="0.85" class="flow"/>`;
+      L.under += `<text x="${f((f0.x + l0.x) / 2)}" y="${f(yb + 26)}" text-anchor="middle" class="axis-label" fill="${col}">${esc(t('stage.portLoop'))}</text>`;
     }
   }
 
@@ -439,6 +448,7 @@ export function renderStage(m) {
     L.floor += `<polygon points="${pts(stub.map(p => [p.x, p.y]))}" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 4" pointer-events="none"/>`;
     const capP = P((s0 + s1) / 2, FRONT);
     L.ports += `<text x="${f(capP.x)}" y="${f(capP.y + 22)}" text-anchor="middle" class="port-link" data-act="port" data-side="prev">${esc(t('stage.portPrevSec', { name: pp.secName }))}</text>`;
+    L.ports += joinLabel(capP.x, capP.y + 39, pp.join);
     if (pp.tension > 0.03) L.ports += `<line x1="${f(gp.x)}" y1="${f(gp.y)}" x2="${f(ap.x)}" y2="${f(ap.y + g.r)}" stroke="${atmosphere(pp.z)}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.6"/>`;
     const node = { z: pp.z, tension: pp.tension, dramatic: false, sus: false, outOfKey: false, tex: 0, name: pp.name, roman: pp.roman || '' };
     const cr = crystal(node, g, ap.x, ap.y, gp, {});
@@ -462,6 +472,7 @@ export function renderStage(m) {
     L.floor += `<polygon points="${pts(stub.map(p => [p.x, p.y]))}" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 4" pointer-events="none"/>`;
     const capP = P((s0 + s1) / 2, FRONT);
     L.ports += `<text x="${f(capP.x)}" y="${f(capP.y + 22)}" text-anchor="middle" class="port-link" data-act="port" data-side="next">${esc(t('stage.portNextSec', { name: np.secName }))}</text>`;
+    L.ports += joinLabel(capP.x, capP.y + 39, np.join);
     if (np.tension > 0.03) L.ports += `<line x1="${f(gp.x)}" y1="${f(gp.y)}" x2="${f(ap.x)}" y2="${f(ap.y + g.r)}" stroke="${atmosphere(np.z)}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.6"/>`;
     const node = { z: np.z, tension: np.tension, dramatic: false, sus: false, outOfKey: false, tex: 0, name: np.name, roman: np.roman || '' };
     const cr = crystal(node, g, ap.x, ap.y, gp, {});

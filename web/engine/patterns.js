@@ -99,12 +99,13 @@ function shortList(genreId, patterns) {
 }
 
 /** filter = { group, length: 'short' | 'long' | null, search }; every word of the search must match. */
-export function filterPatterns(patterns, { group = null, length = null, search = '' } = {}) {
+/** alsoNamed(p): more words a search finds p by, such as its name in the interface's language. */
+export function filterPatterns(patterns, { group = null, length = null, search = '', alsoNamed = null } = {}) {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return patterns.filter(p => {
     if (group && p.group !== group && p.kind !== group) return false;
     if (length && (p.bars >= 4) !== (length === 'long')) return false;
-    const text = [p.name, GROUP_NAMES.get(p.group), p.kind, ...(p.tags ?? []), ...p.fits].join(' ').toLowerCase();
+    const text = [p.name, GROUP_NAMES.get(p.group), p.kind, ...(p.tags ?? []), ...p.fits, ...(alsoNamed?.(p) ?? [])].join(' ').toLowerCase();
     return words.every(w => text.includes(w));
   });
 }

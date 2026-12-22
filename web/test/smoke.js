@@ -303,7 +303,7 @@ export async function run(cc) {
     }
     // Section key change keeps degrees.
     click(document.querySelector('[data-sec="0"]'));
-    const k = $('#keyTonic'), intro = () => S.song.sections[0], written = JSON.stringify(intro().chords);
+    const k = $('#keyTonic'), intro = () => S.song.sections[0], chordsNow = () => JSON.stringify(intro().chords.map(({ voicing, ...c }) => c)), written = chordsNow();
     k.value = [...k.options].find(o => o.textContent === 'C').value;
     k.dispatchEvent(new Event('change', { bubbles: true }));
     ok('section key change', intro().key.tonic.l === 0 && intro().key.mode === 'minor', intro().key.mode);
@@ -313,29 +313,85 @@ export async function run(cc) {
     click($('#modeBtn'));
     ok('scale menu opens', document.querySelectorAll('.mode-row').length === 6 && document.querySelectorAll('.mode-same button').length === 5);
     click(document.querySelector('.mode-same [data-setkey$=":major"]'));
-    ok('a scale with the same notes keeps every chord', intro().key.mode === 'major' && intro().key.tonic.l === 0 && JSON.stringify(intro().chords) === written && !document.querySelector('.mode-pop'));
+    ok('a scale with the same notes keeps every chord', intro().key.mode === 'major' && intro().key.tonic.l === 0 && chordsNow() === written && !document.querySelector('.mode-pop'));
     click($('#modeBtn')); click(document.querySelector('.mode-row[data-setkey$=":mixolydian"]'));
     ok('another scale on the same tonic', intro().key.mode === 'mixolydian' && intro().key.tonic.l === 0 && /C Mixolydian: \d+ chords? changed/.test($('#status').textContent), $('#status').textContent);
     S.tab = 'palette'; S.palView = 'grid'; S.sel = null; cc.render();
     ok('the palette follows the scale', [...document.querySelectorAll('#sidePanel .pal-row:first-child .pal-name')].map(e => e.textContent).join(' ') === 'C Dm E° F Gm Am B♭');
-    S.tab = 'modulate'; click(document.querySelector('[data-sec="1"]'));
+    S.tab = 'modulate'; click(document.querySelector('[data-sec="1"]')); click(document.querySelector('[data-modpick]'));
     ok('keys to modulate into, seen from a mode', document.querySelectorAll('#sidePanel [data-modkey]').length === 27, document.querySelectorAll('#sidePanel [data-modkey]').length);
     click(document.querySelector('[data-sec="0"]')); click($('#modeBtn'));
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     ok('a press elsewhere closes the scale menu', !document.querySelector('.mode-pop'));
 
-    // Modulation: target key → paths → apply → remove.
-    click(document.querySelector('[data-sec="3"]'));
-    S.tab = 'modulate'; cc.render();
+    // How a section comes in: one click sets the key, the chords that lead there and one step of undo.
+    { const whole = () => JSON.stringify(S.song.sections.map(x => [x.id, x.key, x.repeats, x.arrival, x.chords.map(c => [c.root, c.q, c.bass, c.beats, c.role, c.voicing])]));
+      const mood = id => click(document.querySelector(`#transPop [data-mood="${id}"]`)), isOpen = () => !$('#transPop').hidden;
+      const { undo } = await import('../ui/state.js');
+      click(document.querySelector('[data-sec="3"]'));
+      const chorus = S.song.sections[3].id, at = () => S.song.sections.findIndex(x => x.id === chorus), into = () => S.song.sections[at()];
+      click(document.querySelector('#stageHead [data-trans]'));
+      ok('the window for how a section comes in opens by the key', isOpen() && document.querySelectorAll('#transPop [data-mood]').length === 4 && !!document.querySelector('#transPop [data-mood="same"].on'), $('#transPop').textContent);
+      const before = whole(), steps = undo.length;
+      let sounded = 0; const play0 = cc.host.auditionNotes; cc.host.auditionNotes = n => { sounded = n.length; };
+      mood('lift');
+      ok('Lift: a tone up, led into, and heard', isOpen() && into().key.tonic.l === 6 && S.song.sections[at() - 1].chords.some(c => c.role === 'bridge') && sounded > 0, $('#transPop').textContent);
+      mood('surprise'); click(document.querySelector('[data-smooth]'));
+      ok('without the smooth way in no chords are put in', into().arrival?.path === 'direct' && !S.song.sections[at() - 1].chords.some(c => c.role === 'bridge'));
+      mood('brighter'); click(document.querySelector('[data-smooth]'));
+      ok('however much is tried, it is one step of undo', undo.length === steps + 1, `${steps} → ${undo.length}`);
+      mood('same');
+      ok('Same key is the song as it was', whole() === before);
+      mood('lift');
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      ok('Esc puts everything back', !isOpen() && whole() === before && undo.length === steps);
+      click(document.querySelector('#stageHead [data-trans]')); mood('lift');
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      ok('a press elsewhere keeps it', !isOpen() && into().key.tonic.l === 6 && /from/.test(document.querySelector('#stageHead [data-trans]').textContent), document.querySelector('#stageHead [data-trans]').textContent);
+      click($('#undoBtn'));
+      ok('and one undo takes it back', whole() === before);
+      ok('the same window from the stage, both ways, and from the map', document.querySelectorAll('#stage [data-trans]').length === 2 && document.querySelectorAll('#sectionMap .sec-join').length === S.song.sections.length - 1);
+      click(document.querySelector('#stage [data-trans="4"]'));
+      ok('from the end of a section it is about the next one', isOpen() && S.trans.id === S.song.sections[4].id);
+      click(document.querySelector('[data-transdone]'));
+      // The section before repeats: only its last time through gets the chords.
+      S.song.sections[2].repeats = 2; cc.render();
+      const count = S.song.sections.length;
+      click(document.querySelector('#stageHead [data-trans]')); mood('lift'); mood('surprise');
+      ok('a repeated section before: split once', S.song.sections.length === count + 1 && S.song.sections[S.si].id === chorus && S.si === 4);
+      mood('same');
+      ok('and merged again', S.song.sections.length === count && S.song.sections[2].repeats === 2 && S.si === 3);
+      click(document.querySelector('[data-transdone]'));
+      S.song.sections[2].repeats = 1; cc.host.auditionNotes = play0; }
+    // Smoothing the voices: only when there is something to smooth, and undone in one step.
+    { const button = () => document.querySelector('[data-smoothvoices]'), notes = () => JSON.stringify(sec3().chords.map(c => [c.voicing.bass, c.voicing.up])), sec3 = () => S.song.sections[S.si];
+      const written3 = () => JSON.stringify(sec3().chords.map(({ voicing, ...c }) => c));
+      const { smoothVoicings } = await import('../engine/song.js');
+      smoothVoicings(S.song, S.si); cc.render();
+      ok('nothing to smooth: the button is off', button().disabled);
+      const smooth = notes(), last = sec3().chords.at(-1).voicing;
+      last.up = last.up.map(n => n + 12); cc.render();
+      const rough = notes(), chords3 = written3();
+      ok('something to smooth: the button is on', !button().disabled);
+      click(button());
+      ok('Smooth the voices changes notes, not chords', notes() === smooth && written3() === chords3 && button().disabled && /1 chord changed/.test($('#status').textContent), $('#status').textContent);
+      click($('#undoBtn'));
+      ok('and undo brings the old notes back', notes() === rough);
+      click($('#redoBtn')); }
+    // More…: every key and all the ways there.
+    click(document.querySelector('#stageHead [data-trans]')); click(document.querySelector('[data-transmore]'));
     const g = [...document.querySelectorAll('#sidePanel [data-modkey]')].find(b => b.querySelector('b').textContent === 'Em');
+    ok('More… opens all keys in the side panel', !!g && $('#transPop').hidden && !document.querySelector('.side-tab[data-tab="modulate"]'));
     click(g);
-    ok('paths listed', S.modPaths?.length === 7, S.modPaths?.filter(p => p.available).map(p => p.id).join(','));
+    ok('paths listed, the keys out of the way', S.modPaths?.length === 7 && !document.querySelector('#sidePanel [data-modkey]') && !!document.querySelector('[data-modpick]'), S.modPaths?.filter(p => p.available).map(p => p.id).join(','));
     const ai = S.modPaths.findIndex(p => p.available && p.id === 'pivot');
     click(document.querySelector(`#sidePanel [data-pathapply="${ai}"]`));
-    ok('modulation applied', S.song.sections[3].arrival?.path === 'pivot' && S.song.sections[3].key.tonic.l === 2);
+    ok('modulation applied', S.song.sections[3].arrival?.path === 'pivot' && S.song.sections[3].key.tonic.l === 2 && !!document.querySelector('.path-card.used'));
     ok('bridge chords in previous section', S.song.sections[2].chords.some(c => c.role === 'bridge'));
     click(document.querySelector('#sidePanel [data-modremove]'));
     ok('modulation removed', !S.song.sections[3].arrival && !S.song.sections[2].chords.some(c => c.role === 'bridge'));
+    click(document.querySelector('[data-modback]'));
+    ok('and back to the suggestions', S.tab === 'suggest');
 
     // Section ops.
     const ns = S.song.sections.length;
@@ -352,12 +408,13 @@ export async function run(cc) {
     // Playback (no sound needed): steps advance and stop.
     click(document.querySelector('[data-sec="1"]'));
     S.song.tempo = 200;
+    const loopWidth = $('#playSec').offsetWidth;
     click($('#playSec'));
     await waitAudio(cc.host, 3.2);
     ok('loop section plays', !!S.play && S.playStep >= 1, 'step ' + S.playStep);
-    ok('play button turns into stop', $('#playSec').textContent.includes('■'));
+    ok('play button turns into stop, keeping its width', $('#playSec .lbl.on').textContent.includes('■') && $('#playSec').offsetWidth === loopWidth);
     click($('#playSec'));
-    ok('stop', !S.play && !$('#playSec').textContent.includes('■'));
+    ok('stop', !S.play && !$('#playSec .lbl.on').textContent.includes('■'));
     S.song.tempo = 220;
     click($('#playSong'));
     await waitAudio(cc.host, 2.4);
@@ -394,6 +451,16 @@ export async function run(cc) {
     await waitAudio(cc.host, 0.3);
     ok('song from a chord: the playhead is at that chord', S.playBeat >= S.song.sections[1].chords.slice(0, 2).reduce((a, c) => a + c.beats, 0), String(S.playBeat));
     click($('#playSong'));
+    // Along with the DAW it moves on every report, also with a chord selected (as after deleting one).
+    { const { onTransport } = await import('../ui/playback.js'), was = { follow: S.follow, transport: S.transport, playMode: S.playMode };
+      S.follow = true; S.playMode = 'section'; S.sel = { part: 'body', idx: 1 }; S.ghostsOpen = true; cc.render();
+      const from = S.timeline.find(e => e.si === S.si).startBeat, report = b => onTransport({ playing: true, bpm: 100, beat: from + b });
+      report(0.5);
+      const svg = $('#stage svg'), at = [headAt()];
+      for (const b of [1, 1.5]) { report(b); at.push(headAt()); }
+      ok('the playhead runs smoothly with a chord selected', at.every(Boolean) && new Set(at).size === 3 && $('#stage svg') === svg, at.join(' → '));
+      onTransport({ playing: false, bpm: 100, beat: null });
+      Object.assign(S, was, { sel: null, ghostsOpen: false, playing: null, playBeat: null }); cc.render(); }
     // A resize that the system interrupts leaves nothing behind.
     S.sel = null; cc.render();
     { const h = document.querySelector('#stage [data-act="resize"]'), r = h.getBoundingClientRect(), b0 = S.song.sections[1].chords[+h.dataset.idx].beats;

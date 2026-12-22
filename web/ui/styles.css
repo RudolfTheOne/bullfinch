@@ -27,6 +27,8 @@ button.small { padding: 2px 7px; font-size: 12px; }
 .menu[open] summary { border-color: #7f8cff; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 230px; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: #111731; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 .menu-pop button { text-align: left; }
+.menu-pop .menu-quiet { background: none; border-color: transparent; color: var(--dim); padding-left: 2px; }
+.menu-pop .menu-quiet:hover { color: var(--text); }
 .menu-pop hr { border: none; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
 .menu-pop label { flex-direction: column; align-items: flex-start !important; gap: 4px !important; }
 .menu-pop select { width: 100%; }
@@ -534,6 +536,34 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 .pattern-pop .same small { color: var(--dim); margin-left: 5px; }
 .pattern-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 
+/* How a section comes in: the window, and what opens it (by the key, on the stage, between two cards) */
+.trans-pop { position: fixed; z-index: 60; width: 400px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 3px; padding: 12px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.trans-pop[hidden] { display: none; }
+.trans-title { padding: 0 8px; color: var(--dim); font-size: 12px; }
+.trans-ask { padding: 0 8px 6px; font-size: 14px; }
+.trans-row { display: grid; grid-template-columns: 18px auto 1fr auto; gap: 8px; align-items: baseline; text-align: left; padding: 7px 8px; background: none; border-color: transparent; }
+.trans-row:hover { border-color: var(--line2); }
+.trans-row.on { border-color: #ebe7df; background: rgba(235, 231, 223, 0.1); }
+.trans-row :is(i, em) { font-style: normal; }
+.trans-row i { text-align: center; }
+.trans-row span, .trans-foot .check span { color: var(--dim); font-size: 12px; }
+.trans-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.trans-foot .check { margin-right: auto; background: none; border-color: transparent; text-align: left; }
+.trans-foot .check:disabled { opacity: 0.5; cursor: default; }
+.trans-btn.on { border-color: rgba(247, 190, 94, 0.5); }
+.sec-join { flex: none; align-self: center; width: 20px; height: 20px; margin: 0 -4px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 1; color: var(--dim); background: transparent; }
+.sec-join:hover { color: var(--text); }
+.sec-join.on { color: var(--c-amber); border-color: rgba(247, 190, 94, 0.5); }
+.key-chip[data-trans] { cursor: pointer; }
+.join-chip { cursor: pointer; }
+.join-chip rect { fill: transparent; stroke: rgba(181, 176, 166, 0.35); }
+.join-chip text { fill: #b5b0a6; font-size: 11px; }
+.join-chip:hover rect { stroke: #fff; }
+.join-chip.on rect { stroke: rgba(247, 190, 94, 0.6); }
+.mod-back { margin-bottom: 8px; }
+.path-actions .badge { align-self: center; }
+.path-card.used { border-color: var(--c-amber); }
+
 /* Right click on a section */
 .context-menu { position: fixed; z-index: 80; display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: 6px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
 .context-menu[hidden] { display: none; }
@@ -565,3 +595,16 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 .keys-board text { pointer-events: none; font-family: inherit; }
 .keys-close { align-self: flex-start; padding: 0 7px; font-size: 15px; line-height: 20px; color: var(--dim); background: transparent; border-color: transparent; }
 .sug-midi { font-size: 11px; margin-right: 3px; }
+
+/* The website's demo (state.js, EDITION): one section and no MIDI keyboard, so what belongs to more is hidden. */
+.demo-only { display: none; }
+html[data-edition="demo"] .demo-only { display: inline-flex; }
+html[data-edition="demo"] :is(.full-only, #mapBtn, #playSong, #repeatBtn, #keysPill, #keysBar, #sectionMap,
+  [data-keyscope], .reps, .clip, .view-tab[data-view="sampler"]) { display: none !important; }
+.demo-note { margin-left: 14px; align-items: center; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,189,100,0.45); color: var(--c-amber); font-size: 12px; text-decoration: none; }
+.demo-note:hover { border-color: var(--c-amber); }
+
+/* A button whose label changes (▶ Loop section / ■ Stop): all labels in one grid cell, only the current one visible. */
+#playSec, #playSong { display: inline-grid; }
+#playSec .lbl, #playSong .lbl { grid-area: 1 / 1; visibility: hidden; justify-self: center; }
+#playSec .lbl.on, #playSong .lbl.on { visibility: visible; }

@@ -1,0 +1,34 @@
+{
+  "languageName": "English",
+  "siteUrl": "https://rudolftheone.github.io/bullfinch/",
+  "kofi": "https://ko-fi.com/rudolftheone",
+  "description": "A free, offline chord progression plugin (VST3) for macOS and Windows. It suggests the next chord, says why in plain words, and voices it smoothly in time with your DAW. Try it in your browser.",
+  "titles": {
+    "index": "Bullfinch: chord progressions that explain themselves",
+    "guide": "How Bullfinch works",
+    "start": "Install & set up Bullfinch",
+    "changelog": "What's new"
+  },
+  "nav": [
+    [
+      "guide.html",
+      "How it works"
+    ],
+    [
+      "start.html",
+      "Install & setup"
+    ],
+    [
+      "changelog.html",
+      "What's new"
+    ],
+    [
+      "index.html#donate",
+      "Buy me a coffee"
+    ]
+  ],
+  "contents": "On this page",
+  "footer": "Bullfinch is made by RudolfTheOne and is free software under the AGPL-3.0 license.",
+  "issues": "Report a problem",
+  "donate": "Buy me a coffee"
+}

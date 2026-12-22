@@ -4,7 +4,7 @@ import { voiceSong, passRefs, sectionExits, chordInfo, eff } from '../engine/son
 import { analyze, isTonic, keyName, tonicChord } from '../engine/keys.js';
 import { chordSymbol, chordTones } from '../engine/chords.js';
 import { pc } from '../engine/pitch.js';
-import { keyLift } from '../engine/modulation.js';
+import { entryOf, keyLift } from '../engine/modulation.js';
 import { tension } from '../engine/tension.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
 import { sectionName } from './names.js';
@@ -41,6 +41,8 @@ export function sectionView(song, si, voiced = voiceSong(song)) {
   const home = song.sections[0].key;
   const lift = keyLift(home, s.key);
   const prev = song.sections[si - 1] || null, next = song.sections[si + 1] || null;
+  // Where a port leads into a section: which one, and the keys on both sides. A last pass split off only goes on.
+  const joinAt = i => song.sections[i] && i > 0 && entryOf(song, i) === i ? { si: i, from: song.sections[i - 1].key, to: song.sections[i].key } : null;
   const portOf = (sec, which) => {
     if (!sec) return null;
     const c = which === 'last' ? sec.chords[sec.chords.length - 1] : sec.chords[0];
@@ -48,7 +50,7 @@ export function sectionView(song, si, voiced = voiceSong(song)) {
     const e = eff(c, sec);
     // Position is measured in the current section's key so the port sits where it sounds from here.
     const t = tension(e, s.key), z = brightnessToZ(brightness(e, s.key), s.key);
-    return { name: chordSymbol(e), roman: analyze(e, sec.key).label, kind: sec.kind, secName: sectionName(song, song.sections.indexOf(sec)), z, tension: t, key: sec.key, liftDelta: keyLift(home, sec.key) - lift };
+    return { name: chordSymbol(e), roman: analyze(e, sec.key).label, kind: sec.kind, secName: sectionName(song, song.sections.indexOf(sec)), z, tension: t, key: sec.key, liftDelta: keyLift(home, sec.key) - lift, join: joinAt(which === 'last' ? si : si + 1) };
   };
   return {
     section: s, si, body, bodyBeats, totalBeats, exits, lift, homeKey: home,

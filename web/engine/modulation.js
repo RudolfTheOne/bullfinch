@@ -16,7 +16,7 @@
 
 import { pc, mod, transpose, sameNote, noteName } from './pitch.js';
 import { makeChord, chordSymbol, cloneChord, chordsEqual, chordTones } from './chords.js';
-import { familyOf, scalePcs, makeKey, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys } from './keys.js';
+import { familyOf, scalePcs, makeKey, keyOn, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys } from './keys.js';
 import { voiceSequence } from './voicing.js';
 import { cloneSong, setSectionKey, voiceSong, timeline } from './song.js';
 
@@ -219,37 +219,132 @@ function splitBeats(total, n) {
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? Math.max(1, total - each * (n - 1)) : each));
 }
 
-/**
- * Apply modulation into section si: new key for si, bridge chords at the end of si − 1. Mutates song.
- * Returns the target section's index afterwards (it moves when a repeated section's last pass is split off).
- */
-export function applyModulation(song, si, toKey, path) {
-  si = clearBridge(song, si);
-  const target = song.sections[si];
-  const fromKey = si > 0 ? song.sections[si - 1].key : target.key;
-  setSectionKey(target, toKey, { transposeChords: true });
-  target.arrival = { path: path.id, from: { tonic: { ...fromKey.tonic }, mode: fromKey.mode } };
-  if (!song.sections[si - 1] || !path.bridge.length) return si;
+/** Puts a path's chords at the end of the section before si. Returns the target's index afterwards. */
+function putBridge(song, si, path) {
+  if (!song.sections[si - 1]?.chords.length || !path.bridge.length) return si;
   si = splitLastPass(song, si);
   const prev = song.sections[si - 1];
   const list = prev.chords;
   const nb = path.bridge.length;
   let m = 0, sum = 0;
   while (m < list.length && (sum < 2 * nb || m === 0)) { sum += list[list.length - 1 - m].beats; m++; }
-  if (m >= list.length && list === prev.chords && list.length > 1) { m = list.length - 1; sum = list.slice(1).reduce((s, c) => s + c.beats, 0); }
-  const replaced = list.splice(list.length - m, m);
-  prev.bridgeReplaced = replaced;
+  if (m >= list.length && list.length > 1) { m = list.length - 1; sum = list.slice(1).reduce((s, c) => s + c.beats, 0); }
+  prev.bridgeReplaced = list.splice(list.length - m, m);
   const beats = splitBeats(sum, nb);
   path.bridge.forEach((c, i) => list.push({ ...cloneChord(c), beats: beats[i], role: 'bridge', path: path.id }));
   return si;
 }
 
+/** Index of the section a listener enters at si: a last pass split off for a bridge belongs to the one before it. */
+export function entryOf(song, si) {
+  const s = song.sections[si];
+  return s?.splitFrom && song.sections[si - 1]?.id === s.splitFrom ? si - 1 : si;
+}
+/** Index of the section entered after the one at si, or -1. */
+export function nextEntry(song, si) {
+  const s = song.sections[entryOf(song, si)];
+  let j = entryOf(song, si) + 1;
+  if (song.sections[j]?.splitFrom === s.id) j++;
+  return j < song.sections.length ? j : -1;
+}
+/** The chords that lead into section si, [] when it starts without any. */
+export function bridgeInto(song, si) { return song.sections[si]?.arrival ? (song.sections[si - 1]?.chords ?? []).filter(c => c.role === 'bridge') : []; }
+
+/** Paths into section si in key `to`, worked out as if there were no bridge there yet. */
+export function pathsInto(song, si, to, beats = 4) {
+  const base = cloneSong(song), at = clearBridge(base, si);
+  return modulationPaths({ from: base.sections[at - 1].key, to, lastVoicing: voiceSong(base)[at - 1].last, beats });
+}
+/** The path that prepares the new key best, or null when there is nothing to put its chords into. */
+export function smoothPath(song, si, to, beats = 4) {
+  if (!song.sections[si - 1]?.chords.length) return null;
+  return pathsInto(song, si, to, beats).filter(p => p.available && p.bridge.length).sort((a, b) => b.score - a.score)[0] ?? null;
+}
+
+/** Gives a section back the key and chords it had before its modulation. Lengths and patterns changed since stay. */
+function toOriginal(section) {
+  const was = section.arrival?.original;
+  if (!was) return;
+  const then = { key: was.key, chords: was.chords };
+  setSectionKey(then, section.key);
+  const untouched = then.chords.length === section.chords.length && then.chords.every((c, i) => chordsEqual(c, section.chords[i]));
+  if (untouched) {
+    section.chords = section.chords.map((c, i) => ({ ...c, root: was.chords[i].root, q: was.chords[i].q, bass: was.chords[i].bass }));
+    section.key = was.key;
+  } else setSectionKey(section, was.key);
+}
+
+/**
+ * Changes the key of section si with `change`, which returns its index afterwards. A bridge from it into the next
+ * section led out of the old key, so it is made again from the new one, or dropped when both keys are now the same.
+ */
+function rekey(song, si, change) {
+  const section = song.sections[si], out = nextEntry(song, si), next = song.sections[out];
+  const id = bridgeInto(song, out).length ? next.arrival.path : null;
+  if (id) clearBridge(song, out);
+  change();
+  if (id) {
+    const at = song.sections.indexOf(next);
+    if (keysEqual(song.sections[at - 1].key, next.key)) next.arrival = null;
+    else {
+      const path = pathsInto(song, at, next.key).find(p => p.id === id && p.available && p.bridge.length) ?? smoothPath(song, at, next.key);
+      if (path) { next.arrival.path = path.id; putBridge(song, at, path); }
+    }
+  }
+  return song.sections.indexOf(section);
+}
+
+/**
+ * Apply modulation into section si: new key for si, bridge chords at the end of si − 1. Mutates song.
+ * Returns the target section's index afterwards (it moves when a repeated section's last pass is split off).
+ */
+export function applyModulation(song, si, toKey, path) {
+  const target = song.sections[si];
+  return rekey(song, si, () => {
+    const at = clearBridge(song, si), copy = x => JSON.parse(JSON.stringify(x));
+    toOriginal(target);
+    const from = copy(song.sections[at - 1]?.key ?? target.key);
+    const original = { key: copy(target.key), chords: target.chords.map(c => { const { voicing, ...rest } = copy(c); return rest; }) };
+    setSectionKey(target, toKey);
+    target.arrival = { path: path.id, from, original };
+    putBridge(song, at, path);
+  });
+}
+
+/** Puts section si in a key with nothing that leads into it. Returns its index afterwards. */
+export function plainKey(song, si, key) {
+  const target = song.sections[si];
+  return rekey(song, si, () => {
+    clearBridge(song, si);
+    toOriginal(target);
+    setSectionKey(target, key);
+    target.arrival = null;
+  });
+}
+
+/** Takes a modulation back: the key and chords section si had before it. Returns its index afterwards. */
+export function removeModulation(song, si) {
+  const { arrival } = song.sections[si];
+  return arrival ? plainKey(song, si, arrival.original?.key ?? arrival.from) : si;
+}
+
+/** What the transition window offers for the key of a section that comes after one in key `from`. */
+export function keyMoods(from) {
+  const major = familyOf(from) === 'major', at = semis => keyOn(pc(from.tonic) + semis, from.mode);
+  return [{ id: 'same', key: from }, { id: 'lift', key: at(2) },
+    { id: major ? 'darker' : 'brighter', key: makeKey(from.tonic, major ? 'minor' : 'major') }, { id: 'surprise', key: at(8) }];
+}
+
 /** Seam audition: events from 2 chords before the bridge to 2 chords into the new section. */
 export function seamPreview(song, si, toKey, path) {
   const s2 = cloneSong(song);
-  si = applyModulation(s2, si, toKey, path);
+  return seamOf(s2, applyModulation(s2, si, toKey, path));
+}
+
+/** The same for a song as it is: how section si is entered. */
+export function seamOf(song, si) {
   const startSi = Math.max(0, si - 1);
-  const tl = timeline(s2, { mode: 'song', sectionIdx: startSi });
+  const tl = timeline(song, { mode: 'song', sectionIdx: startSi });
   const ev = tl.events;
   const firstNew = ev.findIndex(e => e.si === si);
   if (firstNew < 0) return [];

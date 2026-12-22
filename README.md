@@ -13,19 +13,44 @@ your DAW.
 
 ## Features
 
+This list is the reference for what Bullfinch does: the website and comparisons with other tools point here.
+Keep it true with every release (see [Making a release](#making-a-release)).
+
 - **Suggestions with reasons.** Every suggestion is a concrete voicing, rated against the chords around
-  it, the key, the place in the phrase and the typical progressions of 69 styles. Point at one to hear it.
-- **A map of the progression.** Left to right is time, front to back is dark to bright, height is tension.
+  it, the key, the place in the phrase and the typical progressions of 69 styles in 14 genres. Each says in one
+  sentence why it fits. Point at one to hear it in place; ▶ plays it between its neighbours.
+- **More than the best few.** Every chord of the key in a palette (grid or circle of fifths), more suggestions
+  grouped by kind (in the key, suspended, borrowed, secondary dominants, chromatic), or any chord typed by name.
+- **A map of the progression.** Left to right is time, front to back is dark to bright, height is tension. Marks
+  show dramatic tension, suspended and diminished chords, notes outside the key, the bass note and the common
+  tones between chords; a label says how the section ends. A piano roll under it shows the voice leading;
+  adding or changing a chord never changes the notes of the chords before it, and **Smooth the voices** chooses the
+  notes of a whole section again.
 - **Six scales.** Major, minor, Lydian, Mixolydian, Dorian and Phrygian. Point at one to hear the move it is known
   by; choose it, and only the chords that do not fit change.
-- **Songs made of sections.** Each section can have its own key, with ready paths between keys: pivot
-  chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
+- **Songs made of sections.** Intro, verse, pre-chorus, chorus, bridge, breakdown and outro, each looping on its
+  own, with repeats and a song map. Each section can have its own key, chosen by what it
+  should do (lift, brighten, darken, surprise) and led into by chords that Bullfinch picks, or by one of seven ways:
+  direct, pivot chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
+- **Editing by hand.** Drag chords to reorder or copy them, set lengths from a quarter note to four bars, choose a
+  texture (simple, warm with sevenths and ninths, or ethereal) for a section or a chord. 120 steps of undo.
 - **Playing patterns.** Held chords, rhythms, arpeggios and two-handed patterns, sorted from calm to busy
-  and played on your own chords with their voice leading intact. A chord can have a pattern of its own.
+  and played on your own chords with their voice leading intact. A chord can have a pattern of its own, and
+  patterns of your own can be added from a folder.
+- **A MIDI keyboard as a chord assistant.** The left hand chooses the chord, the right hand how it sounds (simple,
+  rich, sus, darker or brighter, tension, bass), with **Stay in key** for no wrong notes, or a plain keyboard.
+  Every chord played is offered as a suggestion, and can be tried in place of the selected one.
 - **In time with your DAW.** Loop one section or play the whole song. It keeps playing when the plugin
-  window is closed.
+  window is closed, and the song is saved with the project.
 - **MIDI clips.** Drag a section or the whole song onto a track, or route the notes live to another
   instrument.
+- **A demo in the browser**, on [the website](https://rudolftheone.github.io/bullfinch/): one section, with a
+  small piano.
+
+Not there yet: Audio Unit, CLAP and AAX versions (so no Logic Pro), Intel Macs, other scales (Locrian, harmonic or
+melodic minor, pentatonic, your own), time signatures other than 4/4, sections longer than 16 bars, rests,
+choosing the inversion or octave of a chord by hand, editing single notes, recognising chords from audio or MIDI,
+melody and lyrics, drums and bass lines, and hosting other plugins.
 
 ## Install
 
@@ -91,6 +116,8 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 | `web/engine` | Music theory: suggestions, example songs, playing patterns, tension, brightness, voice leading, modulation. No DOM, no audio. |
 | `web/ui` | The interface, drawn as SVG. |
 | `web/audio` | The connection to whatever plays the notes; `host.js` describes it. |
+| `web/i18n` | Every word on screen, one file per language. `en.js` is the reference. |
+| `site` | The website: pages in `site/content/<language>/`, built by `node scripts/build-site.mjs` into `_site/`, with Bullfinch itself under `app/`. |
 | `src` | The JUCE plugin: transport, MIDI, piano, saved state. It knows notes, not chords. |
 | `tests` | Tests for the engine (Node) and the plugin (C++). |
 
@@ -99,6 +126,14 @@ as a grid of text or as notes with free timing and loudness. Please add only pat
 from a source whose license allows it, and name that source.
 Patterns for your own use need no change here: under **Playing patterns → My patterns**, open the folder and put
 JSON files in the same format there. They stay on your computer.
+
+Translations are welcome too. Copy `web/i18n/en.js` to a file named after the language (`pl.js`, `de.js`…),
+translate the texts and add the file to `LANGUAGES` in `web/i18n/strings.js`; the language menu appears under
+**More** by itself. A text you leave out stays in English, so a translation can grow bit by bit. The names of
+styles, patterns and themes can be translated under `style.<id>`, `pattern.<id>`, `patternGroup.<id>`,
+`family.<id>` and `theme.<id>`. `strings.js` explains how a language with more number forms writes them, and
+`npm test` checks that a translation keeps each text's `{params}`. The website translates the same way: copy
+`site/content/en` to a folder named after the language.
 
 All music theory lives in JavaScript. The plugin receives finished notes and stores them with the project,
 so it keeps playing when its window is closed.
@@ -136,7 +171,9 @@ The `updater` test runs a small web server on your computer. The `editor` test o
 
 ### Making a release
 
-1. Raise the version in `CMakeLists.txt` and describe it in `CHANGELOG.md`.
+1. Raise the version in `CMakeLists.txt` and describe it in `CHANGELOG.md`. Check that [Features](#features), and
+   what is not there yet, still describe Bullfinch: add what is new, remove what is gone, and do the same on the
+   website (`site/content/en`).
 2. Run the **Release** workflow on GitHub. It builds and tests both platforms and leaves a draft release.
 3. Run `scripts/sign-release.sh` on the computer that has the private key. The key is never in this repository
    or on GitHub.

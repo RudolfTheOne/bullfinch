@@ -3,11 +3,11 @@
 import { circleChord, gridChord } from './palette.js';
 import { parseChord } from '../engine/chords.js';
 import { effectiveChord, keyFromId } from '../engine/keys.js';
-import { applyGhost, applyPath, insertSuggestion, insertWritten, markHover, pickModKey, playGhostInContext, playSeam, removeModulation, replaceSelected } from './commands.js';
+import { applyGhost, applyPath, insertSuggestion, insertWritten, markHover, pickModKey, playGhostInContext, playSeam, dropModulation, replaceSelected } from './commands.js';
 import { auditionInContext, hoverChord, leaveHover } from './listening.js';
 import { $, S, prof, sec } from './state.js';
 import { contextAfter } from './suggestions.js';
-import { drawStage, previewChord, previewOf, renderSide } from './view.js';
+import { drawStage, previewChord, previewOf, render, renderSide } from './view.js';
 
 export function bindSidePanel() {
   // Side panel.
@@ -47,7 +47,9 @@ export function bindSidePanel() {
     if (pp) { playSeam(+pp.dataset.pathplay); return; }
     const pa = e.target.closest('[data-pathapply]');
     if (pa) { applyPath(+pa.dataset.pathapply); return; }
-    if (e.target.closest('[data-modremove]')) removeModulation();
+    if (e.target.closest('[data-modremove]')) { dropModulation(); return; }
+    if (e.target.closest('[data-modpick]')) { S.modPick = true; renderSide(); return; }
+    if (e.target.closest('[data-modback]')) { S.tab = 'suggest'; render(); }
   });
   side.addEventListener('mouseover', e => {
     const mc = e.target.closest('[data-more]');
@@ -75,9 +77,9 @@ export function bindSidePanel() {
       S.hoverCell = id;
       const chord = cell.dataset.pal ? gridChord(sec().key, cell.dataset.pal) : circleChord(cell.dataset.circle.split(':')[0], +cell.dataset.circle.split(':')[1], sec().key);
       if (S.sel && S.edMode === 'replace') { S.palPreview = previewChord(chord); drawStage(); }
-      const ctx = contextAfter(S.sel);
       const e2 = effectiveChord(chord, sec().key, sec().texture);
-      import('../engine/voicing.js').then(({ voiceBetween }) => hoverChord(voiceBetween(e2, e2.texLevel, ctx.prevVoicing, null, prof().register).notes));
+      const ctx = S.sel && S.edMode === 'replace' && S.repCtx ? S.repCtx : contextAfter(S.sel);
+      hoverChord(ctx.slot(e2, e2.texLevel).notes);
     }
     // Modulation paths: no sound on hover; each card has its own "Listen" button.
   });

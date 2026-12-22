@@ -3,14 +3,28 @@
 import { createHost } from '../audio/host.js';
 import { genreProfile, partList } from '../engine/song.js';
 
-export const THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side', LIKED_KEY = 'favouritePatterns';   // preference names, see host.getPref
+export const LANG_KEY = 'language', THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side', LIKED_KEY = 'favouritePatterns';   // preference names, see host.getPref
+
+// The website's demo ('demo'): one section, no MIDI keyboard, nothing saved to files. Chosen by the page
+// (<meta name="bullfinch-edition" content="demo">, which the website's build adds) or by ?edition=demo.
+export const EDITION = typeof document === 'undefined' ? 'full'
+  : (new URLSearchParams(location.search).get('edition') ?? document.querySelector('meta[name="bullfinch-edition"]')?.content) === 'demo' ? 'demo' : 'full';
+export const DEMO = EDITION === 'demo';
+
+/** The song as this edition holds it: in the demo, one section, the first verse if there is one. */
+export function editionSong(song) {
+  if (!DEMO || song.sections.length <= 1) return song;
+  const keep = song.sections.find(s => s.kind === 'verse') ?? song.sections.find(s => s.kind === 'chorus') ?? song.sections[0];
+  return { ...song, sections: [{ ...keep, arrival: null, repeats: 1 }] };
+}
 
 export const $ = sel => document.querySelector(sel);
 export const host = createHost();
 
 export const S = {
   song: null, si: 0, sel: null, ghostsOpen: false, ghosts: [], hoverGhost: null, sugList: [], replaceList: [],
-  tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, hoverPath: null,
+  tab: 'suggest', palView: 'grid', modTarget: null, modPaths: null, modPick: false,
+  trans: null,   // the open transition window, see transition.js
   // edMode: what the branches do for the selected chord: 'replace' it (default on click) or 'insert' after it.
   mainView: 'chords', patternKind: 'fit', patternFilter: { group: null, length: null, search: '' }, patternChord: null, patternMenu: false, favourites: new Set(), mapOpen: false, sideOpen: true,
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', modeMenu: false, hoverCell: null, palPreview: null,

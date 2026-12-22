@@ -1,14 +1,15 @@
 // What the buttons, menus and keys do.
 
 import { t } from '../i18n/strings.js';
+import { genreName } from './names.js';
 import { setColors } from './colors.js';
 import { keyLong } from './panels.js';
 import { chordsEqual, cloneChord } from '../engine/chords.js';
 import { getGenre } from '../engine/genres.js';
 import { keyName } from '../engine/keys.js';
-import { applyModulation, clearBridge, modulationPaths, seamPreview } from '../engine/modulation.js';
+import { applyModulation, entryOf, plainKey, removeModulation, seamPreview } from '../engine/modulation.js';
 import { pc } from '../engine/pitch.js';
-import { MAX_SECTION_BEATS, cloneSong, fromJSON, insertChord, partList, removeChord, replaceChord, setBeats, setSectionKey, toJSON, transposeSections, voiceSong } from '../engine/song.js';
+import { MAX_SECTION_BEATS, fromJSON, insertChord, partList, removeChord, replaceChord, roughVoicings, setBeats, smoothVoicings, toJSON, transposeSections, voiceSong } from '../engine/song.js';
 import { commit, storedColors } from './edits.js';
 import { K, pendingIndex, playedIndex, settlePlayed } from './keys.js';
 import { auditionInContext, cancelHover, hearOnce, playSteps } from './listening.js';
@@ -119,6 +120,12 @@ export function deleteSelected() {
   });
 }
 
+/** Voices the section anew as a whole: chords put in one by one were each led only from those before. */
+export function smoothSection() {
+  const n = roughVoicings(S.song, S.si);
+  if (n) commit(() => smoothVoicings(S.song, S.si), t('roll.smoothed', { n }), { revoiced: true });
+}
+
 export function setLength(delta) {
   if (!S.sel) return;
   const list = partList(sec(), S.sel.part);
@@ -128,7 +135,7 @@ export function setLength(delta) {
 
 export function switchSection(i) {
   S.si = i; S.sel = null; S.patternChord = null; S.ghostsOpen = !S.song.sections[i].chords.length;
-  S.modTarget = null; S.modPaths = null;
+  S.modTarget = null; S.modPick = false;
   render();
   $('#stageScroll').scrollLeft = 0;
 }
@@ -136,11 +143,9 @@ export function switchSection(i) {
 export function setSectionKeyCmd(k) {
   let changed = null;
   commit(() => {
-    const s = sec(), sameTonic = pc(s.key.tonic) === pc(k.tonic), before = s.chords;
-    setSectionKey(s, k, { transposeChords: true });
+    const at = entryOf(S.song, S.si), s = S.song.sections[at], sameTonic = pc(s.key.tonic) === pc(k.tonic), before = s.chords;
+    S.si = plainKey(S.song, at, k);
     if (sameTonic) changed = s.chords.filter((c, i) => !chordsEqual(c, before[i])).length;
-    s.arrival = null;
-    S.si = clearBridge(S.song, S.si);   // a last pass split off for the bridge merges back
   });
   S.message = changed == null ? t('key.changed', { key: keyLong(k) }) : t('key.refitted', { key: keyLong(k), n: changed });
   renderMain();
@@ -152,7 +157,7 @@ export function transposeSong(k) {
 
 export function setGenre(id) {
   const g = getGenre(id);
-  commit(() => { S.song.genre = g.id; S.song.tempo = g.profile.tempo; }, g.name);
+  commit(() => { S.song.genre = g.id; S.song.tempo = g.profile.tempo; }, genreName(g));
   host.setTempo(S.song.tempo);
 }
 
@@ -168,43 +173,32 @@ function scrollToSel() {
 }
 
 // ---------------------------------------------------------------- modulation
+const modAt = () => entryOf(S.song, S.si);
+
 export function pickModKey(k) {
-  S.modTarget = k;
-  const prev = S.song.sections[S.si - 1];
-  if (!prev) { setSectionKeyCmd(k); return; }
-  const v = voiceSong(S.song);
-  // Paths are computed against the old section as it is without a previous bridge.
-  const base = cloneSong(S.song);
-  const bi = clearBridge(base, S.si);
-  const vb = voiceSong(base);
-  S.modBase = base; S.modBaseSi = bi;
-  S.modPaths = modulationPaths({ from: prev.key, to: k, lastVoicing: vb[bi - 1].last, beats: Math.min(4, prof().beatsPerChord || 4) });
-  S.hoverPath = null;
+  if (!modAt()) { setSectionKeyCmd(k); return; }
+  S.modTarget = k; S.modPick = false;
   renderSide();
+  $('#sidePanel').scrollTop = 0;
 }
+
+const modTarget = () => S.modTarget ?? S.song.sections[modAt()].key;
 
 export function playSeam(i) {
   const p = S.modPaths?.[i];
   if (!p?.available) return;
-  const ev = S.modBase ? seamPreview(S.modBase, S.modBaseSi, S.modTarget, p) : seamPreview(S.song, S.si, S.modTarget, p);
-  playSteps(ev.map(e => ({ notes: e.voicing.notes, beats: Math.min(e.beats, 3) })), S.song.tempo);
+  playSteps(seamPreview(S.song, modAt(), modTarget(), p).map(e => ({ notes: e.voicing.notes, beats: Math.min(e.beats, 3) })), S.song.tempo);
 }
 
 export function applyPath(i) {
-  const p = S.modPaths[i];
-  commit(() => { S.si = applyModulation(S.song, S.si, S.modTarget, p); S.sel = null; S.ghostsOpen = false; }, t('mod.applied', { to: keyName(S.modTarget), path: t('mod.path.' + p.id) }));
-  S.modPaths = null; S.modTarget = null;
-  render();
+  const p = S.modPaths[i], to = modTarget();
+  S.modTarget = null;
+  commit(() => { S.si = applyModulation(S.song, modAt(), to, p); S.sel = null; S.ghostsOpen = false; }, t('mod.applied', { to: keyName(to), path: t('mod.path.' + p.id) }));
 }
 
-export function removeModulation() {
-  const s = sec();
-  if (!s.arrival) return;
-  commit(() => {
-    S.si = clearBridge(S.song, S.si);
-    setSectionKey(s, s.arrival.from, { transposeChords: true });
-    s.arrival = null;
-  });
+export function dropModulation() {
+  S.modTarget = null;
+  commit(() => { S.si = removeModulation(S.song, modAt()); S.sel = null; });
 }
 
 // ---------------------------------------------------------------- files
@@ -217,7 +211,7 @@ export function loadFile(e) {
   const file = e.target.files[0];
   if (!file) return;
   file.text().then(txt => {
-    try { const song = fromJSON(txt); commit(() => { S.song = song; S.si = 0; S.sel = null; }); setColors(storedColors(song)); S.message = t('file.loaded'); render(); }
+    try { const song = fromJSON(txt); commit(() => { S.song = song; S.si = 0; S.sel = null; }, '', { opened: true }); setColors(storedColors(song)); S.message = t('file.loaded'); render(); }
     catch (err) { S.message = t('file.error', { msg: err.message }); render(); }
   });
   e.target.value = '';

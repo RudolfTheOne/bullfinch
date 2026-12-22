@@ -5,13 +5,13 @@ import { atmosphere, phraseColor, colors } from './colors.js';
 import { PHRASE_ICON } from '../engine/phrase.js';
 import { sectionSummary } from './view-model.js';
 import { sectionState, sectionBeats, SECTION_KINDS } from '../engine/song.js';
-import { keyName, allKeys, keysEqual, inKey, tonicChord, keyOn, keyId, modeName, familyOf, MODES, MODE_STEPS } from '../engine/keys.js';
+import { keyName, allKeys, keysEqual, inKey, tonicChord, keyOn, keyId, modeName, familyOf, MODES, MODE_STEPS, effectiveChord } from '../engine/keys.js';
 import { renderKeyMenu } from './key-menu.js';
 import { noteName, midiName, pc, mod } from '../engine/pitch.js';
 import { chordSymbol } from '../engine/chords.js';
 import { GENRE_FAMILIES } from '../engine/genres.js';
-import { keyLift, keyRelation } from '../engine/modulation.js';
-import { sectionName } from './names.js';
+import { bridgeInto, entryOf, keyLift, keyMoods, keyRelation } from '../engine/modulation.js';
+import { familyName, genreName, sectionName } from './names.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = v => Math.round(v * 100);
@@ -57,10 +57,16 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
     let gx = 0;
     const grad = sum.length ? sum.map(p => { const a = (gx / total) * 100; gx += p.beats; return `${atmosphere(p.z)} ${a.toFixed(0)}%, ${atmosphere(p.z)} ${((gx / total) * 100).toFixed(0)}%`; }).join(', ') : '#262d42 0%, #262d42 100%';
     const lift = keyLift(song.sections[0].key, s.key);
+    // Between two cards: how the second one comes in. Not before a last pass split off, which only goes on.
+    const entered = i > 0 && entryOf(song, i) === i, prev = song.sections[i - 1];
+    if (entered) {
+      const same = keysEqual(prev.key, s.key);
+      h += `<button class="sec-join${same ? '' : ' on'}" data-trans="${i}" data-tip="${esc(same ? t('trans.joinTip', { name: secName(s) }) : `${keyLong(prev.key)} → ${keyLong(s.key)} · ${bridgeNames(song, i) || t('trans.straight')}`)}">${same ? '+' : '↗'}</button>`;
+    }
     const col = st ? phraseColor(st.state) : colors().drift;
     h += `<div class="sec-card${i === activeSi ? ' active' : ''}${playingSi === i ? ' playing' : ''}${lift ? ' lifted' : ''}" draggable="true" data-sec="${i}" title="${esc(t('sec.dragTip'))}">
       <div class="sec-top"><span class="sec-name">${esc(secName(s))}${s.repeats > 1 ? ` <em>×${s.repeats}</em>` : ''}</span>
-        ${keysEqual(s.key, song.sections[0].key) ? '' : `<span class="key-chip${lift ? ' mod' : ''}" data-tip="${esc(t('key.section'))}">${esc(keyLong(s.key))}${s.arrival ? ' ↗' : ''}</span>`}
+        ${keysEqual(s.key, song.sections[0].key) ? '' : `<span class="key-chip${lift ? ' mod' : ''}"${entered ? ` data-trans="${i}"` : ''} data-tip="${esc(t('key.section'))}">${esc(keyLong(s.key))}${s.arrival ? ' ↗' : ''}</span>`}
         ${st ? `<span class="state-chip" style="--st:${col}" title="${esc(t('phrase.' + st.state))}">${PHRASE_ICON[st.state]}</span>` : ''}</div>
       <svg viewBox="0 0 ${W} ${H}" class="sec-curve"><line x1="0" y1="${H - 3}" x2="${W}" y2="${H - 3}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3"/>${d ? `<path d="${d}" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.4"/>` : ''}${dots}</svg>
       <div class="sec-bar" style="background:linear-gradient(90deg, ${grad})"></div>
@@ -76,9 +82,9 @@ export function renderSectionMap(song, activeSi, playingSi, clips = null) {
 // ---------------------------------------------------------------- header controls
 export function genreOptions(current) {
   const fam = current.split('.')[0];
-  const famSel = GENRE_FAMILIES.map(f => `<option value="${f.id}"${f.id === fam ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+  const famSel = GENRE_FAMILIES.map(f => `<option value="${f.id}"${f.id === fam ? ' selected' : ''}>${esc(familyName(f))}</option>`).join('');
   const f = GENRE_FAMILIES.find(x => x.id === fam) || GENRE_FAMILIES[0];
-  const subSel = f.subgenres.map(s => `<option value="${s.id}"${s.id === current ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  const subSel = f.subgenres.map(s => `<option value="${s.id}"${s.id === current ? ' selected' : ''}>${esc(genreName(s))}</option>`).join('');
   return { famSel, subSel };
 }
 
@@ -91,7 +97,8 @@ export function renderStageHead(song, si, view, opts = {}) {
   return `<div class="sh-left">
       ${renderKeyMenu(s.key, !!opts.modeMenu)}
       <button class="toggle small check${opts.keyScope === 'song' ? ' on' : ''}" data-keyscope="1" role="checkbox" aria-checked="${opts.keyScope === 'song'}" title="${esc(t('key.transposeTip'))}">${opts.keyScope === 'song' ? '☑' : '☐'} ${esc(t('key.transposeSong'))}</button>
-      <label class="mini">${esc(t('sec.repeats'))} <button data-rep="-1">−</button><b>×${s.repeats}</b><button data-rep="1">+</button></label>
+      <label class="mini reps">${esc(t('sec.repeats'))} <button data-rep="-1">−</button><b>×${s.repeats}</b><button data-rep="1">+</button></label>
+      ${renderEntry(song, si)}
     </div>`;
 }
 
@@ -212,11 +219,39 @@ function tonicDegree(from, k) {
 function dominantKeyOf(k) { return keyOn(pc(k.tonic) + 7, k.mode); }
 /** Sharp side first, then flat side, nearest first: 1, -1, 2, -2 … steps around the circle of fifths. */
 function sideOf(from, k) { const d = mod((pc(k.tonic) - pc(from.tonic)) * 7, 12); return d <= 6 ? d * 2 : (12 - d) * 2 + 1; }
+
+// ---------------------------------------------------------------- how a section comes in
+const bridgeNames = (song, si) => bridgeInto(song, si).map(c => chordSymbol(effectiveChord(c, song.sections[si - 1].key, song.sections[si - 1].texture))).join(' → ');
+
+/** The button by the key of the section: how it comes in after the one before. Nothing for the first section. */
+function renderEntry(song, si) {
+  const at = entryOf(song, si), s = song.sections[at], prev = song.sections[at - 1];
+  if (!prev) return '';
+  const same = keysEqual(prev.key, s.key);
+  const text = same ? t('trans.button') : t('trans.buttonFrom', { key: keyLong(prev.key), how: bridgeNames(song, at) || t('trans.straight') });
+  return `<button class="small trans-btn${same ? '' : ' on'}" data-trans="${at}" data-tip="${esc(t('trans.buttonTip', { name: secName(s), prev: secName(prev) }))}">${esc(text)} ▾</button>`;
+}
+
+const MOOD_ICON = { same: '=', lift: '↑', brighter: '☀', darker: '☾', surprise: '⚡', own: '•' };
+/** The transition window for section si. */
+export function renderTransition(song, si, smooth) {
+  const s = song.sections[si], prev = song.sections[si - 1], same = keysEqual(prev.key, s.key), chords = bridgeNames(song, si);
+  const moods = keyMoods(prev.key), known = moods.some(m => keysEqual(m.key, s.key));
+  if (!known) moods.push({ id: 'own', key: s.key });
+  const row = m => `<button class="trans-row${keysEqual(m.key, s.key) ? ' on' : ''}" data-mood="${m.id}" aria-pressed="${keysEqual(m.key, s.key)}"><i>${MOOD_ICON[m.id]}</i><b>${esc(t('trans.' + m.id))}</b><span>${esc(t('trans.' + m.id + 'Why'))}</span><em>${esc(keyLong(m.key))}</em></button>`;
+  const can = !same && prev.chords.length > 0, on = same ? smooth ?? true : !!chords;
+  return `<div class="trans-title">${esc(secName(prev))} (${esc(keyLong(prev.key))}) → ${esc(secName(s))}</div><b class="trans-ask">${esc(t('trans.ask', { name: secName(s) }))}</b>
+    ${moods.map(row).join('')}
+    <div class="trans-foot"><button class="toggle check${on && prev.chords.length ? ' on' : ''}" data-smooth="1" role="checkbox" aria-checked="${on}"${can ? '' : ' disabled'} data-tip="${esc(t('trans.smoothTip', { prev: secName(prev) }))}">${on && prev.chords.length ? '☑' : '☐'} ${esc(t('trans.smooth'))}${chords ? ` <span>(${esc(chords)})</span>` : ''}</button>
+      <button class="small" data-transmore="1" data-tip="${esc(t('trans.moreTip'))}">${esc(t('trans.more'))}</button><button class="small primary" data-transdone="1" data-tip="${esc(t('trans.doneTip'))}">${esc(t('trans.done'))}</button></div>`;
+}
+
 const PATH_ORDER = ['direct', 'pivot', 'commonTone', 'mixture', 'mediant', 'dominant', 'iiV'];
-export function renderModPanel(song, si, target, paths, hoverPath) {
+/** All keys and all ways into section si. picking: the keys are open although one is chosen. */
+export function renderModPanel(song, si, target, paths, picking) {
   const s = song.sections[si];
   const prev = song.sections[si - 1];
-  let h = `<div class="panel-sub">${esc(t('mod.title', { section: secName(s) }))}${prev ? ` · ${esc(t('mod.from', { key: keyName(prev.key), prev: secName(prev) }))}` : ''}</div>`;
+  let h = `<button class="small mod-back" data-modback="1">‹ ${esc(t('tab.suggest'))}</button><div class="panel-sub">${esc(prev ? `${secName(prev)} (${keyLong(prev.key)}) → ${secName(s)}${target ? ` (${keyLong(target)})` : ''}` : secName(s))}</div>`;
   if (!prev) h += `<p class="hint">${esc(t('mod.first'))}</p>`;
   if (s.arrival) h += `<div class="mod-current">${esc(t('sec.arrival', { path: t('mod.path.' + s.arrival.path) }))} <button data-modremove="1">${esc(t('mod.remove'))}</button></div>`;
   const from = prev ? prev.key : s.key;
@@ -238,22 +273,24 @@ export function renderModPanel(song, si, target, paths, hoverPath) {
     return `<button class="key-btn${sel ? ' on' : ''}${keysEqual(k, s.key) ? ' current' : ''}" data-modkey="${keyId(k)}" data-tip="${esc(keyLong(k))}${rel === 'distant' ? '' : ' · ' + esc(t('mod.rel.' + rel))} · ${esc(t('mod.lift', { n: lift }))}">`
       + `<b>${esc(keyName(k))}</b><span class="rel">${esc(deg)}</span><span class="lift">${'▮'.repeat(lift)}${'▯'.repeat(Math.max(0, 5 - lift))}</span></button>`;
   };
-  h += `<div class="mod-step">${esc(t('mod.pickKey'))}</div>`
+  const chosen = target && paths && prev;
+  if (chosen && !picking) h += `<button class="small" data-modpick="1">${esc(t('mod.changeKey'))}</button>`;
+  else h += `<div class="mod-step">${esc(t('mod.pickKey'))}</div>`
     + `<div class="key-legend"><span class="lift">▮</span> ${esc(t('mod.liftKey', { key: keyLong(from) }))}</div>`
     + `<div class="key-group">${esc(t('mod.grp.related'))}</div><div class="key-grid">${related.map(cell).join('')}</div>`
     + `<div class="key-group">${esc(t('mod.grp.parallel'))}</div><div class="key-grid">${parallel.map(cell).join('')}</div>`
-    + `<div class="key-group">${esc(t('mod.grp.rest'))}</div><div class="key-grid">${rest.map(cell).join('')}`;
-  h += `</div>`;
-  if (target && paths && prev) {
+    + `<div class="key-group">${esc(t('mod.grp.rest'))}</div><div class="key-grid">${rest.map(cell).join('')}</div>`;
+  if (chosen && !picking) {
     h += `<div class="mod-step">${esc(t('mod.pickPath'))}</div><div class="path-cards">`;
     const sorted = [...paths].sort((a, b) => PATH_ORDER.indexOf(a.id) - PATH_ORDER.indexOf(b.id));
+    const inUse = p => keysEqual(target, s.key) && (s.arrival?.path ?? 'direct') === p.id;
     for (const p of sorted) {
       const i = paths.indexOf(p);
-      h += `<div class="path-card${p.available ? '' : ' off'}${hoverPath === i ? ' hover' : ''}" data-path="${i}">
+      h += `<div class="path-card${p.available ? '' : ' off'}${inUse(p) ? ' used' : ''}" data-path="${i}">
         <div class="path-top"><strong>${esc(t('mod.path.' + p.id))}</strong>${p.available ? `<span class="sug-bar"><i style="width:${pct(p.score)}%"></i></span>` : `<span class="badge">${esc(t('mod.unavailable'))}</span>`}</div>
         <div class="path-chords">${p.available ? (p.bridge.length ? p.bridge.map(c => `<span class="chip">${esc(chordSymbol(c))}</span>`).join('<span class="arrow">→</span>') + `<span class="arrow">→</span><span class="chip home">${esc(keyName(target))}</span>` : `<span class="chip home">${esc(keyName(target))}</span>`) : ''}</div>
         <div class="sug-why">${esc(t(p.reason.key, p.reason.params))}</div>
-        ${p.available ? `<div class="path-actions"><button data-pathplay="${i}">${esc(t('mod.preview'))}</button><button class="primary" data-pathapply="${i}">${esc(t('mod.apply'))}</button></div>` : ''}
+        ${p.available ? `<div class="path-actions"><button data-pathplay="${i}">${esc(t('mod.preview'))}</button>${inUse(p) ? `<span class="badge">${esc(t('mod.inUse'))}</span>` : `<button class="primary" data-pathapply="${i}">${esc(t('mod.apply'))}</button>`}</div>` : ''}
       </div>`;
     }
     h += `</div>`;

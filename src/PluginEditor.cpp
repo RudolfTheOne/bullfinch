@@ -138,6 +138,12 @@ juce::WebBrowserComponent::Options BullfinchEditor::makeOptions()
             juce::URL ("https://github.com/RudolfTheOne/bullfinch/releases").launchInDefaultBrowser();
             done ({});
         })
+        .withNativeFunction ("openSupport", [] (const Arguments&, Completion done)
+        {
+            // The website says how to buy the author a coffee, so the way can change without a new plugin.
+            juce::URL ("https://rudolftheone.github.io/bullfinch/#donate").launchInDefaultBrowser();
+            done ({});
+        })
         .withNativeFunction ("dragMidi", [this] (const Arguments& a, Completion done)
         {
             dragMidi (argument (a, 0));

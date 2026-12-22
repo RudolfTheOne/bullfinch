@@ -5,7 +5,7 @@
 import { t } from '../i18n/strings.js';
 import { atmosphere } from './colors.js';
 import { esc } from './panels.js';
-import { $, S, following, host, prof, sec } from './state.js';
+import { $, DEMO, S, following, host, prof, sec } from './state.js';
 import { showBranches } from './view.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
 import { chordSymbol } from '../engine/chords.js';
@@ -252,6 +252,7 @@ export function onKeyboard(state, { render }) {
 }
 
 export function bindKeys({ render }) {
+  if (DEMO) return;   // the website's demo has no MIDI keyboard
   K.open = host.getPref(KEYS_KEY + 'Open') === '1';
   const act = e => {
     const what = e.target.closest('[data-keys]')?.dataset.keys;

@@ -29,6 +29,7 @@
 //   openPatternsFolder()                          plugin only: where those files are kept
 //   checkForUpdates(), installUpdate()            plugin only: each runs only when called from a click
 //   openReleases()                                plugin only: the download page in the browser
+//   openSupport()                                 the website's page on supporting Bullfinch, in the browser
 //   getPref(key), setPref(key, value)             per computer, not per song
 //   onTransport(fn), onStateLoaded(fn)
 //   onUpdate(fn)                                  { stage, version, latest, notes, problem, progress, canInstall },

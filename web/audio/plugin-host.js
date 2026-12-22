@@ -70,6 +70,7 @@ export function createPluginHost() {
     checkForUpdates() { call('checkForUpdates'); },
     installUpdate() { call('installUpdate'); },
     openReleases() { call('openReleases'); },
+    openSupport() { call('openSupport'); },
     getPref, setPref,
     onUpdate(fn) { backend().addEventListener('update', fn); },
     onTransport(fn) { backend().addEventListener('transport', fn); },

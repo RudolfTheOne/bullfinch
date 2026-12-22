@@ -10,8 +10,9 @@ import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/
 import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
 import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace, turnsOnRoot, chromaticLine } from '../web/engine/suggest.js';
-import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge } from '../web/engine/modulation.js';
-import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
+import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge, plainKey, removeModulation, smoothPath, pathsInto, bridgeInto, keyMoods, nextEntry, entryOf } from '../web/engine/modulation.js';
+import { keysEqual } from '../web/engine/keys.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, cloneSong, keepVoicings, pinVoicings, smoothVoicings, roughVoicings, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded, seamFit } from '../web/engine/demo.js';
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
@@ -862,6 +863,68 @@ test('modes: chords from plain major and minor are borrowed, and a passing scale
   assert.deepEqual(chordScale(C('D'), mode('A', 'dorian')), [0, 2, 4, 5, 7, 9, 10]);
 });
 
+test('a modulation is taken back exactly, whatever was tried in between', () => {
+  const plain = song => song.sections.map(s => [keyName(s.key), s.repeats, s.arrival, s.chords.map(c => [chordSymbol(c), c.beats, c.role])]);
+  const into = (song, si, key) => applyModulation(song, si, key, smoothPath(song, si, key));
+  for (const repeats of [1, 3]) {
+    const song = demoSong(), was = plain(song);
+    song.sections[3].repeats = repeats; const kept = plain(song);
+    let si = 4;
+    for (const mood of [...keyMoods(song.sections[3].key), ...keyMoods(song.sections[3].key)].filter(m => m.id !== 'same')) {
+      si = into(song, si, mood.key);
+      assert.ok(keysEqual(song.sections[si].key, mood.key) && bridgeInto(song, si).length, mood.id);
+      assert.equal(song.sections[si].kind, 'chorus');
+      assert.equal(si, repeats > 1 ? 5 : 4);
+    }
+    assert.equal(entryOf(song, si - 1), 3); assert.equal(nextEntry(song, 3), si);
+    assert.equal(removeModulation(song, si), 4);
+    assert.deepEqual(plain(song), kept);
+    if (repeats === 1) assert.deepEqual(kept, was);
+  }
+  // A section that had a key of its own gets that one back, not the key of the section before.
+  const own = demoSong(); plainKey(own, 4, K('C')); const before = plain(own);
+  into(own, 4, K('Fm')); removeModulation(own, 4);
+  assert.deepEqual(plain(own), before);
+  // A chord changed since then stays, in the old key; a length changed since then stays too.
+  const edited = demoSong(); into(edited, 4, K('Bm'));
+  edited.sections[4].chords[1].beats = 2; removeModulation(edited, 4);
+  assert.deepEqual(edited.sections[4].chords.map(c => chordSymbol(c)), demoSong().sections[4].chords.map(c => chordSymbol(c)));
+  assert.equal(edited.sections[4].chords[1].beats, 2);
+  assert.deepEqual(plain(fromJSON(toJSON(own))), plain(own));
+});
+
+test('the way out of a section follows its new key', () => {
+  const iiV = song => pathsInto(song, 5, K('C')).find(p => p.id === 'iiV');
+  const song = demoSong();
+  applyModulation(song, 5, K('C'), iiV(song));   // chorus → bridge
+  applyModulation(song, 4, K('Bm'), smoothPath(song, 4, K('Bm')));   // pre-chorus → chorus
+  const out = bridgeInto(song, 5);
+  assert.ok(out.length && keysEqual(song.sections[5].key, K('C')));
+  const again = demoSong();
+  applyModulation(again, 4, K('Bm'), smoothPath(again, 4, K('Bm')));
+  applyModulation(again, 5, K('C'), iiV(again));
+  assert.deepEqual(song.sections[4].chords.map(c => chordSymbol(c)), again.sections[4].chords.map(c => chordSymbol(c)));
+  plainKey(song, 4, K('C'));
+  assert.ok(!bridgeInto(song, 5).length && !song.sections[5].arrival, 'the same key needs no way there');
+  // Nothing to put a bridge into.
+  const empty = demoSong(); empty.sections[3].chords = [];
+  assert.equal(smoothPath(empty, 4, K('Bm')), null);
+  applyModulation(empty, 4, K('Bm'), { id: 'direct', bridge: [] });
+  assert.equal(empty.sections[3].chords.length, 0);
+  // Moving the whole song and taking the modulation back gives the moved song.
+  const moved = demoSong(), plainMoved = demoSong();
+  applyModulation(moved, 4, K('Bm'), smoothPath(moved, 4, K('Bm')));
+  transposeSections(moved, K('Am'), K('Cm')); transposeSections(plainMoved, K('Am'), K('Cm'));
+  removeModulation(moved, 4);
+  assert.deepEqual(moved.sections.map(s => s.chords.map(c => chordSymbol(c))), plainMoved.sections.map(s => s.chords.map(c => chordSymbol(c))));
+});
+
+test('what the transition window offers', () => {
+  const names = from => keyMoods(K(from)).map(m => m.id + ' ' + keyName(m.key));
+  assert.deepEqual(names('Am'), ['same Am', 'lift Bm', 'brighter A', 'surprise Fm']);
+  assert.deepEqual(names('C'), ['same C', 'lift D', 'darker Cm', 'surprise A♭']);
+});
+
 test('modes: saved, read, transposed and modulated like any other key', () => {
   const song = demoSong();
   song.sections.forEach(s => { s.key = mode('A', 'dorian'); });
@@ -1073,6 +1136,80 @@ test('a chord from the keyboard goes into the song sounding as it was played', (
   assert.equal(writtenChord(sectionKeys(section, {})[5].variants[1].chord, section).tex, 0, 'Simple keeps its own texture');
 });
 
+/** A change of the song as the interface makes it (commit in web/ui/edits.js). */
+function edit(song, change) {
+  pinVoicings(song);
+  const before = cloneSong(song);
+  change();
+  keepVoicings(song, before);
+}
+const songNotes = song => voiceSong(song).map(s => s.body.map(v => v.notes));
+
+test('adding or changing a chord leaves the notes of the chords before it alone', () => {
+  for (const tex of [0, 1, 2]) for (const last of ['Eb', 'D', 'Gm', 'Cm', 'F', 'Bb']) {
+    const song = emptySong('pop.modern', K('Gm')), s = song.sections[0];
+    s.texture = tex;
+    edit(song, () => s.chords.push(C('Gm')));
+    edit(song, () => s.chords.push(C('Dsus4')));
+    const before = songNotes(song)[0];
+    edit(song, () => s.chords.push(C(last)));
+    assert.deepEqual(songNotes(song)[0].slice(0, 2), before, last);
+  }
+  for (const k of [0, 3, 7]) {
+    const song = demoSong(), was = songNotes(song);
+    edit(song, () => replaceChord(song.sections[2], 'body', k, C('Bb')));
+    const now = songNotes(song);
+    assert.deepEqual(now[2].slice(0, k), was[2].slice(0, k), 'before chord ' + k);
+    assert.deepEqual(now.filter((_, i) => i !== 2), was.filter((_, i) => i !== 2), 'other sections');
+  }
+});
+
+test('smoothing the voices: a section put together chord by chord sounds as if voiced at once', () => {
+  let rough = 0;
+  for (const tex of [0, 1, 2]) {
+    const whole = demoSong(), built = cloneSong(whole), s = built.sections[4], chords = s.chords;
+    whole.sections[4].texture = s.texture = tex; s.chords = [];
+    for (const c of chords) edit(built, () => s.chords.push(c));
+    const others = songNotes(built).filter((_, i) => i !== 4);
+    rough += roughVoicings(built, 4);
+    smoothVoicings(built, 4);
+    assert.deepEqual(songNotes(built)[4], songNotes(whole)[4]);
+    assert.deepEqual(songNotes(built).filter((_, i) => i !== 4), others, 'the other sections keep their notes');
+    assert.equal(roughVoicings(built, 4), 0, 'nothing left to smooth');
+  }
+  assert.ok(rough > 0);
+});
+
+test('voicings kept with the chords: when they count, and through a file', () => {
+  const song = demoSong(), joint = songNotes(song);
+  const bare = song.sections[1].chords.map(c => { const e = effectiveChord(c, song.sections[1].key, 1); return { chord: e, tex: e.texLevel }; });
+  const reg = getGenre(song.genre).profile.register;
+  assert.deepEqual(joint[1], voiceSequence(bare, { prev: voiceSong(song)[0].last, ...reg }).map(v => v.notes), 'without them the section is voiced together');
+  pinVoicings(song);
+  assert.deepEqual(songNotes(song), joint, 'pinning changes nothing');
+  // Another length keeps the notes; another texture or key voices the whole section anew.
+  edit(song, () => { song.sections[1].chords[0].beats = 2; });
+  assert.deepEqual(songNotes(song), joint);
+  for (const change of [s => { s.texture = 2; }, s => setSectionKey(s, K('Cm'))]) {
+    const changed = cloneSong(song), fresh = cloneSong(song);
+    edit(changed, () => change(changed.sections[1]));
+    fresh.sections[1].chords.forEach(c => { delete c.voicing; });
+    change(fresh.sections[1]);
+    fresh.sections[1].chords.forEach(c => { delete c.voicing; });
+    assert.deepEqual(songNotes(changed)[1], songNotes(fresh)[1]);
+  }
+  // A chord added by hand is led from what is there, so its notes differ from a fresh start: the file keeps them.
+  edit(song, () => { song.sections[1].chords.push(C('Bb')); });
+  assert.deepEqual(songNotes(fromJSON(toJSON(song))), songNotes(song));
+  const old = JSON.parse(toJSON(demoSong()));
+  assert.ok(old.sections.every(s => s.chords.every(c => !c.voicing)));
+  assert.deepEqual(songNotes(fromJSON(old)), joint, 'a file from before');
+  for (const voicing of [{ bass: 40, up: [60, 55], sig: 'x' }, { bass: 40, up: [], sig: 'x' }, { bass: -1, up: [60], sig: 'x' }, { bass: 40, up: [60.5], sig: 'x' }, { bass: 40, up: [60] }, 'x']) {
+    old.sections[0].chords[0].voicing = voicing;
+    assert.equal(fromJSON(old).sections[0].chords[0].voicing, undefined, JSON.stringify(voicing));
+  }
+});
+
 test('a chord sounds on the keyboard exactly as the song plays it once it is put in', () => {
   const notesAt = (song, si, idx) => {
     const ev = timeline(song).events.find(e => e.si === si && e.idx === idx);
@@ -1084,20 +1221,20 @@ test('a chord sounds on the keyboard exactly as the song plays it once it is put
     const reg = getGenre(song.genre).profile.register;
     picks.forEach((p, i) => {
       const heard = compileKeyboard(song, reg).sections[0].left[p][0];
-      s.chords.push(writtenChord(sectionKeys(s, reg)[p].variants[0].chord, s));
+      edit(song, () => s.chords.push(writtenChord(sectionKeys(s, reg)[p].variants[0].chord, s)));
       assert.deepEqual(notesAt(song, 0, i), heard, `${key}: chord ${i + 1} at the end`);
     });
   }
   // In the middle of a section: after the selected chord, and in its place (a modifier from the right hand too).
   const song = demoSong(), reg = getGenre(song.genre).profile.register, s = song.sections[1];
   const after = compileKeyboard(song, reg, {}, { around: { si: 1, at: 3, replace: false } }).sections[1].left[2][2];
-  s.chords.splice(3, 0, writtenChord(sectionKeys(s, reg)[2].variants[2].chord, s));
+  edit(song, () => s.chords.splice(3, 0, writtenChord(sectionKeys(s, reg)[2].variants[2].chord, s)));
   assert.deepEqual(notesAt(song, 1, 3), after, 'inserted after the selection');
   const selected = compileKeyboard(song, reg, {}, { selected: { si: 1, idx: 5 } }).target;
   assert.deepEqual(selected[0], voiceSong(song)[1].body[5].notes, 'Base of the selected chord is the song itself');
   const replaced = selected[4];
   const played = applyModifier(s.chords[5], 'flip', s.key, s.chords[5].tex ?? s.texture);
-  s.chords[5] = writtenChord(played, s);
+  edit(song, () => { s.chords[5] = writtenChord(played, s); });
   assert.deepEqual(notesAt(song, 1, 5), replaced, 'Darker/Brighter in place of the selected chord');
 });
 

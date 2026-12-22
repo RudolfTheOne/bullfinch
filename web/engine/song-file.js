@@ -23,11 +23,18 @@ function readKey(k) {
   if (!isObject(k) || !MODES.includes(k.mode)) bad('a key is not valid');
   return { tonic: readNote(k.tonic), mode: k.mode };
 }
+/** The notes a chord was given: a bass and up to eight rising notes above it. Without them the chord is voiced anew. */
+function readVoicing(v) {
+  if (!isObject(v) || !Array.isArray(v.up) || !v.up.length || v.up.length > 8 || typeof v.sig !== 'string') return null;
+  const notes = [v.bass, ...v.up];
+  return notes.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 127 && (!i || n > notes[i - 1])) ? { bass: v.bass, up: [...v.up], sig: text(v.sig) } : null;
+}
 function readChord(c) {
   if (!isObject(c) || !Object.hasOwn(QUALITIES, c.q)) bad('a chord is not valid');
+  const voicing = readVoicing(c.voicing);
   return { id: word(c.id) ?? newChordId(), root: readNote(c.root), q: c.q, bass: c.bass ? readNote(c.bass) : null,
     beats: Math.round(within(c.beats, 1, 16, 4)), tex: [0, 1, 2].includes(c.tex) ? c.tex : null,
-    ...(word(c.pattern) && { pattern: c.pattern }), ...(c.role === 'bridge' && { role: 'bridge', path: word(c.path) }) };
+    ...(word(c.pattern) && { pattern: c.pattern }), ...(c.role === 'bridge' && { role: 'bridge', path: word(c.path) }), ...(voicing && { voicing }) };
 }
 function readChords(list) {
   if (!Array.isArray(list) || list.length > MOST_CHORDS) bad('the chords of a section are not valid');
@@ -38,7 +45,8 @@ function readSection(s, index) {
   return { id: word(s.id) ?? 's' + index, kind: KINDS.includes(s.kind) ? s.kind : 'verse', name: text(s.name), key: readKey(s.key),
     repeats: Math.round(within(s.repeats, 1, 4, 1)), texture: [0, 1, 2].includes(s.texture) ? s.texture : 1,
     pattern: word(s.pattern), swing: Number.isFinite(s.swing) ? within(s.swing, 0, 1) : null, chords: readChords(s.chords),
-    arrival: isObject(s.arrival) && word(s.arrival.path) ? { path: s.arrival.path, from: readKey(s.arrival.from) } : null,
+    arrival: isObject(s.arrival) && word(s.arrival.path) ? { path: s.arrival.path, from: readKey(s.arrival.from),
+      ...(isObject(s.arrival.original) && { original: { key: readKey(s.arrival.original.key), chords: readChords(s.arrival.original.chords) } }) } : null,
     ...(word(s.splitFrom) && { splitFrom: s.splitFrom }), ...(Array.isArray(s.bridgeReplaced) && { bridgeReplaced: readChords(s.bridgeReplaced) }) };
 }
 

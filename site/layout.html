@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="{{t.siteUrl}}img/app.png">
+  <meta name="theme-color" content="#141311">
+  {{alternates}}
+  <link rel="icon" href="{{base}}img/icon.png">
+  <link rel="stylesheet" href="{{base}}site.css">
+  <script type="module" src="{{base}}site.js"></script>
+</head>
+<body class="{{pageClass}}">
+  <header class="top">
+    <a class="brand" href="index.html"><img src="{{base}}img/icon.png" alt="" width="28" height="28"><span>Bullfinch</span></a>
+    <nav class="links">{{nav}}</nav>
+    <span class="lang">{{switcher}}</span>
+    <a class="gh" href="https://github.com/RudolfTheOne/bullfinch">GitHub</a>
+  </header>
+  <main>
+{{content}}
+  </main>
+  <footer class="foot">
+    <p>{{t.footer}}</p>
+    <p><a href="https://github.com/RudolfTheOne/bullfinch">GitHub</a> · <a href="changelog.html">{{t.titles.changelog}}</a> · <a href="https://github.com/RudolfTheOne/bullfinch/issues">{{t.issues}}</a> · <a href="index.html#donate">{{t.donate}}</a></p>
+  </footer>
+</body>
+</html>

@@ -167,6 +167,7 @@ export function createWebHost() {
     init: async () => ({ state: getPref('song'), playback: null }),
     audition, auditionNotes, stopAudition, play, stop, setTempo, saveFile, getPref, setPref, context,
     saveState(json) { setPref('song', json); },
+    openSupport() { window.open('https://rudolftheone.github.io/bullfinch/#donate', '_blank', 'noopener'); },
     setPlayback(p) { section = p.section ?? 0; },
     setKeyboard(map) {
       if (assist() && map.mode !== 'assist') chords.allOff();

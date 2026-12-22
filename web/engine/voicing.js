@@ -1,5 +1,5 @@
 // Voice leading: concrete notes for every chord, chosen jointly for the whole sequence (Viterbi), so
-// the result is a line and not a list of separate chords.
+// the result is a line and not a list of separate chords. Chords can be pinned to the notes they have.
 //
 // - Upper voices are matched optimally between neighbours, also when the voice count differs
 //   (C → Am9): sorted voices are aligned monotonically, every voice of A goes somewhere and
@@ -105,6 +105,15 @@ function staticCost(up, bass, tex, center) {
   if (g0 > 24) c += 1.2;
   const top = up.length > 1 ? up[up.length - 1] - up[up.length - 2] : 3;
   if (top === 1) c += 3;
+  if (tex >= 2) {
+    // Ethereal chords have five voices, and with ninths among them they easily rub. A second between the two top
+    // voices rubs where the ear listens most (A and B on top of Am9); three notes within a major third (C D E in
+    // the middle of Cmaj9) sound like a cluster, not a chord; a minor ninth just above the bass (E and F in
+    // E7♭9) is the harshest rub there is.
+    if (top === 2) c += 1.2;
+    for (let i = 0; i + 2 < up.length; i++) if (up[i + 2] - up[i] <= 4 && up[i] < 72) c += 2.5;
+    if (up.some(u => u - bass === 13)) c += 4;
+  }
   // A minor second between inner voices in the middle register sounds like a cluster, not a colour.
   for (let i = 0; i + 1 < up.length - 1; i++) if (up[i + 1] - up[i] === 1 && up[i] < 67) c += 1.4;
   for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) if (up[j] - up[i] === 13) c += 1.5;
@@ -211,13 +220,14 @@ function describe(state, prev) {
 function asState(v) { return v ? { bass: v.bass, up: v.upper || v.up } : null; }
 
 /**
- * Voice a sequence of effective chords: items = [{ chord, tex }].
+ * Voice a sequence of effective chords: items = [{ chord, tex, pin }]; pin = { bass, up }
+ * holds a chord to the notes it already has, and the others are led to and from it.
  * opts: { prev: voicing before the first chord, next: fixed voicing after the last, center, bassCenter }.
  */
 export function voiceSequence(items, opts = {}) {
   if (!items.length) return [];
   const prev = asState(opts.prev), next = asState(opts.next);
-  const layers = items.map(it => candidates(it.chord, { tex: it.tex ?? 1, center: opts.center ?? VOICING_DEFAULTS.center, bassCenter: opts.bassCenter ?? VOICING_DEFAULTS.bassCenter }));
+  const layers = items.map(it => it.pin ? [{ bass: it.pin.bass, up: it.pin.up, cost: 0 }] : candidates(it.chord, { tex: it.tex ?? 1, center: opts.center ?? VOICING_DEFAULTS.center, bassCenter: opts.bassCenter ?? VOICING_DEFAULTS.bassCenter }));
   const cost = [], back = [];
   cost[0] = layers[0].map(s => s.cost + (prev ? transitionCost(prev, s) : 0));
   back[0] = layers[0].map(() => -1);
@@ -241,57 +251,36 @@ export function voiceSequence(items, opts = {}) {
 }
 
 /**
- * How voiceSequence would voice one more chord at position `at` of a sequence, or in place of the chord there with
- * replace. The cost of reaching each voicing before the place and of going on after it are worked out once, so
- * trying many chords there is cheap. opts: { replace, prev, center, bassCenter } as for voiceSequence.
- * Returns (chord, tex) => voicing.
+ * How a chord put before the chords `after` would be voiced together with them, coming from opts.prev. The cost of
+ * going on after it is worked out once, so trying many chords there is cheap. opts: { prev, center, bassCenter } as
+ * for voiceSequence. Returns (chord, tex) => voicing.
  */
-export function voicingInSlot(items, at, opts = {}) {
+export function voicingInSlot(after, opts = {}) {
   const center = opts.center ?? VOICING_DEFAULTS.center, bassCenter = opts.bassCenter ?? VOICING_DEFAULTS.bassCenter;
   const prev = asState(opts.prev);
   const layer = (chord, tex) => candidates(chord, { tex: tex ?? 1, center, bassCenter });
-  const before = items.slice(0, at), after = items.slice(opts.replace ? at + 1 : at);
-  // A move never costs less than every held note's reward, so a voicing already reached at a higher cost than the
-  // best way found so far plus that reward cannot win: the layers are kept sorted by cost and the search stops there.
-  const reward = (a, b) => VL_WEIGHTS.held * Math.min(a.up.length, b.up.length);
-  const sorted = (L, costs) => L.map((s, i) => ({ s, c: costs[i] })).sort((x, y) => x.c - y.c);
-  const reach = (from, s) => {
-    if (!from) return prev ? transitionCost(prev, s) : 0;
-    let best = Infinity;
-    for (const { s: a, c } of from) {
-      if (c - reward(a, s) >= best) break;
-      const total = c + pairCost(a, s);
-      if (total < best) best = total;
-    }
-    return best;
-  };
+  // A move never costs less than every held note's reward, so a voicing whose way on costs more than the best found
+  // so far plus that reward cannot win: the layers are kept sorted by cost and the search stops there.
   const onward = (to, s) => {
     if (!to) return 0;
     let best = Infinity;
     for (const { s: b, c } of to) {
-      if (c - reward(s, b) >= best) break;
+      if (c - VL_WEIGHTS.held * Math.min(s.up.length, b.up.length) >= best) break;
       const total = pairCost(s, b) + c;
       if (total < best) best = total;
     }
     return best;
   };
-  let from = null;
-  for (const it of before) {
-    const L = layer(it.chord, it.tex);
-    from = sorted(L, L.map(s => s.cost + reach(from, s)));
-  }
   let to = null;
-  for (let i = after.length - 1; i >= 0; i--) {
-    const L = layer(after[i].chord, after[i].tex);
-    to = sorted(L, L.map(s => s.cost + onward(to, s)));
-  }
+  for (let i = after.length - 1; i >= 0; i--)
+    to = layer(after[i].chord, after[i].tex).map(s => ({ s, c: s.cost + onward(to, s) })).sort((x, y) => x.c - y.c);
   return (chord, tex) => {
     let best = null, bestCost = Infinity;
     for (const s of layer(chord, tex)) {
-      const c = reach(from, s) + s.cost + onward(to, s);
+      const c = (prev ? transitionCost(prev, s) : 0) + s.cost + onward(to, s);
       if (c < bestCost) { bestCost = c; best = s; }
     }
-    return best ? describe(best, null) : null;
+    return best ? describe(best, prev) : null;
   };
 }
 

@@ -1,6 +1,7 @@
 // The view of playing patterns.
 
 import { t } from '../i18n/strings.js';
+import { patternName } from './names.js';
 import { renderPatternColumns } from './patterns.js';
 import { getPattern } from '../engine/patterns.js';
 import { commit } from './edits.js';
@@ -84,7 +85,7 @@ export function bindPatterns() {
     else if (pattern) commit(() => { patternTarget().pattern = pattern; });
     else if (hit('patternall')) {
       const { pattern: id, swing: amount } = sec();
-      commit(() => { for (const s of S.song.sections) { s.pattern = id; s.swing = amount; } }, t('pat.usedAll', { name: getPattern(id).name }));
+      commit(() => { for (const s of S.song.sections) { s.pattern = id; s.swing = amount; } }, t('pat.usedAll', { name: patternName(getPattern(id)) }));
     }
   });
   pats.addEventListener('keydown', e => {

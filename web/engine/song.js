@@ -2,14 +2,16 @@
 //
 // Song    { format, version, title, tempo, genre, sections: [Section] }  — sections in play order
 // Section { id, kind, name, key, repeats, texture, pattern, swing, chords: [Chord], arrival }
-//           repeats = the same chords played N times; arrival = the modulation that leads in;
+//           repeats = the same chords played N times; arrival = the modulation that leads in
+//           ({ path, from, original: the section's key and chords before it });
 //           pattern = id from patterns.js (null = held chords), swing = 0..1
 //           (null = what the pattern asks for).
 // Chord   { id, root, q, bass, beats, tex, pattern }  — beats in quarter notes; tex and pattern are the
-//           chord's own, null or missing = as the section.
+//           chord's own, null or missing = as the section. voicing = { bass, up, sig }: the notes the chord
+//           has been given, see keepVoicings; missing = not voiced yet.
 
-import { makeChord, chordSymbol } from './chords.js';
-import { makeKey, keyOn, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
+import { makeChord, chordSymbol, chordsEqual } from './chords.js';
+import { makeKey, keyId, keyOn, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
 import { parseNote, sameNote, interval, transpose, pc } from './pitch.js';
 import { voiceSequence } from './voicing.js';
 import { phraseState } from './phrase.js';
@@ -80,23 +82,24 @@ export function eff(chord, section) { return effectiveChord(chord, section.key, 
 
 // ------------------------------------------------------------------ voicing the whole song
 const voiceCache = new Map();
-function cacheKey(section, prev, prof) {
-  return JSON.stringify([section.key, section.texture, section.chords.map(c => [c.root, c.q, c.bass, c.tex]),
-    prev && [prev.bass, prev.upper], prof.register]);
-}
+/** What the notes of a chord depend on. A pinned voicing with another signature no longer counts. */
+const signature = (e, key, register) => [chordSymbol(e), e.texLevel, keyId(key), register.center, register.bassCenter].join('|');
 
-/** Voicings per section: { body: [v], last: v }. Continuous across sections. */
+/** Voicings per section: { body: [v], last: v }. Continuous across sections; pinned chords keep their notes. */
 export function voiceSong(song) {
   const prof = genreProfile(song);
   const out = [];
   let prev = null;
   for (const s of song.sections) {
-    const k = cacheKey(s, prev, prof);
+    const items = s.chords.map(c => {
+      const e = eff(c, s), sig = signature(e, s.key, prof.register);
+      return { chord: e, tex: e.texLevel, sig, pin: c.voicing?.sig === sig ? c.voicing : null };
+    });
+    const k = JSON.stringify([items.map(it => [it.sig, it.pin && [it.pin.bass, it.pin.up]]), prev && [prev.bass, prev.upper]]);
     let res = voiceCache.get(k);
     if (!res) {
-      const items = list => list.map(c => { const e = eff(c, s); return { chord: e, tex: e.texLevel }; });
       const opts = { center: prof.register.center, bassCenter: prof.register.bassCenter };
-      const body = voiceSequence(items(s.chords), { ...opts, prev });
+      const body = voiceSequence(items, { ...opts, prev });
       res = { body, last: body[body.length - 1] || prev };
       voiceCache.set(k, res);
       if (voiceCache.size > 300) voiceCache.delete(voiceCache.keys().next().value);
@@ -105,6 +108,46 @@ export function voiceSong(song) {
     prev = res.last;
   }
   return out;
+}
+
+/** Pins every chord to the notes it has now. */
+export function pinVoicings(song) {
+  const voiced = voiceSong(song), register = genreProfile(song).register;
+  song.sections.forEach((s, si) => s.chords.forEach((c, i) => {
+    const v = voiced[si].body[i];
+    c.voicing = { bass: v.bass, up: [...v.upper], sig: signature(eff(c, s), s.key, register) };
+  }));
+}
+
+/**
+ * After an edit: in every section the chords before the first changed one keep the notes they had in `before` (the
+ * song as it was, pinned), and those from it to the end of the section are voiced anew, together. A new section is
+ * voiced as a whole. Lengths and playing patterns do not change notes.
+ */
+export function keepVoicings(song, before) {
+  const byId = new Map(before.sections.map(s => [s.id, s]));
+  for (const s of song.sections) {
+    const was = byId.get(s.id) ?? byId.get(s.splitFrom);
+    const same = (a, b) => chordsEqual(a, b) && (a.tex ?? null) === (b.tex ?? null);
+    let kept = 0;
+    if (was && keysEqual(was.key, s.key) && was.texture === s.texture)
+      while (kept < s.chords.length && same(s.chords[kept], was.chords[kept])) kept++;
+    s.chords.forEach((c, i) => { if (i < kept) c.voicing = was.chords[i].voicing; else delete c.voicing; });
+  }
+  pinVoicings(song);
+}
+
+/** Voices the whole section anew, together, whatever notes its chords have. The other sections keep theirs. */
+export function smoothVoicings(song, si) {
+  pinVoicings(song);
+  for (const c of song.sections[si].chords) delete c.voicing;
+  pinVoicings(song);
+}
+/** How many chords of the section smoothVoicings would change. */
+export function roughVoicings(song, si) {
+  const smooth = cloneSong(song), now = voiceSong(song)[si].body;
+  smoothVoicings(smooth, si);
+  return voiceSong(smooth)[si].body.filter((v, i) => String(v.notes) !== String(now[i].notes)).length;
 }
 
 export function voicingAt(voiced, si, part, idx) {
@@ -212,7 +255,13 @@ export function transposeSections(song, from, to) {
   const { steps, semis } = interval(from.tonic, to.tonic);
   for (const s of song.sections) {
     const mode = s.key.mode === from.mode ? to.mode : s.key.mode, tonic = transpose(s.key.tonic, steps, semis);
-    setSectionKey(s, keyOn(pc(tonic), mode));
+    const key = keyOn(pc(tonic), mode), was = s.arrival?.original;
+    // What a bridge or a modulation has put aside moves along, to fit when it comes back.
+    if (s.bridgeReplaced) { const aside = { key: s.key, chords: s.bridgeReplaced }; setSectionKey(aside, key); s.bridgeReplaced = aside.chords; }
+    const moved = k => keyOn(pc(transpose(k.tonic, steps, semis)), k.mode === from.mode ? to.mode : k.mode);
+    if (was) setSectionKey(was, moved(was.key));
+    if (s.arrival) s.arrival.from = moved(s.arrival.from);
+    setSectionKey(s, key);
   }
 }
 

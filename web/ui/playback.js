@@ -24,9 +24,9 @@ export function onTransport(tr) {
     S.playing = { part: e.part, idx: e.idx, pass: e.pass };
     S.playBeat = beatInPass(S.song, e) + tr.beat - e.startBeat;
   } else { S.playing = null; S.playBeat = null; }
-  // While something is being edited, redrawing on every tick would fight with the pointer.
+  // Between two chords only the playhead moves, so it runs smoothly also while a chord is selected.
   if (turned) render();
-  else if (!S.pointerBusy && (stepChanged || !editing)) renderLive(stepChanged);
+  else if (!S.pointerBusy) renderLive(stepChanged);
 }
 
 export function playSection() {

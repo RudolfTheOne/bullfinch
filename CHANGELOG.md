@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- Changing key between sections is one question now: how should the section come in? **Same key**, **Lift**,
+  **Brighten** or **Darken**, or **Surprise**. One click sets it, puts in chords that lead there and plays it. It opens
+  from **↗ Change key** by the section's key, from the stage and from between two cards of the song map; **More…** has
+  every key and the seven ways. The Modulate tab is gone.
+- Removing a modulation gives a section back exactly the key and chords it had; it used to get the key of the section
+  before. The way out of a section follows when its own key changes.
+- Adding or changing a chord no longer changes the notes of the chords before it. They keep the notes they have, also
+  in the saved song; the chords from the changed one to the end of the section are voiced together.
+- **Smooth the voices**, above the piano roll, chooses the notes of the whole section again, together. Useful once a
+  section has been put together chord by chord; the chords stay the same.
+- Playing along with the DAW, the playhead runs smoothly also while a chord is selected or suggestions are open. It
+  used to jump from chord to chord then, for example after deleting a chord.
+- The **ethereal** texture voices its chords more cleanly: no cluster of three close notes in the middle, no second
+  between the two top notes, and no minor ninth just above the bass. Simple and warm sound as before.
+- **▶ Loop section** and **▶ Song from here** keep their width when they turn into **■ Stop**, so the buttons next
+  to them no longer jump.
+- In a section that loops back to its start, **↻ back to bar 1** runs below the bar numbers instead of across them.
+- Ready for translations: every word on screen comes from one file per language, and the names of styles,
+  patterns and themes can be translated too. A language menu appears under **More** once there is a second
+  language. Numbers take the right form in languages with more than two (1 takt, 2 takty, 5 taktów).
+- **More → ☕ Buy the author a coffee** opens the place on the website where you can.
+
 ## 0.3.3
 
 - With a chord selected, a chord played on the MIDI keyboard stands in its place on the stage, so you see and hear it

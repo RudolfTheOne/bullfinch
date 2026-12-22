@@ -211,6 +211,7 @@ export function phraseFactor(position, { t, tonic, an, nextE }) {
  * Score candidates in context.
  * ctx = { key, profile, sectionTex, prev, prevVoicing, next, nextVoicing, nextKey, prev2, position, voicings }
  * prev / next / prev2 are written chords (or null); prev2 is the chord before prev (ping-pong check);
+ * slot voices a candidate as the song will once it is there (see slotIn), without it it is led between the neighbours;
  * voicings are the last few up to prev (for a chromatic line);
  * position places the candidate in the section (see phraseFactor). Returns sorted [{ chord, eff, voicing, score, reason, tag, ... }].
  */
@@ -247,7 +248,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     const sym = chordSymbol(e);
     if (seen.has(sym)) continue;
     seen.add(sym);
-    const v = voiceBetween(e, e.texLevel, ctx.prevVoicing, ctx.nextVoicing, reg);
+    const v = ctx.slot ? ctx.slot(e, e.texLevel) : voiceBetween(e, e.texLevel, ctx.prevVoicing, ctx.nextVoicing, reg);
     const t = tension(e, key);
     const turn = !!ctx.prev && turnsOnRoot(ctx.prev, cand, key);
     const { prior, an } = genrePrior(cand, e, key, profile, ctx.prev, turn);

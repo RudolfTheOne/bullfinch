@@ -3,7 +3,7 @@
 import { t } from '../i18n/strings.js';
 import { bindKeyMenu } from './key-menu.js';
 import { partList, voiceSong } from '../engine/song.js';
-import { acceptPlayed, applyGhost, chordKey, closeGhosts, dropPlayed, deleteSelected, markHover, openAppend, selectChord, setEdMode, setLength, setSectionKeyCmd, switchSection, transposeSong } from './commands.js';
+import { acceptPlayed, applyGhost, chordKey, closeGhosts, dropPlayed, deleteSelected, markHover, openAppend, selectChord, setEdMode, setLength, setSectionKeyCmd, smoothSection, switchSection, transposeSong } from './commands.js';
 import { commit } from './edits.js';
 import { cancelHover, hearOnce, hoverAudition, hoverChord, leaveHover, playSteps } from './listening.js';
 import { K } from './keys.js';
@@ -36,6 +36,8 @@ export function bindStage() {
     if (!K.pending || e.target.closest?.('[data-act="keep"], #chordPop, #sidePanel, #keysBar, #keysPill')) return;
     if (dropPlayed({ redraw: false })) setTimeout(() => { drawStage(); placeChordPop(findNode(S.viewModel, S.sel)); markHover(); }, 0);
   }, true);
+
+  $('#rollHead').addEventListener('click', e => { if (e.target.closest('[data-smoothvoices]')) smoothSection(); });
 
   // Stage.
   const stage = $('#stage');

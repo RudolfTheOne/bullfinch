@@ -1,9 +1,10 @@
 // Starts the window: buttons of the header, keys, and what the host sends.
 
-import { t } from '../i18n/strings.js';
+import { LANGUAGES, language, pickLanguage, setLanguage, t } from '../i18n/strings.js';
+import { genreName } from './names.js';
 import { setColors } from './colors.js';
 import { renderUpdate } from './panels.js';
-import { DEFAULT_THEME } from './theme.js';
+import { DEFAULT_THEME, themeId } from './theme.js';
 import { installTooltips } from './tooltip.js';
 import { genreDemo } from '../engine/demo.js';
 import { GENRE_FAMILIES, getGenre } from '../engine/genres.js';
@@ -20,7 +21,8 @@ import { onTransport, playSection, playSongFromHere, stopIfPlaying, stopPlay } f
 import { bindSidePanel } from './side-events.js';
 import { bindStageDrag } from './stage-drag.js';
 import { bindStage } from './stage-events.js';
-import { $, HOVER_KEY, LIKED_KEY, MAP_KEY, S, SIDE_KEY, THEME_KEY, host, redo, sec, undo } from './state.js';
+import { $, DEMO, HOVER_KEY, LANG_KEY, LIKED_KEY, MAP_KEY, S, SIDE_KEY, THEME_KEY, host, redo, sec, undo, editionSong } from './state.js';
+import { bindTransition } from './transition.js';
 import { render, renderMain, renderSamplerView, renderSide } from './view.js';
 
 function bind() {
@@ -47,7 +49,7 @@ function bind() {
   $('#demoBtn').addEventListener('click', () => {
     stopIfPlaying();
     const genre = S.song.genre;
-    commit(() => { S.song = genreDemo(genre); S.si = 1; S.sel = null; S.ghostsOpen = false; }, t('file.demoMsg', { genre: getGenre(genre).name }));
+    commit(() => { S.song = editionSong(genreDemo(genre)); S.si = DEMO ? 0 : 1; S.sel = null; S.ghostsOpen = false; }, t('file.demoMsg', { genre: genreName(getGenre(genre)) }));
     host.setTempo(S.song.tempo);
   });
   // "More" menu: closes after a choice and on a click elsewhere.
@@ -61,12 +63,13 @@ function bind() {
     if (action === 'page') host.openReleases();
   });
   document.querySelectorAll('.view-tab').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.view; host.stop(); S.play = null; render(); }));
-  document.querySelectorAll('.side-tab').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; renderSide(); }));
+  document.querySelectorAll('.side-tab').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; render(); }));
   bindSectionMap();
   bindPatterns();
   bindStage();
   bindStageDrag();
   bindSidePanel();
+  bindTransition();
   bindKeys({ render });
 
   // Sampler.
@@ -81,6 +84,12 @@ function bind() {
   });
   $('#cvdMain').addEventListener('change', e => { S.cvd = e.target.value; applyCvd(); });
   $('#themeSel').addEventListener('change', e => { applyTheme(e.target.value); S.geometry = null; render(); });
+  $('#supportBtn').addEventListener('click', () => { host.openSupport?.(); $('#moreMenu').open = false; });
+  $('#langSel').addEventListener('change', e => {
+    host.setPref(LANG_KEY, setLanguage(e.target.value));
+    applyTheme(themeId(), { save: false });   // the theme names
+    S.geometry = null; render();
+  });
 
   // The host also receives the space bar, so a button that kept the focus would be pressed by it.
   if (host.isPlugin) for (const type of ['click', 'change']) document.addEventListener(type, () => {
@@ -110,6 +119,13 @@ function bind() {
   window.addEventListener('resize', () => { if (S.view === 'map') renderMain(); });
 }
 
+/** The language menu, once there is more than one language to choose. */
+function showLanguages() {
+  const codes = Object.keys(LANGUAGES), sel = $('#langSel');
+  $('#langRow').hidden = codes.length < 2;
+  sel.replaceChildren(...codes.map(c => new Option(LANGUAGES[c].name, c, false, c === language())));
+}
+
 function readSong(json) {
   if (!json) return null;
   try { return fromJSON(json); } catch { return null; }
@@ -133,12 +149,15 @@ export async function boot() {
   installTooltips();
   installCvdFilters();
   const params = new URLSearchParams(location.search);
+  setLanguage(params.get('lang') || host.getPref(LANG_KEY) || pickLanguage(globalThis.navigator?.languages ?? []));
+  showLanguages();
   let song = null;
   if (!params.has('fresh')) { song = readSong(initial.state); }
   if (params.get('state') === 'empty') song = emptySong();
   if (params.get('state') === 'demo') song = demoSong();
   if (params.get('demo')) song = genreDemo(params.get('demo'));
-  S.song = song || demoSong();
+  S.song = editionSong(song || demoSong());
+  document.documentElement.dataset.edition = DEMO ? 'demo' : 'full';
   applyTheme(params.get('theme') || host.getPref(THEME_KEY) || DEFAULT_THEME, { save: params.has('theme') });
   S.hover = host.getPref(HOVER_KEY) !== '0';
   try { S.favourites = new Set(JSON.parse(host.getPref(LIKED_KEY)) ?? []); } catch { S.favourites = new Set(); }
@@ -169,6 +188,7 @@ export async function boot() {
     useKeyboardSettings(keyboard);
     stopIfPlaying();
     undo.length = redo.length = 0;
+    S.trans = null;
     S.song = loaded; S.sel = null; S.ghostsOpen = false;
     usePlayback(playback);
     setColors(storedColors());

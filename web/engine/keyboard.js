@@ -197,17 +197,18 @@ export function sectionKeys(section, register = {}, { inKeyOnly = true } = {}, a
 }
 
 /**
- * Where a chord played on the keyboard would go in section si: at = its position, replace = in place of the chord
- * there. The slot voices every candidate exactly as the song will voice it once it is there.
+ * Where a chord would go in section si: at = its position, replace = in place of the chord there. The slot voices
+ * every candidate exactly as the song will voice it once it is there: the chords before it keep their notes, and it
+ * is voiced together with those after it (see keepVoicings).
  */
 export function slotIn(song, si, at, replace, register = {}) {
-  const section = song.sections[si];
-  const items = section.chords.map(c => { const e = effectiveChord(c, section.key, section.texture); return { chord: e, tex: e.texLevel }; });
-  const prev = si > 0 ? voiceSong(song)[si - 1].last : null;
-  const id = JSON.stringify([items.map(it => [it.chord.root, it.chord.q, it.chord.bass, it.tex]), at, replace, prev?.notes ?? null]);
+  const section = song.sections[si], voiced = voiceSong(song);
+  const after = section.chords.slice(replace ? at + 1 : at).map(c => { const e = effectiveChord(c, section.key, section.texture); return { chord: e, tex: e.texLevel }; });
+  const prev = (at > 0 ? voiced[si].body[at - 1] : voiced[si - 1]?.last) ?? null;
+  const id = JSON.stringify([after.map(it => [it.chord.root, it.chord.q, it.chord.bass, it.tex]), prev?.notes ?? null, register.center, register.bassCenter]);
   const cached = slotCache.get(id);
   if (cached) return cached;
-  const slot = { id, slot: voicingInSlot(items, at, { replace, prev, center: register.center, bassCenter: register.bassCenter }) };
+  const slot = { id, slot: voicingInSlot(after, { prev, center: register.center, bassCenter: register.bassCenter }) };
   slotCache.set(id, slot);
   if (slotCache.size > 100) slotCache.delete(slotCache.keys().next().value);
   return slot;

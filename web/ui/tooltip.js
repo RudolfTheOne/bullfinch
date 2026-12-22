@@ -6,10 +6,11 @@ const DELAY = 220;
 let box = null, timer = null, current = null, lastXY = [0, 0];
 
 function textOf(el) {
-  if (el.dataset?.tip) return el.dataset.tip;
-  // Move a native title into data-tip so the browser's own tooltip never doubles ours.
+  // Move a native title into data-tip so the browser's own tooltip never doubles ours. A title set again (the
+  // interface redrawn in another language) replaces the old text.
   const attr = el.getAttribute?.('title');
   if (attr) { el.dataset.tip = attr; el.removeAttribute('title'); return attr; }
+  if (el.dataset?.tip) return el.dataset.tip;
   const svgTitle = [...(el.children || [])].find(c => c.tagName?.toLowerCase() === 'title');
   if (svgTitle) { const s = svgTitle.textContent; el.dataset.tip = s; svgTitle.remove(); return s; }
   return '';
