@@ -9,30 +9,30 @@ to bottom, and every part of the window also explains itself when you rest the p
 
 ## The top bar
 
-- **+ New song** starts from an empty section. **🎲 Example in this genre** writes a whole song in the style you
+- [[+ New song]] starts from an empty section. [[🎲 Example in this genre]] writes a whole song in the style you
   chose, to start from or to learn from; each click writes a different one.
-- **Genre** and **Style** tell Bullfinch what kind of music you are making. The suggestions and the playing
+- [[Genre]] and [[Style]] tell Bullfinch what kind of music you are making. The suggestions and the playing
   patterns follow it: 69 styles in 14 genres, from pop and lo-fi to jazz, film and metal.
-- **▶ Loop section** plays the section you are working on, over and over. **▶ Song from here** plays the song from
-  this section on. **Repeat song** decides what happens after the last section.
-- **Play with DAW**: press play in your DAW, and Bullfinch plays along, in time with it.
-- **Piano + MIDI** plays the chords on the built-in piano and sends them as MIDI as well. **MIDI only** keeps the
+- [[▶ Loop section]] plays the section you are working on, over and over. [[▶ Song from here]] plays the song from
+  this section on. [[Repeat song]] decides what happens after the last section.
+- [[Play with DAW]]: press play in your DAW, and Bullfinch plays along, in time with it.
+- [[Piano + MIDI]] plays the chords on the built-in piano and sends them as MIDI as well. [[MIDI only]] keeps the
   piano quiet, for when another instrument plays the notes.
-- **🎧 Preview** turns hearing chords when you point at them on and off.
+- [[🎧 Preview]] turns hearing chords when you point at them on and off.
 - **↶ ↷** undo and redo, up to 120 steps across the whole song.
 
 ## The song map
 
-A song is made of sections: intro, verse, pre-chorus, chorus, bridge, breakdown and outro. **Song map** shows them
+A song is made of sections: intro, verse, pre-chorus, chorus, bridge, breakdown and outro. [[Song map]] shows them
 all as cards, each with the shape of its chords. Click a card to work on that section.
 
 ![The song map: six section cards, each with a clip to drag to a track, and the whole song at the end]({{base}}img/map.png)
 
 - **Drag a card** to change the order. Its small buttons, or a right click, move, duplicate or delete it.
-- **+ Section** adds a new one.
-- **Drag to track** puts the section, or at the end the **whole song**, onto a MIDI track in your DAW as a clip.
+- [[+ Section]] adds a new one.
+- [[Drag to track]] puts the section, or at the end the [[whole song]], onto a MIDI track in your DAW as a clip.
 
-Under the map, two tabs switch the view between the section's **Chord progression**, described next, and its
+Under the map, two tabs switch the view between the section's [[Chord progression]], described next, and its
 [Playing patterns](#playing-patterns).
 
 ## Above the stage
@@ -42,13 +42,13 @@ Under the map, two tabs switch the view between the section's **Chord progressio
 - **Key and scale.** The scale menu lists six scales from bright to dark, each with a word for its mood and the
   short progression it is known by: point at one to hear it. When you choose another key or scale, only the chords
   that do not fit change.
-- Under that list, **the same notes and chords, another tonic** offers the scales that share every note with yours:
+- Under that list, [[the same notes and chords, another tonic]] offers the scales that share every note with yours:
   A minor can become C major or D Dorian without a single chord changing.
-- **Transpose all sections** moves the whole song to the new key, not only this section.
-- **Times** repeats the section in the song.
-- **Snap** sets the steps in which chords get longer or shorter, and **Fit** shows the whole section.
-- **Texture** decides how rich the chords sound: **simple** plays them as written, **warm** adds a seventh or a
-  ninth where it suits, **ethereal** makes them fuller and more open.
+- [[Transpose all sections]] moves the whole song to the new key, not only this section.
+- [[Times]] repeats the section in the song.
+- [[Snap]] sets the steps in which chords get longer or shorter, and [[Fit]] shows the whole section.
+- [[Texture]] decides how rich the chords sound: [[simple]] plays them as written, [[warm]] adds a seventh or a
+  ninth where it suits, [[ethereal]] makes them fuller and more open.
 
 ## The stage
 
@@ -73,13 +73,13 @@ A few marks say more about a chord:
 - **dashed outline**: a note outside the key;
 - **tag under the crystal**: a bass note other than the root, as in C/G.
 
-At the end of the section a label tells how it ends: **● Resolved** on the tonic, **↻ Loops** smoothly back to bar 1,
-**→ Leads on** into the next section, or **… No pull** either way. The last chord of the section before and the
+At the end of the section a label tells how it ends: [[● Resolved]] on the tonic, [[↻ Loops]] smoothly back to bar 1,
+[[→ Leads on]] into the next section, or [[… No pull]] either way. The last chord of the section before and the
 first chord of the next one stand dimmed at the edges: click them to hear them, or their names to go there.
 
 ## Adding chords
 
-Click **+ chord** at the end of the section. A few suggestions appear on the stage as faint crystals where the new
+Click [[+ chord]] at the end of the section. A few suggestions appear on the stage as faint crystals where the new
 chord would go, each with a word for the way it goes: darker, brighter, more tension, the style's own move.
 
 ![After Gadd9: five suggestions for the next chord, standing where it would go]({{base}}img/ghosts.png)
@@ -99,11 +99,11 @@ The panel on the right lists the same suggestions, with more to each:
 
 Each suggestion is rated against the chords before and after it, the key, the place in the four-bar phrase and the
 typical progressions of your style. Under the best few, the panel lists every other chord that could go there,
-grouped by kind: **In the key**, **Suspended (sus)**, **Borrowed** from the parallel major or minor, **Secondary
-dominants** that point at a chord of the key, and **Chromatic** ones for a bold colour. You can also type any chord
+grouped by kind: [[In the key]], [[Suspended (sus)]], [[Borrowed]] from the parallel major or minor, [[Secondary
+dominants]] that point at a chord of the key, and [[Chromatic]] ones for a bold colour. You can also type any chord
 name, such as `Bb7`, `F#m7b5` or `G/B`; a typed chord stays exactly as written.
 
-The **Palette** tab is for when you would rather browse than be told: every chord of the key in a grid, or on the
+The [[Palette]] tab is for when you would rather browse than be told: every chord of the key in a grid, or on the
 circle of fifths. The chords of the key are lit in their colours, the home chord has a green outline, and a small
 tick shows the tension of each.
 
@@ -120,11 +120,11 @@ The bar under the stage shows what the selected chord is, and what you can do wi
 
 ![The bar under the stage: the selected chord, Replace or Insert after, its length, texture and pattern]({{base}}img/editor.png)
 
-- **⇄ Replace** or **+ Insert after** switches the suggestions between a chord for this place and a chord after it.
+- [[⇄ Replace]] or [[+ Insert after]] switches the suggestions between a chord for this place and a chord after it.
 - **Length − +**, or drag the right edge of its tile: from a quarter note to four bars.
-- **Texture** and **Playing** give this one chord a texture or a playing pattern of its own; *as section* follows
+- [[Texture]] and [[Playing]] give this one chord a texture or a playing pattern of its own; *as section* follows
   the section.
-- **✕ Delete**, or the Delete key, removes it.
+- [[✕ Delete]], or the Delete key, removes it.
 - **Drag a crystal** between two others to move it. Hold Alt (Option on a Mac) to copy it.
 
 ## Notes and voice leading
@@ -134,86 +134,86 @@ to the next as little as it can: a note the two chords share is simply held, the
 is what makes a progression sound smooth rather than blocky. The legend tells held notes, steps and leaps apart,
 and a ∥ marks parallel fifths or octaves between the bass and the top voice.
 
-Adding or changing a chord never changes the notes of the chords before it. Once a section is put together, **Smooth
-the voices** chooses the notes of all its chords again, together. The chords stay the same; some may get another
+Adding or changing a chord never changes the notes of the chords before it. Once a section is put together, [[Smooth
+the voices]] chooses the notes of all its chords again, together. The chords stay the same; some may get another
 inversion or octave. Undo brings the old notes back.
 
 ## Changing key between sections
 
-A section can come in in another key, for example a last chorus that lifts. Press **↗ Change key** next to the key of
+A section can come in in another key, for example a last chorus that lifts. Press [[↗ Change key]] next to the key of
 the section. The same window opens from the key under a neighbouring section on the stage, and from the small button
 between two cards of the song map. It asks one thing, how the section should come in:
 
-- **Same key** as the section before;
-- **Lift**: a whole tone up;
-- **Brighten** (from minor to major) or **Darken** (from major to minor), on the same tonic;
-- **Surprise**: a far key, as in films.
+- [[Same key]] as the section before;
+- [[Lift]]: a whole tone up;
+- [[Brighten]] (from minor to major) or [[Darken]] (from major to minor), on the same tonic;
+- [[Surprise]]: a far key, as in films.
 
-One click changes the key and plays the change; click another to compare. With **Smooth way in** on, Bullfinch puts
+One click changes the key and plays the change; click another to compare. With [[Smooth way in]] on, Bullfinch puts
 chords that lead into the new key at the end of the section before, in place of its last ones, and shows which. Off,
-the new key simply starts. **Done**, or a click elsewhere, keeps it, as one step of undo; **Esc** puts everything back.
+the new key simply starts. [[Done]], or a click elsewhere, keeps it, as one step of undo; **Esc** puts everything back.
 
 If you choose another key by hand, the button says how it is entered (*from A minor: straight in*): open it and tick
-**Smooth way in**.
+[[Smooth way in]].
 
 <img class="half" src="{{base}}img/transition.png" alt="How should Chorus come in? Same key, lift, brighten or surprise, with a smooth way in" loading="lazy">
 
-**More…** opens every key in the side panel, from the closely related ones to the far away (the small bars count the
-notes that change), and seven ways to get there. **▶ Listen** plays one, **Apply** uses it:
+[[More…]] opens every key in the side panel, from the closely related ones to the far away (the small bars count the
+notes that change), and seven ways to get there. [[▶ Listen]] plays one, [[Apply]] uses it:
 
-- **Direct shift**: the new section simply starts in the new key (one step up is the classic last-chorus lift);
-- **Pivot chord**: a chord that belongs to both keys;
-- **Common tone**: a note that stays while the harmony turns;
-- **Mode mixture**: a chord borrowed from the parallel key, a darker door;
-- **Chromatic mediant**: a cinematic jump of a third over a shared note;
-- **Dominant**: the new key's V, pointing straight at its home chord;
-- **ii–V**: the smoothest prepared arrival.
+- [[Direct shift]]: the new section simply starts in the new key (one step up is the classic last-chorus lift);
+- [[Pivot chord]]: a chord that belongs to both keys;
+- [[Common tone]]: a note that stays while the harmony turns;
+- [[Mode mixture]]: a chord borrowed from the parallel key, a darker door;
+- [[Chromatic mediant]]: a cinematic jump of a third over a shared note;
+- [[Dominant]]: the new key's V, pointing straight at its home chord;
+- [[ii–V]]: the smoothest prepared arrival.
 
 If the section before repeats, its last time through is split off, so the change is played only once, on the way
 out.
 
 ## Playing patterns
 
-Switch from **Chord progression** to **Playing patterns** to choose how the chords are played.
+Switch from [[Chord progression]] to [[Playing patterns]] to choose how the chords are played.
 
 ![Arpeggios from steady to busy, each with a drawing of its notes]({{base}}img/patterns.png)
 
 On the left, **what kind of playing**:
 
-- **Fits** your style: the patterns made for it, a good place to start;
-- **★ Favourites**: the ones you starred;
-- **Held chords**, **Chord rhythms**, **Arpeggios**, and **Bass and chords** for two hands.
+- [[Fits]] your style: the patterns made for it, a good place to start;
+- ★ [[Favourites]]: the ones you starred;
+- [[Held chords]], [[Chord rhythms]], [[Arpeggios]], and [[Bass and chords]] for two hands.
 
 On the right, **how busy**: from calm to busy, each pattern with a small drawing of its notes. Point at one to hear
 it on your own chords, click to use it. A pattern plays your chords as they are voiced, so the changes stay smooth.
 
-- **Choose for** gives the pattern to the whole section or to one chord; **Use in every section** to the whole song.
-- **Swing** follows the style (*auto*), or set it to *none*, *light* or *full*.
+- [[Choose for]] gives the pattern to the whole section or to one chord; [[Use in every section]] to the whole song.
+- [[Swing]] follows the style (*auto*), or set it to *none*, *light* or *full*.
 
 ## Playing with a MIDI keyboard
 
-Put a MIDI keyboard on the Bullfinch track and play: the keys open at the bottom of the window. **🎹 MIDI** at the
+Put a MIDI keyboard on the Bullfinch track and play: the keys open at the bottom of the window. [[🎹 MIDI]] at the
 bottom right opens and closes them.
 
 ![The keys: the left hand's keys name chords, the right hand's keys name how it sounds]({{base}}img/keys.png)
 
-In **Chord assistant** mode the keyboard is split at middle C:
+In [[Chord assistant]] mode the keyboard is split at middle C:
 
 - **The left hand chooses the chord.** Each key below the split plays the chord on its note, as the section's key
   and texture make it.
-- **The right hand chooses how it sounds.** The seven white keys from the split up are **Base**, **Simple**,
-  **Rich**, **Sus**, **Darker / Brighter**, **Tension** and **Bass**: one change at a time, always from the plain
+- **The right hand chooses how it sounds.** The seven white keys from the split up are [[Base]], [[Simple]],
+  [[Rich]], [[Sus]], [[Darker / Brighter]], [[Tension]] and [[Bass]]: one change at a time, always from the plain
   chord.
 - **Right hand alone** changes the selected chord, or, while the song plays, the chord that is playing.
-- **🔒 Stay in key** (on by default) makes every key play something that fits. Turn it off, and the black keys play
+- [[🔒 Stay in key]] (on by default) makes every key play something that fits. Turn it off, and the black keys play
   borrowed chords, the ♭II, half-diminished and leading diminished chords for more colour.
 
 The last chord you play becomes the first suggestion, marked 🎹, so you can put it into the song with one click.
 With a chord selected, the chord you play stands in its place on the stage: **Enter** or a click on it keeps it,
 **Esc** or a click elsewhere leaves the old one.
 
-**Split** moves the split point: click it, then press a key. **Plain keyboard** turns the assistant off, to play a
-melody over the chords; **Stay in key** keeps that melody in the scale too.
+[[Split]] moves the split point: click it, then press a key. [[Plain keyboard]] turns the assistant off, to play a
+melody over the chords; [[Stay in key]] keeps that melody in the scale too.
 
 ## Shortcuts
 
@@ -233,8 +233,7 @@ listeners hear harmony, computed on your computer, so the same situation always 
 - **Distance and pull between chords**: Lerdahl, *Tonal Pitch Space* (2001), and the attraction model of Lerdahl &
   Krumhansl (2007).
 - **Roughness**: Sethares' dissonance curve (1993), over the partials of the notes.
-- **Tonal stability**: the Krumhansl–Kessler key profiles, measured for major and minor and adapted to the other
-  four scales.
+- **Tonal stability**: the Krumhansl–Kessler key profiles, measured for major and minor and adapted to the four other scales.
 - **Brightness**: checked against listener ratings from Lahdelma & Eerola (2016).
 - **Voice leading**: the notes are chosen together (dynamic programming), from the chord you change to the end of the
   section, keeping common tones, a smooth top line and a clear low end. The chords before it keep the notes they have.

@@ -171,10 +171,15 @@ The `updater` test runs a small web server on your computer. The `editor` test o
 
 ### Making a release
 
-1. Raise the version in `CMakeLists.txt` and describe it in `CHANGELOG.md`. Check that [Features](#features), and
-   what is not there yet, still describe Bullfinch: add what is new, remove what is gone, and do the same on the
-   website (`site/content/en`).
-2. Run the **Release** workflow on GitHub. It builds and tests both platforms and leaves a draft release.
+"Releasing a version" in [AGENTS.md](AGENTS.md) is the whole list, for people and coding agents alike: the
+changelog, [Features](#features) and what is not there yet, the website and its pictures
+(`python3 scripts/screenshots.py`). In short:
+
+1. Raise the version in `CMakeLists.txt`, describe it in `CHANGELOG.md`, bring the README and the website up to date,
+   make the pictures again and write the version into `.github/docs-checked-for`.
+   `node scripts/release-check.mjs` says what is still missing.
+2. Run the **Release** workflow on GitHub. It runs that check, builds and tests both platforms and leaves a draft
+   release.
 3. Run `scripts/sign-release.sh` on the computer that has the private key. The key is never in this repository
    or on GitHub.
 4. Publish the draft.

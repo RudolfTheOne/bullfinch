@@ -1,3 +1,36 @@
 # Notes for coding agents
 
-When a change adds, removes or changes something a user can see or do, update README.md (Features and Not there yet) and the website (site/content/en) in the same commit.
+## With every change
+
+- When a change adds, removes or changes something a user can see or do, update in the same commit:
+  README.md (Features and Not there yet), the website (site/content/en: index.html, guide.md, start.md) and
+  CHANGELOG.md, under `## Unreleased` (start that section if there is none).
+- On the website, write a name that is on screen (a button, a menu, a tab) as `[[Name]]`, exactly as
+  web/i18n/en.js has it. tests/docs.test.js checks that every such name still exists, and that the numbers in the
+  README and on the website (styles, genres, patterns, scales, ways into a key, undo steps) are the program's own.
+- Every text on screen goes into web/i18n/en.js, not into the code.
+
+## Releasing a version
+
+When asked to release Bullfinch or prepare a version, go through all of this before the Release workflow runs.
+The workflow starts with `node scripts/release-check.mjs` and stops if the changelog, this list, the pictures or
+the website are behind.
+
+1. Raise the version in CMakeLists.txt. In CHANGELOG.md, rename `## Unreleased` to `## x.y.z` and read the section
+   as a user would: what changed for them, in their words.
+2. Compare README.md (Features, Not there yet) with everything that changed since the last release
+   (`git log vA.B.C..HEAD`, `git diff --stat vA.B.C`): add what is new, remove what is gone.
+3. Read the website (site/content/en: index.html, guide.md, start.md) against the same changes. The guide follows
+   the window from top to bottom. Plain words for people who do not know music theory, and nothing the code does
+   not do. Check every claim you add in the code.
+4. Run `python3 scripts/screenshots.py` (about 20 seconds; needs Chrome), then look at every picture in site/img:
+   the right state, nothing cut off, nothing out of date. A new feature that deserves a picture gets a step in
+   the script's SESSIONS and a place on the website.
+5. `npm test`, and `node scripts/build-site.mjs`, which checks every link between the pages. Look at the built
+   pages (`python3 -m http.server -d _site`), at least the ones that changed.
+6. If ../chord-plugin/research/porownanie/konkurencja.md exists, add a snapshot for this version (its first section
+   says how).
+7. Write the version into .github/docs-checked-for. `node scripts/release-check.mjs` must say "Ready to release".
+   Commit (`Version x.y.z`), push, run the Release workflow (`gh workflow run release.yml --ref main`).
+8. The user signs the draft with `scripts/sign-release.sh`, which asks for the key's password (never enter it),
+   and publishes it. The website deploys by itself on every push to main.

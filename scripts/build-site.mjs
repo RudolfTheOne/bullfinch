@@ -10,14 +10,15 @@
 // CHANGELOG.md           becomes changelog.html
 //
 // No dependencies: the Markdown here is a small subset (headings, paragraphs, lists, **bold**, *italic*, `code`,
-// fenced code, [links](…), ![images](…), > notes).
+// fenced code, [links](…), ![images](…), > notes). [[Label]] marks a name as it is on screen (a button, a menu):
+// it is shown in bold, and tests/docs.test.js checks that the interface still has it.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SITE = join(ROOT, 'site'), OUT = process.argv[2] ? join(process.cwd(), process.argv[2]) : join(ROOT, '_site');
+const SITE = join(ROOT, 'site'), OUT = process.argv[2] ? resolve(process.argv[2]) : join(ROOT, '_site');
 const LANGS = readdirSync(join(SITE, 'content')).sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
 
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -97,7 +98,7 @@ const PAGES = pagesOf('en');
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const f of ['site.css', 'site.js']) cpSync(join(SITE, f), join(OUT, f));
-cpSync(join(SITE, 'img'), join(OUT, 'img'), { recursive: true });
+cpSync(join(SITE, 'img'), join(OUT, 'img'), { recursive: true, filter: src => !src.endsWith('made-from.txt') });
 cpSync(join(ROOT, 'assets', 'icon-128.png'), join(OUT, 'img', 'icon.png'));
 cpSync(join(ROOT, 'web'), join(OUT, 'app'), { recursive: true, filter: src => !src.startsWith(join(ROOT, 'web', 'test')) });
 writeFileSync(join(OUT, '.nojekyll'), '');
@@ -129,7 +130,8 @@ for (const lang of LANGS) {
     const text = readFileSync(src, 'utf8');
     const t = { ...words.en, ...words[lang] }, base = lang === 'en' ? '' : '../';
     const { html, toc } = file.endsWith('.md') ? markdown(text) : { html: text, toc: [] };
-    const body = fill(html, { t, base, lang });   // {{base}}app/ and the like, in Markdown too
+    // {{base}}app/ and the like, in Markdown too; [[Label]] = a name on screen, which tests/docs.test.js finds in web/i18n.
+    const body = fill(html, { t, base, lang }).replace(/\[\[([\s\S]+?)\]\]/g, (_, x) => `<b class="ui">${x.replace(/\s+/g, ' ')}</b>`);
     writeFileSync(join(dir, file.replace(/\.md$/, '.html')), render(lang, file, file.endsWith('.md') ? `<div class="doc">${body}</div>` : body, toc));
   }
   // The changelog is written in English only.

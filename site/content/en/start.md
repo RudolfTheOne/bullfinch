@@ -38,10 +38,10 @@ You need Windows 10 or newer, 64-bit.
    suggestion to hear it; click to use it.
 3. **Press play in your DAW.** The section on the stage loops in time with it. Bullfinch joins in after your first
    change.
-4. **Choose a style** at the top. The suggestions and the playing patterns follow it, and **Example in this genre**
+4. **Choose a style** at the top. The suggestions and the playing patterns follow it, and [[Example in this genre]]
    writes a whole song in it to start from.
 5. **Switch to Playing patterns** and choose how the section is played.
-6. **Drag the clip** at the top right onto a MIDI track to keep the result. The **Song map** has the clip of the
+6. **Drag the clip** at the top right onto a MIDI track to keep the result. The [[Song map]] has the clip of the
    whole song.
 
 Then read [how Bullfinch works](guide.html) for everything else.
@@ -54,7 +54,7 @@ your own in Live:
 1. On the instrument's track, set **MIDI From** to the Bullfinch track.
 2. In the menu below it, choose **Bullfinch** (not *Post FX*).
 3. Set **Monitor** to **In**.
-4. In Bullfinch, switch **🔊 Piano + MIDI** to **🔇 MIDI only**, or you will hear both.
+4. In Bullfinch, switch [[🔊 Piano + MIDI]] to [[🔇 MIDI only]], or you will hear both.
 
 Other DAWs do the same by routing the MIDI output of the Bullfinch track to another track.
 
@@ -66,7 +66,7 @@ Below middle C, one key plays a whole chord; the white keys above change how it 
 
 ## Updates
 
-**More → Check for updates** looks for a newer version. On macOS a second click installs it, and it is in use after
+[[More]] → [[Check for updates]] looks for a newer version. On macOS a second click installs it, and it is in use after
 you restart your DAW; on Windows it opens the download page. Bullfinch never goes online on its own, and it
 installs only versions signed with the project's key.
 

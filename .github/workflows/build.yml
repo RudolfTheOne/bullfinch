@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - run: node --test tests/engine.test.js tests/i18n.test.js
+      - run: node --test tests/engine.test.js tests/i18n.test.js tests/docs.test.js
       - run: scripts/fetch-juce.sh
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build -j 3
