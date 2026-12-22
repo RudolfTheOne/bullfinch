@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Changing key between sections is one question now: how should the section come in? **Same key**, **Lift**,
   **Brighten** or **Darken**, or **Surprise**. One click sets it, puts in chords that lead there and plays it. It opens
