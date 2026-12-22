@@ -3,9 +3,10 @@
 import { t } from '../i18n/strings.js';
 import { bindKeyMenu } from './key-menu.js';
 import { partList, voiceSong } from '../engine/song.js';
-import { applyGhost, closeGhosts, deleteSelected, markHover, openAppend, selectChord, setEdMode, setLength, setSectionKeyCmd, switchSection, transposeSong } from './commands.js';
+import { acceptPlayed, applyGhost, chordKey, closeGhosts, dropPlayed, deleteSelected, markHover, openAppend, selectChord, setEdMode, setLength, setSectionKeyCmd, switchSection, transposeSong } from './commands.js';
 import { commit } from './edits.js';
-import { cancelHover, hoverAudition, hoverChord, leaveHover, playSteps } from './listening.js';
+import { cancelHover, hearOnce, hoverAudition, hoverChord, leaveHover, playSteps } from './listening.js';
+import { K } from './keys.js';
 import { justDragged } from './stage-drag.js';
 import { $, MAP_KEY, S, SIDE_KEY, host, sec } from './state.js';
 import { findNode } from './suggestions.js';
@@ -29,6 +30,13 @@ export function bindStage() {
   $('#textureBox').addEventListener('click', e => { const tex = e.target.closest('[data-sectex]'); if (tex) commit(() => { sec().texture = +tex.dataset.sectex; }); });
   $('#snapSel').addEventListener('change', e => { S.snap = +e.target.value; });
 
+  // A chord played on the keyboard waits in place of the selected one: a click anywhere but on it, or on the
+  // candidates and the keys, leaves the selected chord as it was. The click itself goes on as usual.
+  document.addEventListener('click', e => {
+    if (!K.pending || e.target.closest?.('[data-act="keep"], #chordPop, #sidePanel, #keysBar, #keysPill')) return;
+    if (dropPlayed({ redraw: false })) setTimeout(() => { drawStage(); placeChordPop(findNode(S.viewModel, S.sel)); markHover(); }, 0);
+  }, true);
+
   // Stage.
   const stage = $('#stage');
   stage.addEventListener('click', e => {
@@ -36,7 +44,8 @@ export function bindStage() {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
-    if (act === 'chord') selectChord(a.dataset.part, a.dataset.idx);
+    if (act === 'keep') acceptPlayed();
+    else if (act === 'chord') selectChord(a.dataset.part, a.dataset.idx);
     else if (act === 'ghost') applyGhost(+a.dataset.i);
     else if (act === 'append') openAppend();
     else if (act === 'bg') { if (S.ghostsOpen || S.sel) closeGhosts(); }
@@ -58,16 +67,18 @@ export function bindStage() {
     // A chord of the song sounds also while suggestions are open: choosing the next one, you want to hear this one again.
     const c = e.target.closest('[data-act="chord"]');
     if (c && !c.contains(e.relatedTarget)) hoverAudition(() => {
-      const v = voiceSong(S.song)[S.si];
-      const p = c.dataset.part, idx = +c.dataset.idx;
-      const vo = v.body[idx];
-      if (vo) host.audition(vo.notes, { quiet: true, dur: 1 });
+      const idx = +c.dataset.idx, vo = voiceSong(S.song)[S.si].body[idx];
+      if (vo) hearOnce(chordKey(idx, vo), () => host.audition(vo.notes, { quiet: true, dur: 1 }));
     });
   });
   stage.addEventListener('mouseout', e => {
     const g = e.target.closest('[data-act="ghost"]');
     if (g && !e.relatedTarget?.closest?.(`[data-act="ghost"][data-i="${g.dataset.i}"]`)) { leaveHover(); S.hoverGhost = null; drawStage(); renderSide(); }
-    else if (e.target.closest('[data-act="chord"]')) cancelHover();
+    else {
+      // A crystal is several shapes: moving between them inside one chord must not cancel its sound.
+      const c = e.target.closest('[data-act="chord"]');
+      if (c && !c.contains(e.relatedTarget)) cancelHover();
+    }
   });
 
   // Editor.

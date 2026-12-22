@@ -10,10 +10,13 @@ import { applyModulation, clearBridge, modulationPaths, seamPreview } from '../e
 import { pc } from '../engine/pitch.js';
 import { MAX_SECTION_BEATS, cloneSong, fromJSON, insertChord, partList, removeChord, replaceChord, setBeats, setSectionKey, toJSON, transposeSections, voiceSong } from '../engine/song.js';
 import { commit, storedColors } from './edits.js';
-import { K } from './keys.js';
-import { auditionInContext, cancelHover, playSteps } from './listening.js';
+import { K, pendingIndex, playedIndex, settlePlayed } from './keys.js';
+import { auditionInContext, cancelHover, hearOnce, playSteps } from './listening.js';
 import { $, S, following, host, prof, sec } from './state.js';
 import { render, renderMain, renderSide, showBranches } from './view.js';
+
+/** Identifies a chord of the open section as heard: its place and its notes. */
+export const chordKey = (idx, vo) => `${S.si}:${idx}:${vo.notes.join(',')}`;
 
 export function selectChord(part, idx, { audition = true } = {}) {
   part = part === 'body' ? 'body' : Number(part);
@@ -22,10 +25,11 @@ export function selectChord(part, idx, { audition = true } = {}) {
   S.ghostsOpen = true;
   S.edMode = 'replace';
   S.hoverGhost = null;
+  settlePlayed();
+  cancelHover();
   if (audition && !S.play && !following()) {
-    const v = voiceSong(S.song)[S.si];
-    const vo = v.body[idx];
-    if (vo) host.audition(vo.notes);
+    const vo = voiceSong(S.song)[S.si].body[idx];
+    if (vo) hearOnce(chordKey(idx, vo), () => host.audition(vo.notes));
   }
   render();
   scrollToSel();
@@ -35,6 +39,7 @@ export function applyGhost(i) {
   const r = S.ghostList[i];
   if (!r) return;
   if (r.midi) K.played = null;
+  settlePlayed();
   if (S.sel && S.edMode === 'replace') replaceSelected(r.chord); else insertSuggestion(r);
 }
 
@@ -43,16 +48,32 @@ export function playGhostInContext(i) {
   if (r) auditionInContext(S.ghostCtx?.prevVoicing, r.voicing, S.ghostCtx?.nextVoicing);
 }
 
-/** Highlight the hovered candidate in both lists without re-rendering them (keeps the pointer's target alive). */
-export function markHover() {
-  document.querySelectorAll('#chordPop [data-alt], #sidePanel [data-sug]').forEach(el => el.classList.toggle('hover', +(el.dataset.alt ?? el.dataset.sug) === S.hoverGhost));
+/** Enter: keep the chord played on the keyboard — in place of the selected one, or as the next chord. */
+export function acceptPlayed() {
+  const i = S.sel && S.edMode === 'replace' ? pendingIndex() : S.ghostsOpen && !S.play ? playedIndex() : -1;
+  if (i < 0) return false;
+  applyGhost(i);
+  return true;
 }
 
-export function setEdMode(mode) { S.edMode = mode; S.ghostsOpen = true; S.hoverGhost = null; render(); showBranches(); }
+/** Esc or a click elsewhere: the selected chord stays as it was. */
+export function dropPlayed({ redraw = true } = {}) {
+  if (!K.pending) return false;
+  settlePlayed();
+  if (redraw) render();
+  return true;
+}
+
+/** Highlight the hovered candidate in both lists without re-rendering them (keeps the pointer's target alive). */
+export function markHover() {
+  document.querySelectorAll('#chordPop [data-alt], #sidePanel [data-sug]').forEach(el => el.classList.toggle('hover', +(el.dataset.alt ?? el.dataset.sug) === (S.hoverGhost ?? pendingIndex())));
+}
+
+export function setEdMode(mode) { S.edMode = mode; settlePlayed(); S.ghostsOpen = true; S.hoverGhost = null; render(); showBranches(); }
 
 export function openAppend() { S.sel = null; S.edMode = 'insert'; S.ghostsOpen = true; S.hoverGhost = null; render(); showBranches(); }
 
-export function closeGhosts() { S.ghostsOpen = false; S.hoverGhost = null; S.sel = null; render(); }
+export function closeGhosts() { settlePlayed(); S.ghostsOpen = false; S.hoverGhost = null; S.sel = null; render(); }
 
 export function insertSuggestion(r) {
   const s = sec();

@@ -11,7 +11,7 @@ import { allKeys, keyName } from '../engine/keys.js';
 import { addUserPatterns } from '../engine/patterns.js';
 import { demoSong, emptySong, fromJSON, partList } from '../engine/song.js';
 import { applyCvd, installCvdFilters } from './color-vision.js';
-import { applyPath, closeGhosts, deleteSelected, loadFile, openAppend, pickModKey, saveFile, selectChord, setGenre, switchSection } from './commands.js';
+import { acceptPlayed, applyPath, closeGhosts, dropPlayed, deleteSelected, loadFile, openAppend, pickModKey, saveFile, selectChord, setGenre, switchSection } from './commands.js';
 import { applyTheme, colorsOverride, commit, doRedo, doUndo, keepColors, persist, storedColors } from './edits.js';
 import { KEYS_KEY, bindKeys, useKeyboardSettings } from './keys.js';
 import { bindMidiDrag, bindSectionMap } from './map-events.js';
@@ -94,7 +94,10 @@ function bind() {
   document.addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea')) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
-    if (e.key === 'Escape') { closeGhosts(); return; }
+    // A chord played on the keyboard, waiting in place of the selected one (or offered as the next): Enter keeps it,
+    // Esc drops it and leaves the selected chord as it was; a second Esc closes as always.
+    if (e.key === 'Enter' && !e.repeat && acceptPlayed()) { e.preventDefault(); return; }
+    if (e.key === 'Escape') { if (!dropPlayed()) closeGhosts(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel) { e.preventDefault(); deleteSelected(); return; }
     // In a plugin the space bar belongs to the host's transport.
     if (e.key === ' ' && !host.isPlugin) { e.preventDefault(); if (S.play) stopPlay(); else playSection(); return; }

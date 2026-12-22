@@ -21,7 +21,21 @@ export const K = {
   live: { held: [], root: -1, modifier: -1, source: 'none', strikes: 0 },
   lastRoot: -1, seenLo: 128, seenHi: -1, pressed: null,
   played: null,   // the last chord played on the keyboard, offered as a suggestion: { chord (effective), name, si }
+  pending: false, // the played chord stands in place of the selected one until Enter or a click keeps it, Esc drops it
+  pendingRoot: -1, // the left key that chose it: the right hand alone changes that chord while it waits, not the selected one
 };
+
+/** The selected chord stays as it was: nothing waits in its place. */
+export function settlePlayed() { K.pending = false; K.pendingRoot = -1; }
+
+/** The left key of a chord that waits in place of the selected one, or -1. */
+const waitingRoot = () => K.pending && S.sel && S.edMode === 'replace' ? K.pendingRoot : -1;
+
+/** Where the played chord is in the open list of candidates, or -1. */
+export function playedIndex() { return K.played ? S.ghostList.findIndex(r => r.midi) : -1; }
+
+/** The played chord shown in place of the selected one, waiting to be kept or dropped: its index, or -1. */
+export function pendingIndex() { return K.pending && S.sel && S.edMode === 'replace' && !S.play ? playedIndex() : -1; }
 
 export const keyboardSettings = () => ({ mode: K.mode, inKeyOnly: K.inKeyOnly, split: K.split });
 
@@ -47,7 +61,8 @@ export function syncKeyboard() {
 function keyboardPlace() {
   const idx = S.sel && sec().chords[S.sel.idx] ? S.sel.idx : null;
   if (idx == null) return { around: { si: S.si, at: sec().chords.length, replace: false }, selected: null };
-  return { around: { si: S.si, at: S.edMode === 'replace' ? idx : idx + 1, replace: S.edMode === 'replace' }, selected: { si: S.si, idx } };
+  const root = waitingRoot();
+  return { around: { si: S.si, at: S.edMode === 'replace' ? idx : idx + 1, replace: S.edMode === 'replace' }, selected: { si: S.si, idx, ...(root >= 0 && { root }) } };
 }
 
 function sendKeyboard() {
@@ -70,6 +85,7 @@ function rightTarget(keys) {
     const e = S.timeline[S.playStep], s = S.song.sections[e.si];
     return { variants: variantsOf(e.chord, s.key, e.chord.tex ?? s.texture, prof().register), root: -1, caption: 'keys.changesLoop' };
   }
+  if (waitingRoot() >= 0) return fromRoot(K.pendingRoot, 'keys.changes');
   const chord = S.sel && section.chords[S.sel.idx];
   if (chord) return { variants: variantsOf(chord, section.key, chord.tex ?? section.texture, prof().register), root: -1, caption: 'keys.changesSel' };
   return fromRoot(K.lastRoot >= 0 ? K.lastRoot : pc(section.key.tonic), 'keys.changes');
@@ -213,12 +229,21 @@ export function onKeyboard(state, { render }) {
   let redraw = false;
   if (struck.length && !K.open && !K.closedByHand) { K.open = true; host.setPref(KEYS_KEY + 'Open', '1'); redraw = true; }
   // The last chord played becomes a suggestion at once; nothing goes into the song by itself.
+  // With a chord selected, it also stands in that chord's place until Enter or a click keeps it, or Esc drops it.
   const chord = playedChord();
   let reveal = false;
-  if (chord && chordSymbol(chord) !== K.played?.name) {
-    K.played = { chord, name: chordSymbol(chord), si: S.si };
-    if (!S.sel && S.mainView === 'chords') S.ghostsOpen = reveal = true;
-    redraw = true;
+  if (chord) {
+    const name = chordSymbol(chord), replacing = !!(S.sel && S.edMode === 'replace');
+    if (name !== K.played?.name || (struck.length && replacing && !K.pending)) {
+      K.played = { chord, name, si: S.si };
+      // The right hand alone then changes the chord the left hand chose, always from its plain form: one change at a time.
+      // Without the left hand it is a change of the selected chord itself (or of the one already waiting).
+      if (K.live.source === 'left' && K.live.root >= 0) K.pendingRoot = K.live.root;
+      else if (!K.pending) K.pendingRoot = -1;
+      K.pending = replacing;
+      if (!S.sel && S.mainView === 'chords') S.ghostsOpen = reveal = true;
+      redraw = true;
+    }
   }
   // The 🎹 mark on the stage: on the chord the right hand is changing, while it does.
   if (JSON.stringify(markBefore) !== JSON.stringify(keyboardTarget())) redraw = true;

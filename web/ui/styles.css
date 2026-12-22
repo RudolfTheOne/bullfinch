@@ -107,7 +107,7 @@ input[type=number] { width: 58px; }
 .axis-label { fill: #8e97b5; font-size: 11px; letter-spacing: 0.04em; }
 .bass-glyph { font-size: 9px; font-weight: 600; pointer-events: none; }
 .slot-cap { fill: #b9b4aa; font-size: 11px; letter-spacing: 0.03em; font-style: italic; }
-.axis-key { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; }
+.axis-key { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; cursor: help; }
 .bar-num { fill: #a3abc4; font-size: 13px; font-weight: 600; }
 .gem-glyph { font-size: 12px; font-weight: 700; pointer-events: none; }
 .tile-glyph { fill: var(--c-resolved); font-size: 10px; pointer-events: none; }
@@ -319,6 +319,7 @@ button.on, .seg button.on { background: rgba(255, 255, 255, 0.09); border-color:
   background: #171c28; border-left: 1px solid rgba(255,255,255,0.16); border-top: 1px solid rgba(255,255,255,0.16); transform: rotate(45deg); }
 .pop-head { display: flex; justify-content: space-between; gap: 14px; font-size: 12px; color: var(--text); margin-bottom: 7px; }
 .pop-hint { color: var(--dim); }
+.pop-hint.keep { color: var(--text); }
 .pop-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Moving a chord on the stage */
@@ -352,6 +353,7 @@ body.chord-moving, body.chord-moving * { cursor: grabbing !important; }
 .gk.drama { background: #f7be5e; box-shadow: 0 0 0 2px var(--c-crimson); }
 .gk.bar { width: 18px; height: 4px; transform: none; background: linear-gradient(90deg, #8d9bff 60%, rgba(255,255,255,0.1) 60%); }
 .stage-legend span { cursor: help; }
+.legend .help { display: inline-flex; align-items: center; gap: 5px; cursor: help; }
 .key-group { font-size: 11.5px; color: var(--dim); margin: 10px 0 4px; }
 .key-legend { font-size: 11.5px; color: var(--dim); margin: 2px 0 2px; }
 .key-legend .lift { font-size: 8px; color: var(--c-amber); }

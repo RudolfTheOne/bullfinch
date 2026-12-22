@@ -50,7 +50,11 @@ export function installTooltips() {
     timer = setTimeout(() => { if (current !== el) return; box.textContent = s; box.hidden = false; place(); }, DELAY);
   });
   document.addEventListener('mousemove', e => { lastXY = [e.clientX, e.clientY]; place(); }, { passive: true });
-  document.addEventListener('mousedown', hide, true);
+  // A click on a plain explanation (cursor: help) keeps it: there is nothing to do there but read.
+  document.addEventListener('mousedown', e => {
+    if (current?.contains(e.target) && getComputedStyle(current).cursor === 'help') return;
+    hide();
+  }, true);
   document.addEventListener('dragstart', hide, true);
   document.addEventListener('keydown', hide, true);
   window.addEventListener('blur', hide);

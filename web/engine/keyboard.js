@@ -225,7 +225,8 @@ const slotCache = new Map();
  * place); the selected chord in its own place. A span keeps the song's own voicing for Base, the others are led
  * between its neighbours.
  *   events   = timeline(song).events, notes = compileSequence(song).notes
- *   selected = { si, idx } of the selected chord, or null
+ *   selected = { si, idx, root? } of the selected chord, or null; root: the left key of a played chord waiting in
+ *              its place, whose modifiers the right hand plays alone instead of the selected chord's
  */
 export function compileKeyboard(song, register, { mode = 'assist', inKeyOnly = true, split = SPLIT } = {},
   { events = [], notes = [], selected = null, around = null } = {}) {
@@ -233,21 +234,24 @@ export function compileKeyboard(song, register, { mode = 'assist', inKeyOnly = t
   const variantsAt = (chord, section, near, base) => variantsOf(chord, section.key, chord.tex ?? section.texture ?? 1, register, near, base).map(v => v.notes);
   const round = x => Math.round(x * 1e6) / 1e6;
   const target = selected && song.sections[selected.si]?.chords[selected.idx];
+  const sections = song.sections.map((s, i) => ({
+    left: sectionKeys(s, register, { inKeyOnly }, around?.si === i ? slotIn(song, i, around.at, around.replace, register) : slotIn(song, i, s.chords.length, false, register))
+      .map(k => k.variants.map(v => v.notes)),
+    snap: Array.from({ length: 12 }, (_, p) => inKeyOnly ? snapNote(s.key, p) - p : 0),
+    tonic: pc(s.key.tonic),
+  }));
+  // A chord chosen by the left hand that waits in place of the selected one (selected.root): the right hand alone
+  // changes it, as voiced in that place, which is where around points then.
+  const waiting = target && selected.root >= 0 ? sections[selected.si].left[selected.root] : null;
   return {
-    mode, split, inKeyOnly,
-    sections: song.sections.map((s, i) => ({
-      left: sectionKeys(s, register, { inKeyOnly }, around?.si === i ? slotIn(song, i, around.at, around.replace, register) : slotIn(song, i, s.chords.length, false, register))
-        .map(k => k.variants.map(v => v.notes)),
-      snap: Array.from({ length: 12 }, (_, p) => inKeyOnly ? snapNote(s.key, p) - p : 0),
-      tonic: pc(s.key.tonic),
-    })),
+    mode, split, inKeyOnly, sections,
     spans: events.map((e, k) => {
       const own = notes.filter(([start]) => start >= e.startBeat - 1e-6 && start < e.startBeat + e.beats - 1e-6);
       const velocity = own.length ? Math.max(...own.map(n => n[3])) : 0.7;
       const near = { prev: events[k - 1]?.voicing ?? null, next: events[k + 1]?.voicing ?? null };
       return { start: round(e.startBeat), beats: round(e.beats), velocity: round(velocity), variants: variantsAt(e.chord, song.sections[e.si], near, e.voicing) };
     }),
-    target: target ? variantsAt(target, song.sections[selected.si], slotIn(song, selected.si, selected.idx, true, register), voiced[selected.si].body[selected.idx]) : null,
+    target: waiting ?? (target ? variantsAt(target, song.sections[selected.si], slotIn(song, selected.si, selected.idx, true, register), voiced[selected.si].body[selected.idx]) : null),
   };
 }
 

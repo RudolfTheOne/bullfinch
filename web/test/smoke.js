@@ -69,6 +69,19 @@ export async function run(cc) {
     ok('a page that changes under a pointer at rest plays nothing', calls.one === atRest, JSON.stringify(calls));
     click(document.querySelector('#sidePanel [data-sugplay="1"]'));
     ok('▶ plays it in context', calls.seq === 1);
+    // A chord of the song: moving between the shapes of its crystal keeps the sound coming; clicking it after
+    // pointing at it does not strike it a second time.
+    const gemAt = i => document.querySelector(`#stage .gem[data-part="body"][data-idx="${i}"]`);
+    const shapes = gemAt(4).querySelectorAll('polygon, path'), heard0 = calls.one;
+    over(shapes[0]);
+    shapes[0].dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: shapes[1] }));
+    shapes[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: shapes[0] }));
+    await sleep(400);
+    const pointed = calls.one - heard0;
+    click(gemAt(4));
+    await sleep(400);
+    ok('a pointed-at chord sounds once, also when clicked', pointed === 1 && calls.one - heard0 === 1, `${pointed} ${calls.one - heard0}`);
+    click(gemAt(2));
     cc.host.audition = a0; cc.host.auditionNotes = s0;
 
     // Insert mode from the editor, then insert from a ghost.
@@ -216,7 +229,8 @@ export async function run(cc) {
       document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       S.si = 1; cc.render();
     }
-    ok('stage legend', /≡/.test(document.querySelector('#stageLegend').textContent));
+    ok('stage legend', /⌂/.test(document.querySelector('#stageLegend').textContent));
+    ok('axis words explain themselves', document.querySelectorAll('#stage .axis-key[data-tip]').length === 3);
     // Sections: an outro is added at the end; dragging a card moves it.
     {
       S.si = 0; cc.render();
@@ -539,6 +553,34 @@ export async function run(cc) {
     const other = [53, 55, 57, 50].find(n => chordSymbol(keyRow[n % 12].variants[0].chord) !== selName);
     host.playKey(other, 0.8); host.playKey(other, 0);
     ok('with a chord selected, the played one is offered in its place', S.edMode === 'replace' && S.ghostList[0]?.midi && S.ghostList[0].name === K.played?.name, `${S.ghostList[0]?.name} ${K.played?.name} ${S.ghostList.map(r => r.name + (r.midi ? '*' : '')).join()}`);
+    // It stands in the selected chord's place until Enter or a click keeps it; Esc or a click elsewhere drops it.
+    const press = k => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    const selChord = () => JSON.stringify(S.song.sections[S.si].chords[S.sel?.idx ?? 1]);
+    const waiting = () => !!document.querySelector('#stage [data-act="keep"]') && !!document.querySelector('#chordPop .pop-hint.keep');
+    const kept0 = selChord(), inPlace = waiting();
+    await sleep(20);   // the plugin learns that the right hand now changes the waiting chord
+    host.playKey(64, 0.7); host.playKey(64, 0);   // E: Rich
+    const richWanted = chordSymbol(keyRow[other % 12].variants[2].chord), richGot = K.played?.name;
+    ok('while it waits, the right hand alone changes it, not the selected chord', K.pending && richGot === richWanted && waiting() && selChord() === kept0, `${richGot} ${richWanted}`);
+    press('Escape');
+    ok('a played chord waits in place; Esc leaves the selected one', inPlace && !waiting() && !K.pending && S.sel?.idx === 1 && selChord() === kept0, `${inPlace} ${waiting()}`);
+    host.playKey(other, 0.8); host.playKey(other, 0);
+    const enterName = K.played?.name, again = waiting();
+    press('Enter');
+    const enterSec = S.song.sections[S.si];
+    ok('Enter keeps it', again && chordSymbol(effectiveChord(enterSec.chords[1], enterSec.key, enterSec.texture)) === enterName && !waiting() && S.sel?.idx === 1, `${again} ${enterName}`);
+    const third = [53, 55, 57, 50, 52].find(n => chordSymbol(keyRow[n % 12].variants[0].chord) !== enterName);
+    host.playKey(third, 0.8); host.playKey(third, 0);
+    const before3 = selChord(), waiting3 = waiting();
+    click(document.querySelector('#stage [data-act="bg"]'));
+    await sleep(10);
+    ok('a click elsewhere drops it', waiting3 && !waiting() && selChord() === before3, String(waiting3));
+    click(document.querySelector('#stage .gem[data-part="body"][data-idx="1"]'));
+    host.playKey(third, 0.8); host.playKey(third, 0);
+    const thirdName = K.played?.name;
+    click(document.querySelector('#stage [data-act="keep"]'));
+    const clickSec = S.song.sections[S.si];
+    ok('a click on it keeps it', chordSymbol(effectiveChord(clickSec.chords[1], clickSec.key, clickSec.texture)) === thirdName && !K.pending, thirdName);
     S.sel = null; S.ghostsOpen = false; K.played = null; cc.render();
     // A black key of the left hand outside the scale is grey and silent in name while “Stay in key” is on.
     const greyKey = [...document.querySelectorAll('#keysBar .key')].find(k => +k.dataset.note < K.split && k.querySelector('rect')?.getAttribute('fill') === '#4a4641');

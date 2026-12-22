@@ -175,7 +175,7 @@ function mixLight(hex) {
 /**
  * Render the stage.
  * m = { view, geometry, sel: {part, idx} | null, ghosts: [suggestion…] | null, ghostFrom: node | null,
- *       preview: candidate | null, playing: {part, idx} | null, playBeat, hoverGhost, appendable }
+ *       preview: candidate | null, previewKeep: the preview is a played chord that a click keeps, playing: {part, idx} | null, playBeat, hoverGhost, appendable }
  * ghosts: insertion branches after ghostFrom; the rest of the section moves right (insertion preview).
  * preview: one replacement candidate drawn in the selected chord's own slot, linked to both
  *          neighbours, the current crystal faded. Nothing moves and the section keeps its length.
@@ -283,12 +283,12 @@ export function renderStage(m) {
   // Axis words sit at the floor's corners (front = dark, back = light), the home label between them.
   const A0 = -0.6 - (g.lead || 0);   // the axis stands left of the previous section's stub
   const aDark = P(A0, FRONT), aLight = P(A0, 1.08), aBase = P(A0, 1.08), aTop = P(A0, 1.08, 1);
-  L.floor += `<text x="${f(aDark.x - 8)}" y="${f(aDark.y + 12)}" text-anchor="end" class="axis-key" fill="${mixLight(c.indigo)}">${esc(t('stage.dark'))} ↙</text>`;
+  L.floor += `<text x="${f(aDark.x - 8)}" y="${f(aDark.y + 12)}" text-anchor="end" class="axis-key" data-tip="${esc(t('stage.brightTip'))}" fill="${mixLight(c.indigo)}">${esc(t('stage.dark'))} ↙</text>`;
   const lightX = aLight.x - 8;
-  L.floor += `<text x="${f(lightX)}" y="${f(aLight.y - 2)}" text-anchor="end" class="axis-key" fill="${c.amber}">${esc(t('stage.light'))} ↗</text>`;
+  L.floor += `<text x="${f(lightX)}" y="${f(aLight.y - 2)}" text-anchor="end" class="axis-key" data-tip="${esc(t('stage.brightTip'))}" fill="${c.amber}">${esc(t('stage.light'))} ↗</text>`;
   L.floor += `<line x1="${f(aBase.x)}" y1="${f(aBase.y)}" x2="${f(aTop.x)}" y2="${f(aTop.y)}" stroke="${rgba(c.crimson, 0.4)}" stroke-dasharray="2 4"/>`;
   for (const h of [0.5, 1]) { const p = P(A0, 1.08, h); L.floor += `<line x1="${f(p.x - 4)}" y1="${f(p.y)}" x2="${f(p.x + 4)}" y2="${f(p.y)}" stroke="${rgba(c.crimson, 0.5)}"/>`; }
-  L.floor += `<text x="${f(aTop.x - 8)}" y="${f(Math.max(13, aTop.y + 4))}" text-anchor="end" class="axis-key" fill="${mixLight(c.crimson)}">${esc(t('stage.tension'))} ▲</text>`;
+  L.floor += `<text x="${f(aTop.x - 8)}" y="${f(Math.max(13, aTop.y + 4))}" text-anchor="end" class="axis-key" data-tip="${esc(t('stage.tensionTip'))}" fill="${mixLight(c.crimson)}">${esc(t('stage.tension'))} ▲</text>`;
   // Where the tonic sits on the floor.
   const homeZ = view.homeZ ?? null;
   if (homeZ != null) {
@@ -527,7 +527,9 @@ export function renderStage(m) {
     h += `<polygon points="${pts([P(x0, z - g.tileDz), P(x1, z - g.tileDz), P(x1, z + g.tileDz), P(x0, z + g.tileDz)].map(v => [v.x, v.y]))}" fill="${rgba(col, 0.35)}" stroke="${col}" stroke-dasharray="4 3"/>`;
     h += `<line x1="${f(ground.x)}" y1="${f(ground.y)}" x2="${f(air.x)}" y2="${f(air.y + g.r)}" stroke="${pv.dramatic ? c.crimson : col}" stroke-width="2.4" opacity="0.8"/>`;
     const cr = crystal(pv, g, air.x, air.y, ground, { selected: true });
-    h += cr.aura + cr.gem + cr.label + '</g>';
+    // A chord played on the keyboard, waiting in place: a click on it keeps it.
+    const gem = m.previewKeep ? `<g data-act="keep" pointer-events="visiblePainted" style="cursor:pointer" data-tip="${esc(t('pop.keepTip', { chord: pv.name }))}">${cr.gem}<circle cx="${f(air.x)}" cy="${f(air.y)}" r="${g.r + 6}" fill="transparent"/></g>` : cr.gem;
+    h += cr.aura + gem + cr.label + '</g>';
     L.ghosts += h;
   }
   if (m.ghosts?.length && m.ghostFrom) {

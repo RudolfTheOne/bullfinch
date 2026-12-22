@@ -127,9 +127,10 @@ export function renderEditor(node, opts) {
  * Replacements for the selected chord, in a small pop-up right under it on the stage.
  * Pointing at one shows and plays it in place of the chord; a click swaps it in.
  */
-export function renderChordPop(node, alts, hoverIdx) {
+export function renderChordPop(node, alts, hoverIdx, pending = -1) {
   if (!node || !alts?.length) return '';
-  return `<div class="pop-head"><span>${esc(t('pop.title', { chord: node.name }))}</span><span class="pop-hint">${esc(t('pop.hint'))}</span></div>
+  const hint = pending >= 0 ? t('pop.keepHint', { played: alts[pending].name, chord: node.name }) : t('pop.hint');
+  return `<div class="pop-head"><span>${esc(t('pop.title', { chord: node.name }))}</span><span class="pop-hint${pending >= 0 ? ' keep' : ''}">${esc(hint)}</span></div>
     <div class="pop-chips">${alts.map((r, i) => {
       const c = atmosphere(r.z);
       return `<button class="alt-chip${r.dramatic ? ' dramatic' : ''}${hoverIdx === i ? ' hover' : ''}" draggable="true" data-alt="${i}" data-tip="${esc(reasonText(r))}"><span class="alt-dot" style="background:${c}"></span>${r.midi ? '<span class="sug-midi">🎹</span>' : ''}<b>${esc(r.name)}</b><span class="alt-tag">${esc(r.analysis.label)}</span></button>`;

@@ -1122,4 +1122,9 @@ test('the plugin gets the notes of every key under every modifier, per section',
   assert.ok(full.spans.every(s => s.velocity > 0 && s.velocity <= 1 && s.variants.length === 7));
   assert.equal(full.target.length, 7);
   assert.deepEqual([...new Set(full.target[1].map(n => n % 12))].sort((a, b) => a - b), [0, 5, 9], 'the selected F, Simple');
+  // A chord chosen by the left hand waits in the selected chord's place: the right hand alone changes that one.
+  const around = { si: 1, at: 2, replace: true };
+  const waiting = compileKeyboard(song, {}, {}, { events, notes, around, selected: { si: 1, idx: 2, root: 2 } });
+  assert.deepEqual(waiting.target, waiting.sections[1].left[2], 'the waiting D chord, voiced in that place');
+  assert.deepEqual(compileKeyboard(song, {}, {}, { events, notes, around, selected: { si: 1, idx: 2 } }).target, full.target);
 });

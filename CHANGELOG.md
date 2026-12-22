@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- With a chord selected, a chord played on the MIDI keyboard stands in its place on the stage, so you see and hear it
+  in context. **Enter** or a click on it keeps it; **Esc** or a click elsewhere leaves the selected chord as it was.
+  While it waits, the right hand alone changes it (Rich, Darker…), not the selected chord. With suggestions for the
+  next chord open, **Enter** puts in the 🎹 one.
+- Pointing at the chord before the suggestions now really plays it. The sound was cancelled when the pointer moved
+  from one face of the crystal to another.
+- A chord you point at and then click sounds once, not twice. A chord heard less than 1.5 s ago is not struck again.
+- The stage's axis words explain themselves: point at **tension ▲** or at **dark ↙** / **light ↗**. The legend under
+  the stage keeps only the marks the axes do not explain, and common tones are explained once, by the piano roll's
+  legend.
+- A tooltip on a plain explanation stays when you click it.
+
 ## 0.3.2
 
 - Point at a chord of the song to hear it also while suggestions for the next one are open, as they are after every

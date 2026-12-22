@@ -1,7 +1,7 @@
 // Draws the state: the whole window, or only the part that has changed.
 
 import { t } from '../i18n/strings.js';
-import { keyboardTarget, renderKeys, syncKeyboard } from './keys.js';
+import { keyboardTarget, pendingIndex, renderKeys, syncKeyboard } from './keys.js';
 import { renderCircle, renderGrid } from './palette.js';
 import { esc, genreOptions, renderChordPop, renderEditor, renderModPanel, renderMorePanel, renderSectionMap, renderStageHead, renderStatus, renderSuggestPanel, renderTexture, secName, useSongForNames } from './panels.js';
 import { ownPattern, renderPatternMenu, renderPatterns, renderViewBar } from './patterns.js';
@@ -155,10 +155,10 @@ export function renderMain() {
   $('#stageHead').innerHTML = renderStageHead(S.song, S.si, view, { keyScope: S.keyScope, modeMenu: S.modeMenu });
   $('#textureBox').innerHTML = renderTexture(sec());
   const selNode = findNode(view, S.sel);
-  const legendKeys = ['anchorClamp', 'height', 'colour', 'drama', 'bass', 'dim', 'home', 'drag'];
+  const legendKeys = ['drama', 'bass', 'dim', 'home', 'drag'];
   $('#stageLegend').innerHTML = legendKeys.map(k => `<span data-tip="${esc(t('legend.' + k).replace(/<[^>]+>/g, ''))}">${t('legendS.' + k)}</span>`).join('');
   $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode, patternMenu: S.patternMenu, pattern: selNode && ownPattern(selNode.chord, sec())?.name });
-  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}<i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
+  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><span class="legend"><span class="help" data-tip="${esc(t('roll.legend.anchorTip'))}"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}</span><i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
   S.geometry = geometryFor(view);
   syncViewCtl();
   drawStage();
@@ -183,7 +183,7 @@ export function redrawZoom() {
 /** The replacement pop-up under the selected chord (replace mode only). */
 export function placeChordPop(node) {
   const pop = $('#chordPop');
-  const html = S.sel && S.edMode === 'replace' && !S.play && !S.patternMenu ? renderChordPop(node, S.ghostList, S.hoverGhost) : '';
+  const html = S.sel && S.edMode === 'replace' && !S.play && !S.patternMenu ? renderChordPop(node, S.ghostList, S.hoverGhost ?? pendingIndex(), pendingIndex()) : '';
   if (!html) { pop.hidden = true; pop.innerHTML = ''; return; }
   pop.innerHTML = html; pop.hidden = false;
   // Under the floor's front edge at the chord's x: it never covers the chord or its neighbours' crystals.
@@ -219,13 +219,14 @@ export function drawStage() {
   const replacing = !!(S.sel && S.edMode === 'replace');
   const showGhosts = S.ghostsOpen && !S.play && !replacing;
   const empty = !view.body.length;
-  const hovered = S.hoverGhost != null ? S.ghostList[S.hoverGhost] : null;
+  const hovered = S.hoverGhost != null ? S.ghostList[S.hoverGhost] : null, kb = pendingIndex();
   $('#stage').innerHTML = renderStage({
     view, geometry: g, sel: S.sel,
     ghosts: showGhosts ? S.ghostList : null,
     ghostFrom: showGhosts ? (S.sel || (empty ? { part: 'port', idx: -1 } : lastRef(view))) : null,
     mode: S.sel ? S.edMode : 'insert',
-    preview: replacing && !S.play ? (hovered ? previewOf(hovered) : S.palPreview) : null,
+    preview: replacing && !S.play ? (hovered ? previewOf(hovered) : kb >= 0 ? previewOf(S.ghostList[kb]) : S.palPreview) : null,
+    previewKeep: !hovered && kb >= 0,
     playing: S.playing, playBeat: S.playBeat, hoverGhost: S.hoverGhost,
     appendable: !S.ghostsOpen && !S.play, keyboardOn: keyboardTarget(),
   });
@@ -295,7 +296,7 @@ export function renderSide() {
   const replacing = !!(selNode && S.edMode === 'replace');
   if (S.tab === 'suggest') {
     if (replacing) {
-      el.innerHTML = renderSuggestPanel(S.ghostList, { mode: 'replace', title: t('edit.replaceWith', { chord: selNode.name }), sub: t('edit.replaceSub'), current: selNode.name, hoverIdx: S.hoverGhost })
+      el.innerHTML = renderSuggestPanel(S.ghostList, { mode: 'replace', title: t('edit.replaceWith', { chord: selNode.name }), sub: t('edit.replaceSub'), current: selNode.name, hoverIdx: S.hoverGhost ?? pendingIndex() })
         + renderMorePanel(S.moreList, { open: S.moreOpen, hoverIdx: S.hoverMore, mode: replacing ? 'replace' : 'insert', typed: S.typed || '', typedError: S.typedError })
         + glyphKey();
     } else {

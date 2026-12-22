@@ -71,6 +71,10 @@ key plays; switch it to **Plain keyboard** to play a melody over the chords inst
 wherever the chords play: on the built-in piano, or with **MIDI only** on the other track. Chords from the keyboard
 are sent as MIDI too, so the other track can record them.
 
+The last chord you play is offered first among the suggestions, marked 🎹; nothing goes into the song by itself.
+With a chord selected, the played one stands in its place on the stage: **Enter** or a click on it keeps it,
+**Esc** or a click elsewhere leaves the selected chord as it was. While it waits, the right hand alone changes it.
+
 ## Development
 
 The interface is plain HTML, CSS and JavaScript with no dependencies and no build step. It also runs in a

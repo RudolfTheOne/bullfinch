@@ -23,6 +23,18 @@ export function hoverAudition(fn) {
 
 export function cancelHover() { clearTimeout(hoverTimer); }
 
+// A chord just heard is not struck again: pointing at it and then clicking it, or the stage redrawing under the
+// pointer after the click, would sound it twice.
+const REHEAR_MS = 1500;
+let heard = { key: null, at: -Infinity };
+/** Plays fn unless the same thing (key) sounded less than REHEAR_MS ago. */
+export function hearOnce(key, fn) {
+  const now = performance.now();
+  if (heard.key === key && now - heard.at < REHEAR_MS) return;
+  heard = { key, at: now };
+  fn();
+}
+
 /** Hover = the one chord, short, once per entry. */
 export function hoverChord(notes) { hoverAudition(() => host.audition(notes, { dur: 1.1 })); }
 
