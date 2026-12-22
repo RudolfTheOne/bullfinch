@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.3
 
 - With a chord selected, a chord played on the MIDI keyboard stands in its place on the stage, so you see and hear it
   in context. **Enter** or a click on it keeps it; **Esc** or a click elsewhere leaves the selected chord as it was.
