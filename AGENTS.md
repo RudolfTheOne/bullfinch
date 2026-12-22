@@ -9,6 +9,8 @@
   web/i18n/en.js has it. tests/docs.test.js checks that every such name still exists, and that the numbers in the
   README and on the website (styles, genres, patterns, scales, ways into a key, undo steps) are the program's own.
 - Every text on screen goes into web/i18n/en.js, not into the code.
+- The README's Install and First steps say the same as the website's Install & setup page (site/content/en/start.md):
+  change both together.
 
 ## Releasing a version
 
@@ -23,9 +25,11 @@ the website are behind.
 3. Read the website (site/content/en: index.html, guide.md, start.md) against the same changes. The guide follows
    the window from top to bottom. Plain words for people who do not know music theory, and nothing the code does
    not do. Check every claim you add in the code.
-4. Run `python3 scripts/screenshots.py` (about 20 seconds; needs Chrome), then look at every picture in site/img:
-   the right state, nothing cut off, nothing out of date. A new feature that deserves a picture gets a step in
-   the script's SESSIONS and a place on the website.
+4. Pictures: `node scripts/release-check.mjs` makes them again whenever the interface changed (about 20 seconds,
+   needs Chrome; `python3 scripts/screenshots.py` alone does the same) and lists the ones that came out different.
+   Look at each of those: the right state, nothing cut off. The others are byte for byte as before. A new feature
+   that deserves a picture gets a step in the script's SESSIONS and a place on the website. The README shows
+   site/img/app.png, so it stays current too.
 5. `npm test`, and `node scripts/build-site.mjs`, which checks every link between the pages. Look at the built
    pages (`python3 -m http.server -d _site`), at least the ones that changed.
 6. If ../chord-plugin/research/porownanie/konkurencja.md exists, add a snapshot for this version (its first section

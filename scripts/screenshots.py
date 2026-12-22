@@ -152,6 +152,9 @@ def main():
                     for _ in range(100):
                         if page.eval("!!document.querySelector('#stage .gem')"): break
                         time.sleep(0.1)
+                    # Moving dashes and glows would be caught at another moment each time: the same interface must give
+                    # the same pictures, so nothing moves while they are made.
+                    page.eval("document.head.insertAdjacentHTML('beforeend', '<style>*, *::before, *::after { animation: none !important; transition: none !important; }</style>')")
                     time.sleep(1.5)
                     for step in steps:
                         if 'eval' in step: page.eval(step['eval'])

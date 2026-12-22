@@ -2,13 +2,18 @@
 
 # Bullfinch
 
-A chord progression plugin that suggests what could come next, tells you why, and plays it in time with
-your DAW.
+A free chord progression plugin that suggests what could come next, tells you why, and voices every chord
+smoothly, in time with your DAW. No music theory needed: point at a chord and listen.
 
-![Bullfinch with a verse in A minor and replacements for the selected chord](docs/screenshot.png)
+**[Website](https://rudolftheone.github.io/bullfinch/)** ·
+**[Try it in your browser](https://rudolftheone.github.io/bullfinch/app/)** ·
+[How it works](https://rudolftheone.github.io/bullfinch/guide.html) ·
+[Download](https://github.com/RudolfTheOne/bullfinch/releases/latest)
 
-> **Early development.** Bullfinch is a VST3 for macOS and Windows, tried out so far in Ableton Live 12 on a
-> Mac. The Windows version is built and tested automatically but has not been used in a DAW yet, so
+![Bullfinch with a verse in A minor and replacements for the selected chord](site/img/app.png)
+
+> **Early development.** Bullfinch is a VST3 for macOS and Windows, tried out mostly in Ableton Live on a Mac.
+> The Windows version is built and tested automatically but has seen fewer DAWs, so
 > [reports](https://github.com/RudolfTheOne/bullfinch/issues) are welcome.
 
 ## Features
@@ -77,28 +82,28 @@ it installs only releases signed with the project's key.
 
 ## First steps
 
-1. Load Bullfinch on a MIDI track. The first time it opens with an example song, later with the
-   song you worked on last. It joins in with your DAW after your first change.
-2. Click a chord to see what could replace it, or **+ chord** to continue the section.
+1. Load Bullfinch on a MIDI track. The first time it opens with an example song, later with the song you worked on
+   last. It joins in with your DAW after your first change.
+2. Click **+ chord** to continue the section, or click a chord to see what could replace it. Point at a suggestion
+   to hear it; click to use it.
 3. Press play in your DAW. The section on the stage loops in time.
-4. Switch from **Chord progression** to **Playing patterns** and choose how the section, or one of its chords,
-   is played. The same choice for a selected chord is under the stage.
-5. Drag the clip in the top right corner onto a MIDI track to keep the result.
-6. Open the **Song map** when one section is not enough. The clip of the whole song is there too.
+4. Choose a style at the top: the suggestions and the playing patterns follow it, and **🎲 Example in this genre**
+   writes a whole song in it to start from.
+5. Switch from **Chord progression** to **Playing patterns** and choose how the section, or one of its chords, is
+   played.
+6. Drag the clip in the top right corner onto a MIDI track to keep the result. The **Song map** has the clip of the
+   whole song.
 
 To play another instrument live, set that track's **MIDI From** to the Bullfinch track, pick **Bullfinch**
 (not Post FX) in the menu below it and set **Monitor** to **In**. Then switch Bullfinch from **Piano + MIDI**
 to **MIDI only**, or you will hear both.
 
-A MIDI keyboard on the Bullfinch track plays chords for you: the left hand, below middle C, chooses the chord by its
-root, and the seven white keys from middle C up change how it sounds. **🎹 MIDI** at the bottom right shows what each
-key plays; switch it to **Plain keyboard** to play a melody over the chords instead. Either way the keyboard plays
-wherever the chords play: on the built-in piano, or with **MIDI only** on the other track. Chords from the keyboard
-are sent as MIDI too, so the other track can record them.
+A MIDI keyboard on the Bullfinch track plays chords for you: the left hand, below middle C, chooses the chord, and
+the seven white keys from middle C up change how it sounds. **🎹 MIDI** at the bottom right shows what each key
+plays. Every chord you play is offered as a suggestion; nothing goes into the song by itself.
 
-The last chord you play is offered first among the suggestions, marked 🎹; nothing goes into the song by itself.
-With a chord selected, the played one stands in its place on the stage: **Enter** or a click on it keeps it,
-**Esc** or a click elsewhere leaves the selected chord as it was. While it waits, the right hand alone changes it.
+Everything else, from the stage to key changes, is in [How it works](https://rudolftheone.github.io/bullfinch/guide.html)
+on the website, with pictures.
 
 ## Development
 
@@ -197,6 +202,12 @@ changelog, [Features](#features) and what is not there yet, the website and its 
 Bug reports and ideas are welcome in the [issues](https://github.com/RudolfTheOne/bullfinch/issues). For a
 code change, please run the tests first and add one for what you changed. The engine tests describe musical
 cases in plain chord names, so they are a good place to show a suggestion that sounds wrong.
+
+## Buy the author a coffee
+
+Bullfinch is free and will stay free. If it helps you write music, you can
+[buy the author a coffee on Ko-fi](https://ko-fi.com/rudolftheone). Telling a friend, or reporting a problem, helps
+just as much.
 
 ## License
 
