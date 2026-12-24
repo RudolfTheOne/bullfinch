@@ -1,0 +1,15 @@
+Bullfinch is free software under the GNU Affero General Public License, version 3 or later:
+https://github.com/RudolfTheOne/bullfinch
+
+The piano sound is made from recordings of a Yamaha C5 grand piano:
+
+  Salamander Grand Piano V3 by Alexander Holm
+  https://github.com/sfzinstruments/SalamanderGrandPiano
+  Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+  https://creativecommons.org/licenses/by/3.0/
+
+The recordings were changed for Bullfinch: two of the sixteen velocity layers were chosen, trimmed, shortened,
+filtered below 20 Hz, matched in timing and loudness, converted to 44.1 kHz and compressed as Ogg Vorbis.
+Their author does not endorse Bullfinch.
+
+The warm keys are Bullfinch's own.

@@ -24,7 +24,7 @@ useSongForNames(() => S.song);
 /** Tells the plugin what to play with the host's transport. */
 function syncPlayback() {
   if (S.playMode === 'section') S.playTarget = S.si;
-  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, waiting: S.waiting, repeat: S.repeat, piano: S.piano });
+  host.setPlayback({ mode: S.playMode, section: S.playTarget ?? S.si, follow: S.follow, waiting: S.waiting, repeat: S.repeat, piano: S.piano, sound: S.sound });
 }
 
 export function render() {
@@ -75,9 +75,10 @@ export function renderHeader() {
   $('#followBtn').hidden = !host.isPlugin;
   $('#followBtn').textContent = t(S.follow ? 'follow.on' : 'follow.off');
   $('#followBtn').classList.toggle('on', S.follow);
-  $('#pianoBtn').hidden = !host.isPlugin;
-  $('#pianoBtn').textContent = t(S.piano ? 'piano.on' : 'piano.off');
-  $('#pianoBtn').classList.toggle('on', S.piano);
+  // Without a DAW there is nobody to send MIDI to.
+  $('#soundSel').innerHTML = ['piano', 'warm-keys', ...(host.isPlugin ? ['midi'] : [])].map(id => `<option value="${id}">${esc(t('sound.' + id))}</option>`).join('');
+  $('#soundSel').value = S.piano || !host.isPlugin ? S.sound : 'midi';
+  $('#soundSel').title = t(host.isPlugin ? 'sound.tip' : 'sound.tipBrowser');
   $('#mapBtn').innerHTML = `<i class="chevron"></i>${esc(t('map.name'))} <small>${esc(t('map.count', { n: S.song.sections.length }))}</small>`;
   $('#mapBtn').classList.toggle('on', S.mapOpen);
   $('#mapBtn').setAttribute('aria-expanded', S.mapOpen);

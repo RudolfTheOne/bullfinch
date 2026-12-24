@@ -9,7 +9,7 @@ import { brightness, brightnessToZ, colourScore, colourTerm, positionScore, wInt
 import { tension, tpsDistance, attraction, isDramatic, KK } from '../web/engine/tension.js';
 import { voiceSequence, muddyPairs, alignVoices, hasParallelOuter, MUD_LIMIT } from '../web/engine/voicing.js';
 import { phraseState } from '../web/engine/phrase.js';
-import { suggest, suggestReplace, turnsOnRoot, chromaticLine } from '../web/engine/suggest.js';
+import { suggest, suggestReplace, scoreCandidates, turnsOnRoot, chromaticLine } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge, plainKey, removeModulation, smoothPath, pathsInto, bridgeInto, keyMoods, nextEntry, entryOf } from '../web/engine/modulation.js';
 import { keysEqual } from '../web/engine/keys.js';
 import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, cloneSong, keepVoicings, pinVoicings, arrangeChord, notePlaces, releaseChord, smoothVoicings, roughVoicings, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
@@ -18,6 +18,8 @@ import { genreDemo, parsePhrase, seeded, seamFit } from '../web/engine/demo.js';
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
 import { styleOf } from '../web/engine/progressions.js';
 import { parseRoman } from '../web/engine/idioms.js';
+import { readFileSync } from 'node:fs';
+import { SOUNDS, loudShare, readPack } from '../web/audio/instrument.js';
 
 const C = s => parseChord(s);
 const K = s => parseKey(s);
@@ -565,6 +567,37 @@ test('suggestions: sound over count, out of key only with a high score, at least
     assert.ok(usual.length >= 3 && usual.length <= 5, `${g}: ${list.length}`);
     for (const r of usual) if (r.analysis.kind !== 'diatonic') assert.ok(r.score >= (r.slot === 'bold' ? 0.45 : 0.6) || r.idiom, `${g}: weak out-of-key ${chordSymbol(r.chord)} ${r.score.toFixed(2)}`);
   }
+});
+
+test('the recordings cover the keyboard, and loops have a way in', () => {
+  for (const [id, layers] of [['piano', 2], ['warm-keys', 1]]) {
+    const file = readFileSync(new URL(`../web/sounds/${SOUNDS[id].file}`, import.meta.url));
+    const { rate, keys } = readPack(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+    assert.equal(rate, 44100);
+    assert.deepEqual(keys.map(k => k.note), Array.from({ length: 30 }, (_, i) => 21 + 3 * i));
+    for (const k of keys) {
+      const recordings = [k.loud, k.soft].filter(Boolean);
+      assert.equal(recordings.length, layers);
+      for (const r of recordings) {
+        assert.equal(new TextDecoder().decode(r.ogg.slice(0, 4)), 'OggS', `${id} ${k.note}`);
+        if (id === 'warm-keys') assert.ok(r.loop[0] > 256 && r.loop[1] - r.loop[0] >= 3 * rate && r.loop[1] === r.frames - 256, `${id} ${k.note}`);
+      }
+    }
+  }
+  assert.deepEqual([0.2, 0.35, 0.6, 1].map(loudShare), [0, 0, 1, 1]);
+});
+
+test('the numeral of a suggestion goes with its name, texture included', () => {
+  const key = parseKey('Am');
+  const label = (k, s, tex = 1) => scoreCandidates({ key: parseKey(k), sectionTex: tex }).find(r => chordSymbol(r.chord) === s).analysis.label;
+  for (const [s, plain, warm] of [['E', 'V', 'V7'], ['B♭', '♭II', '♭IImaj7'], ['Dm', 'iv', 'iv7'], ['Am', 'i', 'i7'], ['G', 'VII', 'VIIadd9'], ['B7', 'V7/v', 'V7/v'], ['G♯°7', 'vii°7', 'vii°7']]) {
+    assert.equal(label('Am', s, 0), plain, s);
+    assert.equal(label('Am', s), warm, s);
+  }
+  // The same numeral as on the stage once the chord is there.
+  for (const r of suggest({ key, sectionTex: 2, profile: getGenre('pop.modern').profile })) assert.equal(r.analysis.label, analyze(r.eff, key).label);
+  // Its ninth must not hide where a secondary dominant leads.
+  assert.equal(label('A', 'B/D♯'), 'V⁶/V');
 });
 
 test('one chord from outside the key ends the list, except where it would only disturb', () => {

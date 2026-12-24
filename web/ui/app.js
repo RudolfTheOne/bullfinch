@@ -22,7 +22,7 @@ import { bindSidePanel } from './side-events.js';
 import { bindNoteDrag } from './note-drag.js';
 import { bindStageDrag } from './stage-drag.js';
 import { bindStage } from './stage-events.js';
-import { $, DEMO, HOVER_KEY, LANG_KEY, LIKED_KEY, MAP_KEY, S, SIDE_KEY, THEME_KEY, host, redo, sec, undo, editionSong } from './state.js';
+import { $, DEMO, HOVER_KEY, LANG_KEY, LIKED_KEY, MAP_KEY, S, SIDE_KEY, SOUND_KEY, THEME_KEY, host, redo, sec, undo, editionSong } from './state.js';
 import { bindTransition } from './transition.js';
 import { render, renderMain, renderSamplerView, renderSide } from './view.js';
 
@@ -38,7 +38,12 @@ function bind() {
   $('#playSong').addEventListener('click', () => { if (S.play?.mode === 'song') stopPlay(); else { if (S.play) host.stop(); playSongFromHere(); } });
   $('#hoverBtn').addEventListener('click', () => { S.hover = !S.hover; host.setPref(HOVER_KEY, S.hover ? '1' : '0'); host.stopAudition(); render(); });
   $('#repeatBtn').addEventListener('click', () => { S.repeat = !S.repeat; if (S.play?.mode === 'song') stopPlay(); else render(); });
-  $('#pianoBtn').addEventListener('click', () => { S.piano = !S.piano; render(); });
+  $('#soundSel').addEventListener('change', e => {
+    S.piano = e.target.value !== 'midi';
+    if (S.piano) S.sound = e.target.value;
+    if (!host.isPlugin) { host.setPref(SOUND_KEY, S.sound); host.context(); }   // starts fetching it
+    render();
+  });
   $('#followBtn').addEventListener('click', () => { S.follow = !S.follow; S.waiting = false; render(); });
   bindMidiDrag();
   $('#undoBtn').addEventListener('click', doUndo);
@@ -133,9 +138,9 @@ function readSong(json) {
   try { return fromJSON(json); } catch { return null; }
 }
 
-function usePlayback({ mode, section, follow, waiting, repeat, piano }) {
+function usePlayback({ mode, section, follow, waiting, repeat, piano, sound }) {
   S.waiting = !!waiting;
-  S.playMode = mode; S.playTarget = section; S.follow = follow; S.repeat = repeat; S.piano = piano;
+  S.playMode = mode; S.playTarget = section; S.follow = follow; S.repeat = repeat; S.piano = piano; S.sound = sound ?? 'piano';
   S.si = Math.max(0, Math.min(section, S.song.sections.length - 1));
 }
 
@@ -163,6 +168,7 @@ export async function boot() {
   applyTheme(params.get('theme') || host.getPref(THEME_KEY) || DEFAULT_THEME, { save: params.has('theme') });
   S.hover = host.getPref(HOVER_KEY) !== '0';
   try { S.favourites = new Set(JSON.parse(host.getPref(LIKED_KEY)) ?? []); } catch { S.favourites = new Set(); }
+  if (!host.isPlugin && host.getPref(SOUND_KEY) === 'warm-keys') S.sound = 'warm-keys';
   S.mapOpen = host.getPref(MAP_KEY) === '1';
   S.sideOpen = host.getPref(SIDE_KEY) !== '0';
   S.si = Math.min(+(params.get('sec') ?? (song ? 0 : 1)), S.song.sections.length - 1);

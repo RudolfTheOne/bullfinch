@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- A new **Piano**: a recorded grand piano, a Yamaha C5, takes the place of the synthesised one.
+- A second sound, **Warm keys**: a soft synthesizer that lasts as long as a chord does. Choose it where **Piano + MIDI**
+  used to be; both sounds still send MIDI, and **MIDI only** is there too. The choice is saved with the project. Older
+  projects open with the piano, or stay silent if they were on MIDI only.
+- The browser demo has both sounds and lets you choose.
+- The plugin is about 7 MB larger, for the recordings.
+- The Roman numeral of a suggested chord matches its name: E7 in A minor is V7 and B♭maj7 is ♭IImaj7, as on the stage.
+  The suggestions used to show the numeral of the plain chord, V and ♭II.
+- The guide says what the Minor scale is: natural minor, with the raised seventh of harmonic minor in the chords that
+  pull home.
+
 ## 0.5.0
 
 - A **✨ twist** at the end of the suggestions: one chord from outside the key (B♭ after C and F, for example), when

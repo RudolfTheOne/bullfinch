@@ -13,9 +13,11 @@
 //   stopAudition()
 //   play(notes, { tempo, loop, beats, onBeat, onEnd })  beats = length of the passage
 //   stop(), setTempo(bpm)
-//   setPlayback({ mode, section, follow, waiting, repeat, piano })
+//   setPlayback({ mode, section, follow, waiting, repeat, piano, sound })
 //                                                 what to play along with the host's transport, and how;
-//                                                 waiting = follow is off only until the first edit
+//                                                 waiting = follow is off only until the first edit;
+//                                                 sound = 'piano' | 'warm-keys'; piano = false: MIDI only, but auditions
+//                                                 still play with that sound
 //   saveState(json, sequence, edited)             sequence = compileSequence(song); edited = false when the song
 //                                                 was only opened
 //   setKeyboard(map)                              what a MIDI keyboard on the track plays: compileKeyboard() in

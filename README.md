@@ -52,8 +52,10 @@ Keep it true with every release (see [Making a release](#making-a-release)).
   window is closed, and the song is saved with the project.
 - **MIDI clips.** Drag a section or the whole song onto a track, or route the notes live to another
   instrument.
-- **A demo in the browser**, on [the website](https://rudolftheone.github.io/bullfinch/): one section, with a
-  small piano.
+- **Two built-in sounds.** A recorded grand piano, and warm keys: a soft synthesizer that lasts as long as a chord
+  does. Or MIDI only, for your own instruments.
+- **A demo in the browser**, on [the website](https://rudolftheone.github.io/bullfinch/): one section, with both
+  sounds.
 
 Not there yet: Audio Unit, CLAP and AAX versions (so no Logic Pro), Intel Macs, other scales (Locrian, harmonic or
 melodic minor, pentatonic, your own), time signatures other than 4/4, sections longer than 16 bars, rests,
@@ -98,8 +100,8 @@ it installs only releases signed with the project's key.
    whole song.
 
 To play another instrument live, set that track's **MIDI From** to the Bullfinch track, pick **Bullfinch**
-(not Post FX) in the menu below it and set **Monitor** to **In**. Then switch Bullfinch from **Piano + MIDI**
-to **MIDI only**, or you will hear both.
+(not Post FX) in the menu below it and set **Monitor** to **In**. Then switch Bullfinch from **Piano** or
+**Warm keys** to **MIDI only**, or you will hear both.
 
 A MIDI keyboard on the Bullfinch track plays chords for you: the left hand, below middle C, chooses the chord, and
 the seven white keys from middle C up change how it sounds. **🎹 MIDI** at the bottom right shows what each key
@@ -111,7 +113,7 @@ on the website, with pictures.
 ## Development
 
 The interface is plain HTML, CSS and JavaScript with no dependencies and no build step. It also runs in a
-browser, with a WebAudio piano in place of the plugin:
+browser, with WebAudio in place of the plugin:
 
 ```sh
 python3 scripts/serve.py      # http://127.0.0.1:8765
@@ -124,9 +126,10 @@ python3 scripts/serve.py      # http://127.0.0.1:8765
 | `web/engine` | Music theory: suggestions, example songs, playing patterns, tension, brightness, voice leading, modulation. No DOM, no audio. |
 | `web/ui` | The interface, drawn as SVG. |
 | `web/audio` | The connection to whatever plays the notes; `host.js` describes it. |
+| `web/sounds` | The recordings behind the two built-in sounds, for the plugin and the browser alike. Made by `scripts/make-sounds.mjs`. |
 | `web/i18n` | Every word on screen, one file per language. `en.js` is the reference. |
 | `site` | The website: pages in `site/content/<language>/`, built by `node scripts/build-site.mjs` into `_site/`, with Bullfinch itself under `app/`. |
-| `src` | The JUCE plugin: transport, MIDI, piano, saved state. It knows notes, not chords. |
+| `src` | The JUCE plugin: transport, MIDI, the built-in sounds, saved state. It knows notes, not chords. |
 | `tests` | Tests for the engine (Node) and the plugin (C++). |
 
 New playing patterns are easy to add: `web/engine/data/patterns-library.js` describes both ways to write them,
@@ -222,3 +225,8 @@ Some playing patterns come from other open projects:
   CC0.
 - Jazz, Latin and rock chord rhythms: [Impro-Visor](https://github.com/Impro-Visor/Impro-Visor), copyright
   Robert Keller and Harvey Mudd College, GNU GPL version 2 or later.
+
+The piano sound is made from the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by
+Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The recordings were changed: two velocity
+layers chosen, trimmed, shortened, matched in timing and loudness, and compressed. The warm keys are Bullfinch's own
+(`scripts/make-sounds.mjs`).

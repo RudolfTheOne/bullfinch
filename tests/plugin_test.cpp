@@ -49,6 +49,7 @@ struct Rig
         plugin.setSettingsFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("BullfinchTest"));
         plugin.setPlayHead (&transport);
         plugin.setRateAndBufferSizeDetails (sampleRate, size);
+        plugin.setNonRealtime (true);    // these tests run faster than sounds are decoded
         plugin.prepareToPlay (sampleRate, size);
     }
 
@@ -267,6 +268,7 @@ double costOf (BullfinchProcessor& plugin)
 void testPianoAtRest()
 {
     Rig rig (256);
+    rig.run (0.1);    // the recordings are decoded
     const double cost = costOf (rig.plugin);
     check (cost < 0.05, "a silent piano costs next to nothing: " + juce::String (cost * 1000 / 60, 3) + " ms per second");
     rig.plugin.audition ({ { { 0, 0.5, 60, 0.7f } }, {} }, 60);
@@ -309,6 +311,92 @@ void testPianoSwitch()
     rig.plugin.audition ({ { { 0, 0.5, 60, 0.7f } }, {} }, 60);
     rig.run (0.5);
     check (rig.peak > 0.02f, "auditions still sound");
+}
+
+/** The loudest sample while running for so many seconds. */
+float peakOf (Rig& rig, double seconds)
+{
+    rig.peak = 0;
+    rig.run (seconds);
+    return rig.peak;
+}
+
+void testSounds()
+{
+    {
+        Rig rig (256);
+        rig.plugin.setPlayback ({ .sound = Sound::warmKeys });
+        rig.keyboard.addEvent (juce::MidiMessage::noteOn (1, 60, 0.7f), 0);
+        rig.run (4);
+        const float early = peakOf (rig, 6), late = (rig.run (10), peakOf (rig, 6));
+        check (early > 0.02f && late > 0.7f * early && late < 1.4f * early, "warm keys last as long as the key is held: " + juce::String (early) + ", " + juce::String (late));
+        rig.keyboard.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        rig.run (4.5);
+        check (peakOf (rig, 0.5) < 1.0e-5f, "and end after it");
+    }
+    {
+        Rig rig (256);
+        rig.plugin.setSong ("{}", testSequence());
+        rig.plugin.setPlayback ({ .sound = Sound::warmKeys });
+        rig.transport.playing = true;
+        rig.run (1.9);
+        check (rig.onsets() == "60@0" && rig.peak > 0.02f, "warm keys send MIDI too");
+    }
+    {
+        // A key struck with one sound and let go after changing to the other.
+        Rig rig (256);
+        rig.keyboard.addEvent (juce::MidiMessage::noteOn (1, 60, 0.7f), 0);
+        rig.run (0.5);
+        const float before = peakOf (rig, 0.1);
+        rig.plugin.setPlayback ({ .sound = Sound::warmKeys });
+        const float after = peakOf (rig, 0.1);
+        check (after > 0.6f * before && after < 1.2f * before, "a sounding note rings on when the sound changes");
+        rig.keyboard.addEvent (juce::MidiMessage::noteOn (1, 64, 0.7f), 0);
+        rig.run (0.5);
+        rig.keyboard.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        rig.keyboard.addEvent (juce::MidiMessage::noteOff (1, 64), 0);
+        rig.run (4.5);
+        check (peakOf (rig, 0.5) < 1.0e-5f, "and both end when their keys are let go");
+    }
+    {
+        const auto audition = [] (Playback playback)
+        {
+            Rig rig (256);
+            rig.plugin.setPlayback (playback);
+            rig.plugin.audition ({ { { 0, 6, 60, 0.7f } }, {} }, 60);
+            rig.run (4);
+            return peakOf (rig, 1.5);
+        };
+        const float piano = audition ({ .piano = false }), warm = audition ({ .piano = false, .sound = Sound::warmKeys });
+        check (warm > 0.02f && ! juce::approximatelyEqual (warm, piano), "MIDI only: auditions play with the sound chosen last");
+    }
+    {
+        // Every key of the piano, softly and hard, at a few sample rates.
+        bool sounds = true, clean = true;
+        for (const double rate : { 44100.0, 96000.0 })
+            for (const float velocity : { 0.2f, 0.45f, 1.0f })
+                for (const auto sound : { Sound::piano, Sound::warmKeys })
+                {
+                    Instrument instrument;
+                    instrument.prepare (rate, 512);
+                    clean = clean && instrument.waitUntilLoaded (sound);
+                    juce::AudioBuffer<float> audio (2, 4096);
+                    for (int note = 21; note <= 108; ++note)
+                    {
+                        const std::array events { Instrument::Event { 0, 0, note, velocity, 0, true }, Instrument::Event { 4000, 0, note, 0, 0, false } };
+                        instrument.render (audio, events, sound);
+                        sounds = sounds && audio.getMagnitude (0, 4096) > 1.0e-4f;
+                        clean = clean && audio.getMagnitude (0, 4096) < 1.0f;
+                    }
+                }
+        check (sounds && clean, "every key sounds, softly and hard, at any sample rate");
+    }
+    {
+        const auto old = SavedState::fromJson (R"({ "format": "bullfinch-state", "version": 1, "playback": { "piano": false } })");
+        const auto older = SavedState::fromJson (R"({ "format": "bullfinch-state", "version": 1, "playback": {} })");
+        check (old && ! old->playback.piano && old->playback.sound == Sound::piano && older && older->playback.piano && older->playback.sound == Sound::piano,
+               "older projects open with the piano, and stay silent if they were");
+    }
 }
 
 void testKeyboard()
@@ -533,7 +621,7 @@ void testState()
     Rig saved (128), restored (128);
     const juce::String song (juce::CharPointer_UTF8 ("{\"title\":\"B\xe2\x99\xad \\\"quoted\\\"\"}"));
     saved.plugin.setSong (song, testSequence());
-    saved.plugin.setPlayback ({ .section = 1, .waiting = true, .repeatSong = false });
+    saved.plugin.setPlayback ({ .section = 1, .waiting = true, .repeatSong = false, .sound = Sound::warmKeys });
     saved.plugin.setEditorSize (1400, 900);
     saved.plugin.setKeyboard (keyboardMap());
 
@@ -542,7 +630,7 @@ void testState()
     restored.plugin.setStateInformation (block.getData(), (int) block.getSize());
 
     const auto state = restored.plugin.getSavedState();
-    check (state.song == song && state.playback.section == 1 && ! state.playback.repeatSong && state.playback.waiting && state.editorWidth == 1400, "state survives saving and loading");
+    check (state.song == song && state.playback.section == 1 && ! state.playback.repeatSong && state.playback.waiting && state.playback.sound == Sound::warmKeys && state.editorWidth == 1400, "state survives saving and loading");
     restored.transport.playing = true;
     restored.run (0.5);
     check (restored.onsets() == "64@0", "a restored state plays without a window");
@@ -589,6 +677,7 @@ int main()
     testPianoAtRest();
     testSameSoundEachTime();
     testPianoSwitch();
+    testSounds();
     testKeyboard();
     testChordKeyboard();
     testKeyboardOverLoop();

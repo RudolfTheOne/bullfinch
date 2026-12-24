@@ -29,13 +29,14 @@ bool BullfinchProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
 
 void BullfinchProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    piano.prepare (sampleRate, samplesPerBlock);
+    instrument.prepare (sampleRate, samplesPerBlock);
+    instrument.load (sound);
     keyboardOut.ensureSize (4096);
 }
 
 void BullfinchProcessor::reset()
 {
-    piano.reset();
+    instrument.reset();
     pedalDown = false;
     heldByPedal.reset();
     passedOn.reset();
@@ -48,7 +49,7 @@ void BullfinchProcessor::reset()
 }
 
 //==============================================================================
-/** Sends notes to the MIDI output and the piano, which strums notes struck together. */
+/** Sends notes to the MIDI output and the built-in sound, which strums notes struck together. */
 struct BullfinchProcessor::NoteSink
 {
     BullfinchProcessor& owner;
@@ -72,7 +73,7 @@ struct BullfinchProcessor::NoteSink
         if (source != auditionSource)
             midi.addEvent (juce::MidiMessage::noteOn (1, n.note, n.velocity), sample);
 
-        if (source == auditionSource || owner.pianoOn)
+        if (source == auditionSource || owner.soundOn)
             owner.queue ({ sample, source, n.note, n.velocity, (int) (strummed * strumSeconds * owner.getSampleRate()), true });
     }
 
@@ -93,7 +94,7 @@ struct BullfinchProcessor::NoteSink
     }
 };
 
-/** Chords of the keyboard assistant: sent as MIDI and played on the piano, like the song's own. */
+/** Chords of the keyboard assistant: sent as MIDI and played with the built-in sound, like the song's own. */
 struct BullfinchProcessor::ChordSink
 {
     BullfinchProcessor& owner;
@@ -106,7 +107,7 @@ struct BullfinchProcessor::ChordSink
         lastSample = sample;
         owner.keyboardOut.addEvent (juce::MidiMessage::noteOn (1, note, velocity), sample);
 
-        if (owner.pianoOn)
+        if (owner.soundOn)
             owner.queue ({ sample, chordSource, note, velocity, (int) (strummed * strumSeconds * owner.getSampleRate()), true });
     }
 
@@ -118,23 +119,23 @@ struct BullfinchProcessor::ChordSink
 };
 
 /** Keeps the list ordered by time; events at the same sample stay in the order they were queued. */
-void BullfinchProcessor::queue (PianoEvent e)
+void BullfinchProcessor::queue (SoundEvent e)
 {
-    if (numPianoEvents == (int) pianoEvents.size())
+    if (numSoundEvents == (int) soundEvents.size())
         return;
 
-    int i = numPianoEvents++;
-    for (; i > 0 && pianoEvents[(size_t) i - 1].sample > e.sample; --i)
-        pianoEvents[(size_t) i] = pianoEvents[(size_t) i - 1];
+    int i = numSoundEvents++;
+    for (; i > 0 && soundEvents[(size_t) i - 1].sample > e.sample; --i)
+        soundEvents[(size_t) i] = soundEvents[(size_t) i - 1];
 
-    pianoEvents[(size_t) i] = e;
+    soundEvents[(size_t) i] = e;
 }
 
 void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
-    numPianoEvents = 0;
+    numSoundEvents = 0;
     keyboardOut.clear();
     const auto transport = readTransport();
 
@@ -154,7 +155,11 @@ void BullfinchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     processFollow (transport, midi, numSamples);
     processAudition (midi, numSamples);
 
-    piano.render (buffer, { pianoEvents.data(), (size_t) numPianoEvents });
+    // Rendering offline is as fast as the computer allows, so there the first note would not wait for its sound.
+    if (isNonRealtime() && ! instrument.isLoaded (sound))
+        instrument.waitUntilLoaded (sound);
+
+    instrument.render (buffer, { soundEvents.data(), (size_t) numSoundEvents }, sound);
 }
 
 BullfinchProcessor::Transport BullfinchProcessor::readTransport() const
@@ -277,7 +282,7 @@ void BullfinchProcessor::processKeyboard (const juce::MidiBuffer& midi, const Tr
     if (! blockFollowing)
         loopOverride = false;
 
-    if (pianoOn || assist)
+    if (soundOn || assist)
         endPassedOn();
 
     if (! assist && chords.isSounding())
@@ -381,7 +386,7 @@ void BullfinchProcessor::processKey (const juce::MidiMessage& incoming, int samp
             keyShift.reset (key);
     }
 
-    const bool toPiano = pianoOn;
+    const bool toSound = soundOn;
     const auto key = (size_t) ((channel - 1) * 128 + (message.isNoteOnOrOff() ? message.getNoteNumber() : 0));
     const auto release = [&] (int note) { queue ({ sample, keyboardSource, note, 0, 0, false }); };
     const auto releasePedal = [&]
@@ -401,7 +406,7 @@ void BullfinchProcessor::processKey (const juce::MidiMessage& incoming, int samp
         return;
     }
 
-    if (! toPiano && message.getChannel() > 0 && ! message.isNoteOff())
+    if (! toSound && message.getChannel() > 0 && ! message.isNoteOff())
     {
         keyboardOut.addEvent (message, sample);
 
@@ -580,7 +585,9 @@ void BullfinchProcessor::setPlayback (Playback playback)
     followedSection = playback.section;
     follow = playback.follow;
     repeatSong = playback.repeatSong;
-    pianoOn = playback.piano;
+    soundOn = playback.piano;
+    sound = playback.sound;
+    instrument.load (sound);
 }
 
 void BullfinchProcessor::choosePlayback (Playback playback)

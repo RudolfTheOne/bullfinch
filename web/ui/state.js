@@ -3,7 +3,7 @@
 import { createHost } from '../audio/host.js';
 import { genreProfile, partList } from '../engine/song.js';
 
-export const LANG_KEY = 'language', THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side', LIKED_KEY = 'favouritePatterns';   // preference names, see host.getPref
+export const LANG_KEY = 'language', THEME_KEY = 'theme', HOVER_KEY = 'hover', MAP_KEY = 'map', SIDE_KEY = 'side', LIKED_KEY = 'favouritePatterns', SOUND_KEY = 'sound';   // preference names, see host.getPref
 
 // The website's demo ('demo'): one section, no MIDI keyboard, nothing saved to files. Chosen by the page
 // (<meta name="bullfinch-edition" content="demo">, which the website's build adds) or by ?edition=demo.
@@ -30,8 +30,9 @@ export const S = {
   edMode: 'replace', ghostList: [], ghostCtx: null, keyScope: 'section', modeMenu: false, hoverCell: null, palPreview: null,
   hover: true, zoom: null, snap: 1, view: 'map', cvd: 'none',
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
+  // piano = the built-in sound is on, sound = which one; off, the plugin sends MIDI only.
   // waiting = a new instance that has not been touched: it stays silent until the first edit.
-  playMode: 'section', playTarget: 0, follow: true, waiting: false, repeat: true, piano: true, transport: null, timeline: [], sequence: null, pointerBusy: false,
+  playMode: 'section', playTarget: 0, follow: true, waiting: false, repeat: true, piano: true, sound: 'piano', transport: null, timeline: [], sequence: null, pointerBusy: false,
   noteDrag: null,   // a note of the piano roll being moved, see note-drag.js
   play: null, playStep: -1, playBeat: null, message: '', geometry: null, viewModel: null,
 };

@@ -1,19 +1,20 @@
-// Host implementation for a plain browser: WebAudio piano, lookahead scheduler, localStorage.
+// Host implementation for a plain browser: WebAudio instrument, lookahead scheduler, localStorage.
 
 import { createChordKeyboard } from './chord-keyboard.js';
-import { createPiano } from './piano.js';
+import { createInstrument } from './instrument.js';
 import { getPref, setPref } from './prefs.js';
 
 const LOOKAHEAD = 0.12, TICK_MS = 25, STRUM = 0.008;
 
 export function createWebHost() {
-  let ctx = null, piano = null, auditioned = [];
+  let ctx = null, instrument = null, sound = 'piano', auditioned = [];
   const transport = { playing: false };
 
   function context() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-      piano = createPiano(ctx, { volume: 0.85 });
+      instrument = createInstrument(ctx);
+      instrument.setSound(sound);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -25,15 +26,15 @@ export function createWebHost() {
     return notes.map((n, i) => {
       strummed = i && notes[i - 1].start === n.start ? strummed + 1 : 0;
       const when = Math.max(t0 + n.start * spb, ctx.currentTime) + strummed * STRUM;
-      const id = piano.noteOn(n.note, n.velocity, when);
-      piano.noteOff(id, Math.max(when + 0.03, t0 + (n.start + n.beats * 0.97) * spb));
+      const id = instrument.noteOn(n.note, n.velocity, when);
+      instrument.noteOff(id, Math.max(when + 0.03, t0 + (n.start + n.beats * 0.97) * spb));
       return id;
     });
   }
 
   function stopAudition() {
     if (!ctx) return;
-    auditioned.forEach(id => piano.noteOff(id, ctx.currentTime + 0.02));
+    auditioned.forEach(id => instrument.noteOff(id, ctx.currentTime + 0.02));
     auditioned = [];
   }
   function auditionNotes(notes, tempo = 100) {
@@ -92,7 +93,7 @@ export function createWebHost() {
     transport.playing = false;
     clearInterval(transport.timer);
     cancelAnimationFrame(transport.frame);
-    piano.stopAll(ctx.currentTime + 0.01);
+    instrument.stopAll(ctx.currentTime + 0.01);
     transport.onEnd?.();
   }
   function setTempo(bpm) {
@@ -104,8 +105,8 @@ export function createWebHost() {
   let keyMap = null, section = 0, strikes = 0, midiAsked = false, keyPedal = false;
   const held = new Set(), plainVoices = new Map(), chordVoices = new Map(), pedalled = new Set(), keyListeners = [];
   const chords = createChordKeyboard({
-    noteOn(note, velocity) { chordVoices.set(note, piano.noteOn(note, velocity, ctx.currentTime + 0.005 + chordVoices.size * STRUM)); },
-    noteOff(note) { if (chordVoices.has(note)) piano.noteOff(chordVoices.get(note), ctx.currentTime + 0.01); chordVoices.delete(note); },
+    noteOn(note, velocity) { chordVoices.set(note, instrument.noteOn(note, velocity, ctx.currentTime + 0.005 + chordVoices.size * STRUM)); },
+    noteOff(note) { if (chordVoices.has(note)) instrument.noteOff(chordVoices.get(note), ctx.currentTime + 0.01); chordVoices.delete(note); },
   });
   const assist = () => keyMap?.mode === 'assist';
   const reportKeys = () => { const s = { held: [...held].sort((a, b) => a - b), strikes, ...chords.state() }; keyListeners.forEach(fn => fn(s)); };
@@ -113,12 +114,12 @@ export function createWebHost() {
   function plainKey(note, velocity) {
     const snapped = note + (keyMap?.sections?.[section]?.snap[note % 12] ?? 0);
     if (velocity > 0) {
-      if (plainVoices.has(note)) piano.noteOff(plainVoices.get(note).id, ctx.currentTime + 0.01);
-      plainVoices.set(note, { id: piano.noteOn(snapped, velocity, ctx.currentTime + 0.005) });
+      if (plainVoices.has(note)) instrument.noteOff(plainVoices.get(note).id, ctx.currentTime + 0.01);
+      plainVoices.set(note, { id: instrument.noteOn(snapped, velocity, ctx.currentTime + 0.005) });
       pedalled.delete(note);
     } else if (plainVoices.has(note)) {
       if (keyPedal) { pedalled.add(note); return; }
-      piano.noteOff(plainVoices.get(note).id, ctx.currentTime + 0.01);
+      instrument.noteOff(plainVoices.get(note).id, ctx.currentTime + 0.01);
       plainVoices.delete(note);
     }
   }
@@ -168,7 +169,11 @@ export function createWebHost() {
     audition, auditionNotes, stopAudition, play, stop, setTempo, saveFile, getPref, setPref, context,
     saveState(json) { setPref('song', json); },
     openSupport() { window.open('https://rudolftheone.github.io/bullfinch/#donate', '_blank', 'noopener'); },
-    setPlayback(p) { section = p.section ?? 0; },
+    setPlayback(p) {
+      section = p.section ?? 0;
+      if (p.sound && p.sound !== sound) { sound = p.sound; instrument?.setSound(sound); }
+    },
+    instrument: () => instrument,
     setKeyboard(map) {
       if (assist() && map.mode !== 'assist') chords.allOff();
       keyMap = map;

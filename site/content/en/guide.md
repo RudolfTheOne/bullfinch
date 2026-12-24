@@ -4,7 +4,7 @@ Bullfinch works in one simple loop: **point to hear, click to keep.** You never 
 called: point at it to hear it, and read one line about what it does. This page goes through the window from top
 to bottom, and every part of the window also explains itself when you rest the pointer on it.
 
-> You can try most of this in [the browser demo]({{base}}app/): one section, played on a small built-in piano.
+> You can try most of this in [the browser demo]({{base}}app/): one section, with both built-in sounds.
 > Several sections, key changes, your DAW and a MIDI keyboard need the plugin.
 
 ## The top bar
@@ -16,8 +16,9 @@ to bottom, and every part of the window also explains itself when you rest the p
 - [[▶ Loop section]] plays the section you are working on, over and over. [[▶ Song from here]] plays the song from
   this section on. [[Repeat song]] decides what happens after the last section.
 - [[Play with DAW]]: press play in your DAW, and Bullfinch plays along, in time with it.
-- [[Piano + MIDI]] plays the chords on the built-in piano and sends them as MIDI as well. [[MIDI only]] keeps the
-  piano quiet, for when another instrument plays the notes.
+- **The sound**: [[Piano]] is a recorded grand piano, [[Warm keys]] a soft synthesizer that lasts as long as the chord
+  does. Both send the notes as MIDI as well. [[MIDI only]] keeps Bullfinch quiet, for when another instrument plays the
+  notes. Pointing at a chord still plays it, with the sound you used last. The choice is saved with your project.
 - [[🎧 Preview]] turns hearing chords when you point at them on and off.
 - **↶ ↷** undo and redo, up to 120 steps across the whole song.
 
@@ -44,6 +45,9 @@ Under the map, two tabs switch the view between the section's [[Chord progressio
   that do not fit change.
 - Under that list, [[the same notes and chords, another tonic]] offers the scales that share every note with yours:
   A minor can become C major or D Dorian without a single chord changing.
+- [[Minor]] is the natural minor scale, also called Aeolian, with one addition from harmonic minor: the raised
+  seventh note in the chords that pull home. In A minor that is the G♯ in E, E7 and G♯°7, so these count as chords
+  of the key, next to Em and G.
 - [[Transpose all sections]] moves the whole song to the new key, not only this section.
 - [[Times]] repeats the section in the song.
 - [[Snap]] sets the steps in which chords get longer or shorter, and [[Fit]] shows the whole section.
@@ -254,4 +258,9 @@ listeners hear harmony, computed on your computer, so the same situation always 
 
 All the music theory is readable JavaScript in
 [web/engine](https://github.com/RudolfTheOne/bullfinch/tree/main/web/engine); the plugin around it (JUCE, C++) keeps
-time with your DAW, handles MIDI and plays the built-in piano.
+time with your DAW, handles MIDI and plays the built-in sounds.
+
+The piano is made from the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano), a Yamaha
+C5 recorded by Alexander Holm, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The recordings
+were changed for Bullfinch: two layers chosen, shortened, matched in loudness and compressed. The warm keys are
+Bullfinch's own.

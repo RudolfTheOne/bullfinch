@@ -1,4 +1,5 @@
-// piano.js — pure WebAudio synthesized piano (no samples, no dependencies).
+// piano.js — pure WebAudio synthesized piano (no samples, no dependencies). It stands in for the recorded sounds of
+// instrument.js while they are being fetched, and where a browser cannot read them.
 //
 // Voice architecture (per note):
 //   3 partial bands (low 1–2, mid 3–7, high 8+), each one OscillatorNode with a

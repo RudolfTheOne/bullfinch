@@ -1,5 +1,5 @@
 #include "PluginEditor.h"
-#include <BinaryData.h>
+#include <WebData.h>
 
 namespace
 {
@@ -21,7 +21,7 @@ juce::var argument (const juce::Array<juce::var>& arguments, int index)
 BullfinchEditor::BullfinchEditor (BullfinchProcessor& p)
     : AudioProcessorEditor (&p),
       bullfinch (p),
-      archive (BinaryData::web_zip, BinaryData::web_zipSize, false),
+      archive (WebData::web_zip, WebData::web_zipSize, false),
       pages (archive),
       web (makeOptions())
 {

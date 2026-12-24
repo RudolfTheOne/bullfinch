@@ -2,8 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <bitset>
+#include "Instrument.h"
 #include "Keyboard.h"
-#include "Piano.h"
 #include "RealtimeHandoff.h"
 #include "Sequence.h"
 #include "Song.h"
@@ -26,7 +26,7 @@ public:
     const juce::String getName() const override { return "Bullfinch"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
-    double getTailLengthSeconds() const override { return 2.0; }
+    double getTailLengthSeconds() const override { return Instrument::tailSeconds; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -57,10 +57,10 @@ public:
     juce::File getPatternsFolder() const { return settingsFolder.getChildFile ("patterns"); }
     void setSettingsFolder (juce::File folder) { settingsFolder = std::move (folder); }
 
-    /** Plays notes on the built-in piano only, never as MIDI. An empty sequence stops the sound. */
+    /** Plays notes with the built-in sound only, never as MIDI. An empty sequence stops the sound. */
     void audition (Sequence, double bpm);
 
-    /** Plays a sequence without the host's transport, on the piano and as MIDI. */
+    /** Plays a sequence without the host's transport, with the built-in sound and as MIDI. */
     void startPreview (Sequence, double bpm, bool loop, int id);
     void stopPreview();
     void setPreviewTempo (double bpm) { previewBpm = playableTempo (bpm); }
@@ -88,7 +88,7 @@ public:
 
 private:
     enum Source { followSource, previewSource, auditionSource, keyboardSource, chordSource };
-    using PianoEvent = Piano::Event;
+    using SoundEvent = Instrument::Event;
     struct NoteSink;
     struct ChordSink;
 
@@ -101,17 +101,17 @@ private:
     void processPreview (const Transport&, juce::MidiBuffer&, int numSamples);
     void processAudition (juce::MidiBuffer& unused, int numSamples);
     /**
-     * Notes played on this track: with the assistant, chords sent as MIDI and played on the piano like the
-     * song's; otherwise the keys themselves, on the piano or, with the piano off, passed on as MIDI.
+     * Notes played on this track: with the assistant, chords sent as MIDI and played like the song's;
+     * otherwise the keys themselves, with the built-in sound or, with that off, passed on as MIDI.
      */
     void processKeyboard (const juce::MidiBuffer&, const Transport&, int numSamples);
     void processKey (const juce::MidiMessage&, int sample, const KeyboardMap&, const Transport&);
     /** The song's own notes are silent while a chord from the keyboard sounds, and until the loop's next chord. */
     bool loopSilenced (const NoteEvent&);
     void silenceLoop (int sample);
-    /** Ends the keys and pedals passed on as MIDI when the piano is turned back on. */
+    /** Ends the keys and pedals passed on as MIDI when the sound is turned back on. */
     void endPassedOn();
-    void queue (PianoEvent);
+    void queue (SoundEvent);
 
     static double playableTempo (double bpm) { return std::isfinite (bpm) ? juce::jlimit (20.0, 999.0, bpm) : 120.0; }
 
@@ -124,15 +124,16 @@ private:
     RealtimeHandoff<Audition> auditionHandoff;
     int lastPreviewRequest = 0, lastAuditionRequest = 0;
 
-    std::atomic<bool> follow { true }, wholeSong { false }, repeatSong { true }, pianoOn { true };
+    std::atomic<bool> follow { true }, wholeSong { false }, repeatSong { true }, soundOn { true };
+    std::atomic<Sound> sound { Sound::piano };
     std::atomic<int> followedSection { 0 };
     std::atomic<double> previewBpm { 100 };
 
     // Audio thread.
-    Piano piano;
+    Instrument instrument;
     SequencePlayer followPlayer, previewPlayer, auditionPlayer;
-    std::array<PianoEvent, 512> pianoEvents;
-    int numPianoEvents = 0;
+    std::array<SoundEvent, 512> soundEvents;
+    int numSoundEvents = 0;
     int playingPreview = 0, playingAudition = 0;
     int playingPreviewId = 0;
     double previewBeat = 0, auditionBeat = 0;

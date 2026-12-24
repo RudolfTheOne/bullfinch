@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include "Instrument.h"
 #include "Keyboard.h"
 #include "Sequence.h"
 
@@ -14,7 +15,8 @@ struct Playback
     bool follow = true;
     bool waiting = false; // follow is off only until somebody works in this instance
     bool repeatSong = true;
-    bool piano = true;    // off: the song is sent as MIDI only; auditions still sound
+    bool piano = true;    // the built-in sound; off: the song is sent as MIDI only, auditions still sound
+    Sound sound = Sound::piano;
 
     bool operator== (const Playback&) const = default;
 

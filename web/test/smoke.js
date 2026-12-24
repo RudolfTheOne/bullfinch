@@ -718,6 +718,24 @@ export async function run(cc) {
     host.playKey(48, 0.8); host.playKey(48, 0);
     ok('closed by hand, the keys stay closed', $('#keysBar').hidden);
 
+    // The two sounds: fetched when chosen, changed while a note sounds, and nothing hangs.
+    const soundSel = $('#soundSel'), choose = id => { soundSel.value = id; soundSel.dispatchEvent(new Event('change', { bubbles: true })); };
+    const until = async test => { for (let n = 0; n < 2000 && !test(); n++) await sleep(5); return test(); };
+    ok('the sound is chosen in the top bar; MIDI only needs a DAW', [...soundSel.options].map(o => o.value).join() === 'piano,warm-keys');
+    host.context();
+    const instrument = host.instrument();
+    choose('piano');
+    ok('the piano is loaded', await until(() => instrument.playing() === 'piano'), instrument.playing());
+    instrument.stopAll();
+    await until(() => !instrument.sounding());
+    const heldNote = instrument.noteOn(60, 0.7);
+    choose('warm-keys');
+    ok('and so are the warm keys', S.sound === 'warm-keys' && await until(() => instrument.playing() === 'warm-keys'), instrument.playing());
+    ok('a sounding note rings on when the sound changes', instrument.sounding() === 1, String(instrument.sounding()));
+    instrument.noteOff(instrument.noteOn(64, 0.7)); instrument.noteOff(heldNote);
+    ok('and both end', await until(() => !instrument.sounding()), String(instrument.sounding()));
+    choose('piano');
+
     // Sampler + colour-vision filter.
     click(document.querySelector('.view-tab[data-view="sampler"]'));
     ok('sampler renders', document.querySelectorAll('#sampler svg.stage-svg').length >= 8);

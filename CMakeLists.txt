@@ -51,10 +51,13 @@ add_custom_command(OUTPUT "${WEB_ZIP}"
   COMMAND ${CMAKE_COMMAND} -E tar cf "${WEB_ZIP}" --format=zip index.html audio engine i18n ui
   WORKING_DIRECTORY "${WEB_DIR}"
   DEPENDS ${WEB_FILES})
-juce_add_binary_data(BullfinchWeb SOURCES "${WEB_ZIP}")
+juce_add_binary_data(BullfinchWeb HEADER_NAME WebData.h NAMESPACE WebData SOURCES "${WEB_ZIP}")
+
+# The recordings behind the built-in sounds (scripts/make-sounds.mjs), also used by the demo in the browser.
+juce_add_binary_data(BullfinchSounds SOURCES "${WEB_DIR}/sounds/piano.bin" "${WEB_DIR}/sounds/warm-keys.bin")
 
 target_sources(Bullfinch PRIVATE
-  src/Piano.cpp
+  src/Instrument.cpp
   src/PluginEditor.cpp
   src/PluginProcessor.cpp
   src/Song.cpp
@@ -67,11 +70,23 @@ target_compile_definitions(Bullfinch PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0)
 
 target_link_libraries(Bullfinch
-  PRIVATE BullfinchWeb juce::juce_audio_utils juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra
+  PRIVATE BullfinchSounds BullfinchWeb juce::juce_audio_formats juce::juce_audio_utils juce::juce_cryptography juce::juce_dsp juce::juce_gui_extra
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 if(APPLE)
   target_link_libraries(Bullfinch PRIVATE "-framework Security")
+endif()
+
+# Who made the piano's recordings, inside the bundle, as their licence asks.
+set(CREDITS "${CMAKE_CURRENT_SOURCE_DIR}/assets/Credits.txt")
+if(APPLE)
+  foreach(format IN ITEMS VST3 Standalone)
+    target_sources(Bullfinch_${format} PRIVATE "${CREDITS}")
+  endforeach()
+  set_source_files_properties("${CREDITS}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+else()
+  add_custom_command(TARGET Bullfinch_VST3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CREDITS}" "$<TARGET_FILE_DIR:Bullfinch_VST3>/../Resources/Credits.txt")
 endif()
 
 option(BULLFINCH_TESTS "Build the C++ tests" ON)

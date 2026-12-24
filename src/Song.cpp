@@ -9,6 +9,7 @@ Playback Playback::fromVar (const juce::var& v)
     p.waiting = v.getProperty ("waiting", false);
     p.repeatSong = v.getProperty ("repeat", true);
     p.piano = v.getProperty ("piano", true);
+    p.sound = v["sound"].toString() == "warm-keys" ? Sound::warmKeys : Sound::piano;    // projects from before 0.6 name none
     return p;
 }
 
@@ -21,6 +22,7 @@ juce::var Playback::toVar() const
     o->setProperty ("waiting", waiting);
     o->setProperty ("repeat", repeatSong);
     o->setProperty ("piano", piano);
+    o->setProperty ("sound", sound == Sound::warmKeys ? "warm-keys" : "piano");
     return o;
 }
 

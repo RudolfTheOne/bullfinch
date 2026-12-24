@@ -4,7 +4,7 @@ Bullfinch is a VST3 plugin. It works in DAWs that load VST3 plugins, such as Abl
 Cubase, Studio One, Reaper, FL Studio and Cakewalk. Logic Pro and GarageBand load only Audio Units, which
 Bullfinch does not have yet.
 
-> Want to look around first? [The browser demo]({{base}}app/) is Bullfinch with one section and a small piano in
+> Want to look around first? [The browser demo]({{base}}app/) is Bullfinch with one section and its two sounds in
 > place of your DAW.
 
 ## Install on macOS
@@ -48,13 +48,13 @@ Then read [how Bullfinch works](guide.html) for everything else.
 
 ## Playing another instrument
 
-Bullfinch plays its own small piano, and sends the same notes as MIDI. To hear them on a synth or a sampler of
+Bullfinch plays its own [[Piano]] or [[Warm keys]], and sends the same notes as MIDI. To hear them on a synth or a sampler of
 your own in Live:
 
 1. On the instrument's track, set **MIDI From** to the Bullfinch track.
 2. In the menu below it, choose **Bullfinch** (not *Post FX*).
 3. Set **Monitor** to **In**.
-4. In Bullfinch, switch [[🔊 Piano + MIDI]] to [[🔇 MIDI only]], or you will hear both.
+4. In Bullfinch, switch [[🔊 Piano]] to [[🔇 MIDI only]], or you will hear both.
 
 Other DAWs do the same by routing the MIDI output of the Bullfinch track to another track.
 
