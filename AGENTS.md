@@ -12,6 +12,17 @@
 - The README's Install and First steps say the same as the website's Install & setup page (site/content/en/start.md):
   change both together.
 
+## Building the plugin
+
+- Never build the plugin on the user's computer (no `cmake --build`, no scripts/install-macos.sh): GitHub always
+  builds it. The C++ tests run there too. `npm test`, the pictures and the website still run locally.
+- A push to main, or a pull request, runs the Build workflow (.github/workflows/build.yml). Push only when the user
+  has agreed to it. Watch the run to its end (`gh run watch <id> --exit-status`); if it fails, read
+  `gh run view <id> --log-failed`.
+- To try a build, take it from that run: `gh run download <id> -n Bullfinch-macOS-VST3`, unzip it with `ditto -x -k`
+  and put Bullfinch.vst3 into ~/Library/Audio/Plug-Ins/VST3. Versions for everybody come from the Release workflow,
+  below.
+
 ## Releasing a version
 
 When asked to release Bullfinch or prepare a version, go through all of this before the Release workflow runs.
