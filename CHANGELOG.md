@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - A new **Piano**: a recorded grand piano, a Yamaha C5, takes the place of the synthesised one.
 - A second sound, **Warm keys**: a soft synthesizer that lasts as long as a chord does. Choose it where **Piano + MIDI**

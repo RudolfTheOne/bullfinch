@@ -48,8 +48,8 @@ Then read [how Bullfinch works](guide.html) for everything else.
 
 ## Playing another instrument
 
-Bullfinch plays its own [[Piano]] or [[Warm keys]], and sends the same notes as MIDI. To hear them on a synth or a sampler of
-your own in Live:
+Bullfinch plays its own [[Piano]] or [[Warm keys]], and sends the same notes as MIDI. To hear them on a synth or a
+sampler of your own in Live:
 
 1. On the instrument's track, set **MIDI From** to the Bullfinch track.
 2. In the menu below it, choose **Bullfinch** (not *Post FX*).
