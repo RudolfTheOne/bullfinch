@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - A **✨ twist** at the end of the suggestions: one chord from outside the key (B♭ after C and F, for example), when
   none is among them. Cautious styles such as Modern pop hardly ever showed one. Not in hypnotic styles, nor after a
@@ -9,6 +9,7 @@
   chord, so the chord keeps its name, and you hear the chord at every step.
 - A chord you arranged is green in the piano roll and keeps its notes when you change the chords around it, press
   **Smooth the voices**, choose another style or transpose. **↺** by its name lets Bullfinch choose the notes again.
+- The message after **Smooth the voices** no longer says the number of chords twice.
 
 ## 0.4.0
 
