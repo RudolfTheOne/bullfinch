@@ -150,6 +150,8 @@ A chord you arranged turns green. It keeps its notes when you change the chords 
 [[Smooth the voices]]; only a change of the chord itself, such as another texture, can give it new ones. The ↺ next
 to its name lets Bullfinch choose the notes again.
 
+![The piano roll: the notes of a verse, with one chord arranged by hand in green]({{base}}img/roll.png)
+
 ## Changing key between sections
 
 A section can come in in another key, for example a last chorus that lifts. Press [[↗ Change key]] next to the key of

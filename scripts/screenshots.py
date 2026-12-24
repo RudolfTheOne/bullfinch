@@ -59,6 +59,11 @@ SESSIONS = [
         run("(await import('/ui/commands.js')).switchSection(4); await w(500); document.querySelector('.trans-btn').click(); await w(800); document.querySelector('#tip').hidden = true;"),
         {'shot': 'transition.png', 'clip': box('#transPop', 10)},
     ],
+    # The piano roll with one chord arranged by hand: the top note of the third one dragged to its highest place.
+    [
+        run("const so = await import('/engine/song.js'), { S } = await import('/ui/state.js'), { SEMITONE } = await import('/ui/pianoroll.js'); const up = so.voiceSong(S.song)[S.si].body[2].upper, k = up.length - 1, to = so.notePlaces(S.song, S.si, 2, k).at(-1); if (to <= up[k]) throw new Error('the top note cannot go up'); const el = document.querySelector(`#roll [data-idx=\"2\"] [data-voice=\"${k}\"]`), y = el.getBoundingClientRect().y + 4; const send = (on, type, y) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, clientX: 0, clientY: y })); send(el, 'pointerdown', y); send(document, 'pointermove', y - (to - up[k]) * SEMITONE); send(document, 'pointerup', y); await w(600); (await import('/ui/commands.js')).closeGhosts(); await w(400); if (!S.song.sections[S.si].chords[2].voicing?.locked) throw new Error('nothing was arranged'); document.querySelector('#tip').hidden = true;"),
+        {'shot': 'roll.png', 'clip': "(() => { const r = document.querySelector('#roll').getBoundingClientRect(), b = [...document.querySelectorAll('#roll [data-idx]')].map(e => e.getBoundingClientRect()); const x = Math.min(...b.map(c => c.left)) - 90, right = Math.max(...b.map(c => c.right)) + 14; return { x, y: r.y, width: right - x, height: Math.min(r.height, 900 - r.y) }; })()"},
+    ],
 ]
 
 # ------------------------------------------------------------------ the fingerprint
