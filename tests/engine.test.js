@@ -12,7 +12,7 @@ import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace, turnsOnRoot, chromaticLine } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge, plainKey, removeModulation, smoothPath, pathsInto, bridgeInto, keyMoods, nextEntry, entryOf } from '../web/engine/modulation.js';
 import { keysEqual } from '../web/engine/keys.js';
-import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, cloneSong, keepVoicings, pinVoicings, smoothVoicings, roughVoicings, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, cloneSong, keepVoicings, pinVoicings, arrangeChord, notePlaces, releaseChord, smoothVoicings, roughVoicings, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded, seamFit } from '../web/engine/demo.js';
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
@@ -561,9 +561,27 @@ test('genre poles: hypnotic genres drop the dominant, the same chords lead elsew
 test('suggestions: sound over count, out of key only with a high score, at least three', () => {
   for (const [g, k, prevs, tex] of [['jazz.standards', 'C', ['Dm7'], 1], ['pop.modern', 'C', ['C', 'G', 'Am'], 0], ['film.trailer', 'Am', ['Am'], 0]]) {
     const list = top(g, k, prevs, null, tex);
-    assert.ok(list.length >= 3 && list.length <= 5, `${g}: ${list.length}`);
-    for (const r of list) if (r.analysis.kind !== 'diatonic') assert.ok(r.score >= (r.slot === 'bold' ? 0.45 : 0.6) || r.idiom, `${g}: weak out-of-key ${chordSymbol(r.chord)} ${r.score.toFixed(2)}`);
+    const usual = list.filter(r => r.slot !== 'twist');
+    assert.ok(usual.length >= 3 && usual.length <= 5, `${g}: ${list.length}`);
+    for (const r of usual) if (r.analysis.kind !== 'diatonic') assert.ok(r.score >= (r.slot === 'bold' ? 0.45 : 0.6) || r.idiom, `${g}: weak out-of-key ${chordSymbol(r.chord)} ${r.score.toFixed(2)}`);
   }
+});
+
+test('one chord from outside the key ends the list, except where it would only disturb', () => {
+  const outside = r => !r.turn && ['borrowed', 'secondary'].includes(r.analysis.kind);
+  const last = (g, k, prevs) => top(g, k, prevs, null, 0).at(-1);
+  for (const [k, prevs, want] of [['C', ['C', 'F'], 'B♭'], ['C', ['C', 'Am'], 'Fm'], ['C', ['C', 'G', 'Am'], 'A♭'], ['Am', ['Am', 'F'], 'D']]) {
+    const r = last('pop.modern', k, prevs);
+    assert.equal(chordSymbol(r.eff), want, prevs.join(' '));
+    assert.equal(r.slot, 'twist');
+    assert.equal(r.tag, 'tag.twist');
+  }
+  for (const f of GENRE_FAMILIES) for (const g of f.subgenres) for (const [k, prevs] of [['C', ['C', 'F']], ['C', ['C', 'Am']], ['Am', ['Am', 'F', 'C']]]) {
+    const list = top(g.id, k, prevs, null, 1), odd = list.filter(r => r.slot === 'twist');
+    assert.ok(odd.length <= 1 && (!odd.length || (odd[0] === list.at(-1) && list.filter(outside).length === 1)), `${g.id} ${prevs}: ${syms(list)}`);
+  }
+  for (const g of ['techno.hypnotic', 'techno.psytrance', 'house.deep']) assert.ok(top(g, 'Am', ['Am', 'F'], null, 0).every(r => r.slot !== 'twist'), g);
+  for (const prev of ['G7', 'Gsus4', 'E7', 'Bdim']) assert.ok(top('pop.modern', 'C', ['C', prev], null, 0).every(r => r.slot !== 'twist'), 'after ' + prev + ' the answer is awaited');
 });
 
 test('tonic: C7 in C is V7/IV, not a tonic (it must not "land on the tonic" or close a phrase); Am7 in A minor is', async () => {
@@ -1052,7 +1070,7 @@ test('tension: a suspended dominant hangs between the tonic and the dominant', (
 });
 
 // ---------------------------------------------------------------- MIDI keyboard
-import { SPLIT, MODIFIERS, zoneOf, modifierOf, leftChord, snapNote, applyModifier, flipName, sectionKeys, compileKeyboard, triadOf, writtenChord } from '../web/engine/keyboard.js';
+import { slotIn, SPLIT, MODIFIERS, zoneOf, modifierOf, leftChord, snapNote, applyModifier, flipName, sectionKeys, compileKeyboard, triadOf, writtenChord } from '../web/engine/keyboard.js';
 
 const keyboardRow = (key, p, opts) => {
   const section = makeSection('verse', K(key), [], { texture: 1 });
@@ -1178,6 +1196,99 @@ test('smoothing the voices: a section put together chord by chord sounds as if v
     assert.equal(roughVoicings(built, 4), 0, 'nothing left to smooth');
   }
   assert.ok(rough > 0);
+});
+
+/** Moves the highest note of a chord that can go up as high as it can. */
+function raise(song, si, idx) {
+  const v = voiceSong(song)[si].body[idx], highest = k => notePlaces(song, si, idx, k).at(-1);
+  const k = v.upper.findLastIndex((m, i) => highest(i) > m);
+  arrangeChord(song, si, idx, { bass: v.bass, upper: [...v.upper.filter((_, i) => i !== k), highest(k)].sort((a, b) => a - b) });
+  return songNotes(song)[si][idx];
+}
+
+test('a note moved by hand goes only where the chord stays the same chord', () => {
+  let moves = 0;
+  for (const tex of [0, 1, 2]) {
+    const song = demoSong();
+    for (const s of song.sections) s.texture = tex;
+    voiceSong(song).forEach((sv, si) => sv.body.forEach((v, idx) => {
+      const s = song.sections[si], e = effectiveChord(s.chords[idx], s.key, s.texture), tones = chordTones(e);
+      v.upper.forEach((m, k) => {
+        const places = notePlaces(song, si, idx, k);
+        assert.ok(places.includes(m), 'its own place');
+        moves += places.length - 1;
+        for (const to of places.filter(x => x !== m)) {
+          const up = [...v.upper.filter((_, i) => i !== k), to].sort((a, b) => a - b), has = new Set([v.bass, ...up].map(n => n % 12));
+          assert.ok(tones.some(n => pc(n) === to % 12), 'a tone of ' + chordSymbol(e));
+          assert.equal(new Set(up).size, up.length);
+          assert.ok(v.notes.every(n => has.has(n % 12) || tones.some(x => x.deg === '5' && pc(x) === n % 12)), 'no tone lost from ' + chordSymbol(e));
+        }
+      });
+    }));
+  }
+  assert.ok(moves > 300, moves + ' moves');
+});
+
+test('a chord arranged by hand keeps its notes while the song changes around it', () => {
+  const at = (song, i = 5) => songNotes(song)[4][i], make = () => { const song = demoSong(); return { song, s: song.sections[4], was: songNotes(song), mine: raise(song, 4, 5) }; };
+  {
+    const { song, was, mine } = make();
+    assert.notDeepEqual(mine, was[4][5]);
+    was[4][5] = mine;
+    assert.deepEqual(songNotes(song), was, 'arranging it changes no other chord');
+  }
+  const changes = {
+    'replace before': ({ s }) => replaceChord(s, 'body', 1, C('Dm')),
+    'insert before': ({ s }) => s.chords.splice(2, 0, C('Dm')),
+    'another style': ({ song }) => { song.genre = 'jazz.ballad'; },
+    'lengths': ({ s }) => { s.chords[5].beats = 2; },
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const m = make();
+    edit(m.song, () => change(m));
+    assert.deepEqual(at(m.song, name === 'insert before' ? 6 : 5), m.mine, name);
+  }
+  {
+    const { song, mine } = make();
+    smoothVoicings(song, 4);
+    assert.deepEqual(at(song), mine, 'smoothing');
+    assert.equal(roughVoicings(song, 4), 0);
+    assert.deepEqual(at(fromJSON(toJSON(song))), mine, 'through a file');
+    const again = fromJSON(toJSON(song));
+    edit(again, () => replaceChord(again.sections[4], 'body', 0, C('Dm')));
+    assert.deepEqual(at(again), mine, 'and it is still arranged there');
+  }
+  {
+    const { song, mine } = make();
+    edit(song, () => transposeSections(song, K('Am'), K('Bm')));
+    assert.deepEqual(at(song), mine.map(n => n + 2), 'transposed along');
+    for (const k of ['C#m', 'D#m', 'Fm', 'Gm', 'Am', 'Bm', 'C#m', 'D#m', 'Fm', 'Gm', 'Am']) edit(song, () => transposeSections(song, song.sections[4].key, K(k)));
+    assert.ok(at(song).at(-1) <= 86 && at(song)[0] >= 28, 'it does not climb out of range');
+  }
+  {
+    // Another chord, or other tones: its notes are chosen anew, and the change says so when the chord is still there.
+    const { song, s, mine, was } = make(), before = cloneSong(song);
+    s.texture = 0;
+    assert.equal(keepVoicings(song, before), 1);
+    assert.ok(!s.chords[5].voicing.locked);
+    const other = make();
+    edit(other.song, () => replaceChord(other.s, 'body', 5, C('Dm')));
+    assert.ok(!other.s.chords[5].voicing.locked);
+    const third = make();
+    releaseChord(third.song, 4, 5);
+    assert.deepEqual(songNotes(third.song), was, 'let go: as before');
+    assert.notDeepEqual(mine, was[4][5]);
+  }
+});
+
+test('a suggestion before a chord arranged by hand sounds as it will in the song', () => {
+  const song = demoSong(), s = song.sections[4], { register } = getGenre(song.genre).profile;
+  raise(song, 4, 5);
+  for (const at of [3, 4]) for (const name of ['Dm', 'Bb', 'E7']) {
+    const e = effectiveChord(C(name), s.key, s.texture), shown = slotIn(song, 4, at, true, register).slot(e, e.texLevel).notes, changed = cloneSong(song);
+    edit(changed, () => replaceChord(changed.sections[4], 'body', at, C(name)));
+    assert.deepEqual(songNotes(changed)[4][at], shown, name + ' at ' + at);
+  }
 });
 
 test('voicings kept with the chords: when they count, and through a file', () => {

@@ -19,6 +19,7 @@ import { bindMidiDrag, bindSectionMap } from './map-events.js';
 import { bindPatterns } from './pattern-events.js';
 import { onTransport, playSection, playSongFromHere, stopIfPlaying, stopPlay } from './playback.js';
 import { bindSidePanel } from './side-events.js';
+import { bindNoteDrag } from './note-drag.js';
 import { bindStageDrag } from './stage-drag.js';
 import { bindStage } from './stage-events.js';
 import { $, DEMO, HOVER_KEY, LANG_KEY, LIKED_KEY, MAP_KEY, S, SIDE_KEY, THEME_KEY, host, redo, sec, undo, editionSong } from './state.js';
@@ -68,6 +69,7 @@ function bind() {
   bindPatterns();
   bindStage();
   bindStageDrag();
+  bindNoteDrag();
   bindSidePanel();
   bindTransition();
   bindKeys({ render });

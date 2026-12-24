@@ -27,7 +27,7 @@ function readKey(k) {
 function readVoicing(v) {
   if (!isObject(v) || !Array.isArray(v.up) || !v.up.length || v.up.length > 8 || typeof v.sig !== 'string') return null;
   const notes = [v.bass, ...v.up];
-  return notes.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 127 && (!i || n > notes[i - 1])) ? { bass: v.bass, up: [...v.up], sig: text(v.sig) } : null;
+  return notes.every((n, i) => Number.isInteger(n) && n >= 0 && n <= 127 && (!i || n > notes[i - 1])) ? { bass: v.bass, up: [...v.up], sig: text(v.sig), ...(v.locked === true && { locked: true }) } : null;
 }
 function readChord(c) {
   if (!isObject(c) || !Object.hasOwn(QUALITIES, c.q)) bad('a chord is not valid');

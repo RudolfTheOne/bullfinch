@@ -107,7 +107,7 @@ function geometryFor(view) {
   const avail = (scroll?.clientWidth || 1000) - GEO.ox - GEO.dxz - rightPad - (view.prevPort ? 70 : 0);
   const total = Math.max(view.totalBeats + (inserting ? (prof().beatsPerChord || 4) + 2 : 0), 8);
   const ppb = S.zoom ?? Math.max(8, Math.min(56, avail / total));   // without a zoom the whole section fits
-  const slot = inserting ? slotSpan(prof().beatsPerChord || 4, ppb) : 0;
+  const slot = inserting ? slotSpan(prof().beatsPerChord || 4, ppb, Math.max(5, S.ghostList.length)) : 0;
   const extra = (Math.max(view.totalBeats + slot, 8) - Math.max(view.totalBeats, 8)) * ppb;
   const build = height => makeGeometry({ ppb, totalBeats: view.totalBeats, chords: view.body.length, rightPad, height, lift: view.lift, extraRight: extra, lead: view.prevPort ? Math.max(2.4, 70 / ppb) : 0 });
   const room = stageRoom(), first = build(room);
@@ -177,7 +177,7 @@ export function renderMain() {
   const legendKeys = ['drama', 'bass', 'dim', 'home', 'drag'];
   $('#stageLegend').innerHTML = legendKeys.map(k => `<span data-tip="${esc(t('legend.' + k).replace(/<[^>]+>/g, ''))}">${t('legendS.' + k)}</span>`).join('');
   $('#editor').innerHTML = renderEditor(selNode, { empty: !view.body.length, mode: S.edMode, patternMenu: S.patternMenu, pattern: selNode && patternName(ownPattern(selNode.chord, sec())) });
-  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><button class="small" data-smoothvoices="1"${roughVoicings(S.song, S.si) ? '' : ' disabled'} data-tip="${esc(t('roll.smoothTip'))}">${esc(t('roll.smooth'))}</button><span class="legend"><span class="help" data-tip="${esc(t('roll.legend.anchorTip'))}"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}</span><i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
+  $('#rollHead').innerHTML = `<strong>🎹 ${esc(t('roll.title'))}</strong><button class="small" data-smoothvoices="1"${roughVoicings(S.song, S.si) ? '' : ' disabled'} data-tip="${esc(t('roll.smoothTip'))}">${esc(t('roll.smooth'))}</button>${view.body.length ? `<span class="roll-hint">${esc(t('roll.hint'))}</span>` : ''}<span class="legend"><span class="help" data-tip="${esc(t('roll.legend.anchorTip'))}"><i class="lg anchor"></i>${esc(t('roll.legend.anchor'))}</span><i class="lg step"></i>${esc(t('roll.legend.step'))}<i class="lg leap"></i>${esc(t('roll.legend.leap'))}</span>`;
   S.geometry = geometryFor(view);
   syncViewCtl();
   drawStage();
@@ -251,10 +251,10 @@ export function drawStage() {
   });
 }
 
-function drawRoll() {
+export function drawRoll() {
   const view = S.viewModel, g = S.geometry;
-  const nodes = stageNodes(view);
-  const r = renderRoll({ nodes, g, sel: S.sel, playing: S.playing, playBeat: S.playBeat });
+  const nodes = stageNodes(view), drag = S.noteDrag;
+  const r = renderRoll({ nodes, g, drag, sel: S.sel, playing: S.playing, playBeat: S.playBeat });
   $('#roll').innerHTML = r.svg;
   $('#status').innerHTML = renderStatus(S.song, S.si, view, { anchors: r.anchors, message: statusMessage() });
 }

@@ -24,6 +24,7 @@ Keep it true with every release (see [Making a release](#making-a-release)).
 - **Suggestions with reasons.** Every suggestion is a concrete voicing, rated against the chords around
   it, the key, the place in the phrase and the typical progressions of 69 styles in 14 genres. Each says in one
   sentence why it fits. Point at one to hear it in place; ▶ plays it between its neighbours.
+- **A twist.** Besides the natural ways on, one chord from outside the key, marked ✨, also in cautious styles.
 - **More than the best few.** Every chord of the key in a palette (grid or circle of fifths), more suggestions
   grouped by kind (in the key, suspended, borrowed, secondary dominants, chromatic), or any chord typed by name.
 - **A map of the progression.** Left to right is time, front to back is dark to bright, height is tension. Marks
@@ -38,7 +39,9 @@ Keep it true with every release (see [Making a release](#making-a-release)).
   should do (lift, brighten, darken, surprise) and led into by chords that Bullfinch picks, or by one of seven ways:
   direct, pivot chord, common tone, mode mixture, chromatic mediant, dominant or ii–V.
 - **Editing by hand.** Drag chords to reorder or copy them, set lengths from a quarter note to four bars, choose a
-  texture (simple, warm with sevenths and ninths, or ethereal) for a section or a chord. 120 steps of undo.
+  texture (simple, warm with sevenths and ninths, or ethereal) for a section or a chord. Drag a note in the piano
+  roll to rearrange a chord: it goes only where it fits the chord, and your arrangement stays when the chords around
+  it change. 120 steps of undo.
 - **Playing patterns.** Held chords, rhythms, arpeggios and two-handed patterns, sorted from calm to busy
   and played on your own chords with their voice leading intact. A chord can have a pattern of its own, and
   patterns of your own can be added from a folder.
@@ -54,7 +57,7 @@ Keep it true with every release (see [Making a release](#making-a-release)).
 
 Not there yet: Audio Unit, CLAP and AAX versions (so no Logic Pro), Intel Macs, other scales (Locrian, harmonic or
 melodic minor, pentatonic, your own), time signatures other than 4/4, sections longer than 16 bars, rests,
-choosing the inversion or octave of a chord by hand, editing single notes, recognising chords from audio or MIDI,
+moving the bass by hand, adding notes from outside a chord, recognising chords from audio or MIDI,
 melody and lyrics, drums and bass lines, and hosting other plugins.
 
 ## Install

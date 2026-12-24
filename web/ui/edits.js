@@ -1,6 +1,7 @@
 // Changes of the song, with undo, and what is saved along with it.
 
 import { colors, setColors, themeDefaults } from './colors.js';
+import { t } from '../i18n/strings.js';
 import { sectionName, themeName } from './names.js';
 import { esc } from './panels.js';
 import { THEMES, THEME_IDS, setThemeId, themeId } from './theme.js';
@@ -21,10 +22,11 @@ export function commit(fn, msg = '', { opened = false, revoiced = false, transit
   if (undo.length > 120) undo.shift();
   redo.length = 0;
   fn();
-  if (opened || revoiced) pinVoicings(S.song); else keepVoicings(S.song, before);
+  let lost = 0;
+  if (opened || revoiced) pinVoicings(S.song); else lost = keepVoicings(S.song, before);
   // A new instance joins in once somebody works in it.
   if (S.waiting) { S.waiting = false; S.follow = true; }
-  S.message = msg;
+  S.message = lost ? t('roll.lost', { n: lost }) : msg;
   persist();
   render();
 }

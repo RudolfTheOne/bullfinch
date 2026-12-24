@@ -84,6 +84,10 @@ chord would go, each with a word for the way it goes: darker, brighter, more ten
 
 ![After Gadd9: five suggestions for the next chord, standing where it would go]({{base}}img/ghosts.png)
 
+The one marked [[✨ twist]] comes from outside the key: B♭ after C and F, for example. It is there for the moment
+when the usual ways on feel too usual. Hypnotic styles go without it, and so do places where a chord such as G7 is
+waiting for its answer.
+
 - **Point at a suggestion** to hear it.
 - **Click it** to put it in. The suggestions for the chord after it appear at once, so you can keep going.
 
@@ -137,6 +141,14 @@ and a ∥ marks parallel fifths or octaves between the bass and the top voice.
 Adding or changing a chord never changes the notes of the chords before it. Once a section is put together, [[Smooth
 the voices]] chooses the notes of all its chords again, together. The chords stay the same; some may get another
 inversion or octave. Undo brings the old notes back.
+
+**Drag a note** up or down to rearrange its chord. While you hold it, dashed outlines show where it can go: only to
+notes that belong to the chord, so it stays the same chord with another sound. You hear it at every step. Moving the
+top note is worth trying first, as the ear follows it like a melody. The bass stays where it is.
+
+A chord you arranged turns green. It keeps its notes when you change the chords around it, transpose, or press
+[[Smooth the voices]]; only a change of the chord itself, such as another texture, can give it new ones. The ↺ next
+to its name lets Bullfinch choose the notes again.
 
 ## Changing key between sections
 

@@ -391,7 +391,8 @@ const SLOT_FLOOR = 0.3, BOLD_FLOOR = 0.45, OUT_FLOOR = 0.6, FILL_FLOOR = 0.35, M
 /**
  * Pick up to `count` suggestions that point different ways: the most natural continuation first, then
  * the best move toward light, toward shadow, up in tension or along the bass, and a bolder turn out of
- * the key when the genre allows it. The rest is filled by score.
+ * the key when the genre allows it. The rest is filled by score, and when no chord from outside the key
+ * is among them, one comes as an extra at the end (see twistOut).
  */
 function pickVaried(all, ctx, count) {
   const key = ctx.key;
@@ -462,11 +463,40 @@ function pickVaried(all, ctx, count) {
     if (picked.length >= Math.min(count, MIN_COUNT)) break;
     if (ok(r) && r.score >= 0.1 && inKeyOrStrong(r)) take(r, 'more');
   }
+  const odd = count > MIN_COUNT && !picked.some(isOutside) && twistOut(eligible, ctx);
+  if (odd) {
+    odd.slot = 'twist';
+    if (!odd.idiom) odd.tag = 'tag.twist';
+    picked.push(odd);
+  }
   return picked;
 }
 
+/** A dominant seventh, the major V of a minor key, a dominant of another chord, a diminished chord or a hanging fourth. */
+function asksForAnswer(prev, key) {
+  const an = analyze(prev, key);
+  return HANGING.includes(prev.q) || an.kind === 'secondary' || QUALITIES[prev.q].family === 'dim' || isTritoneSub(prev, key)
+    || (an.key === 'V' && (familyOf(key) === 'minor' || prev.q !== 'maj'));
+}
+/** A move out of the key: a borrowed chord or a secondary dominant, not a shade of the chord before (F → Fm). */
+const isOutside = r => !r.turn && ['borrowed', 'secondary'].includes(r.analysis.kind);
+const ODD_FLOOR = 0.12;
 /**
- * Top suggestions with variety: 3–5 entries pointing different ways (see pickVaried).
+ * The best chord from outside the key, measured against others of its kind: genre weights keep such chords far below
+ * those of the key, so against the top of the list hardly any would ever show. None in hypnotic genres, which stay
+ * where they are, nor after a chord that asks for its resolution. May share its root with a chord of the list (F, Fm).
+ */
+function twistOut(eligible, ctx) {
+  const { motion, dominantPull = 1 } = ctx.profile ?? {};
+  if (((motion?.static ?? 1) >= 1.6 && dominantPull <= 0.4) || !ctx.prev || asksForAnswer(ctx.prev, ctx.key)) return null;
+  // ♭II of a major key is the farthest of them: only when it is clearly the best.
+  const worth = r => r.score * (r.analysis.key === 'bII' && familyOf(ctx.key) === 'major' ? 0.6 : 1);
+  return eligible.filter(r => isOutside(r) && !r.chord.bass && !isSus(r.eff.q) && QUALITIES[r.eff.q].family !== 'dim' && r.score >= ODD_FLOOR)
+    .sort((a, b) => worth(b) - worth(a))[0] ?? null;
+}
+
+/**
+ * Top suggestions with variety: 3–5 entries pointing different ways, and at times one twist out of the key (see pickVaried).
  * all = the rated candidates, when the caller has them already.
  */
 export function suggest(ctx, { count = 5, all = scoreCandidates(ctx) } = {}) {

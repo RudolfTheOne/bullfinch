@@ -158,6 +158,12 @@ input[type=number] { width: 58px; }
 .roll-note { fill: #e7ebff; font-size: 9px; font-family: ui-monospace, Menlo, monospace; pointer-events: none; }
 .roll-lane { fill: #8e97b5; font-size: 10px; text-anchor: end; }
 .roll-warn { fill: var(--c-crimson); font-size: 13px; font-weight: 700; }
+.roll-block { cursor: ns-resize; touch-action: none; }
+.roll-block:hover { stroke: var(--c-anchor); }
+.roll-release { cursor: pointer; font-size: 11px; }
+.roll-release:hover rect { stroke: var(--c-resolved); }
+.roll-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 11px; }
+body.note-moving, body.note-moving * { cursor: ns-resize !important; }
 
 /* side panel */
 .side { border-left: 1px solid var(--line); background: #0a0e1b; display: flex; flex-direction: column; min-height: 0; }

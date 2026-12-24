@@ -149,8 +149,44 @@ export async function run(cc) {
       section.chords = all; S.zoom = null;
     }
 
+    {
+      // With the twist there are six suggestions: the last one is in view too.
+      const { parseChord } = await import('../engine/chords.js'), { parseKey } = await import('../engine/keys.js'), was = JSON.stringify(S.song), box = $('#stageScroll').getBoundingClientRect();
+      const section = S.song.sections.at(-1), si = S.si;
+      S.si = S.song.sections.length - 1; section.key = parseKey('C'); section.texture = 0; section.chords = [parseChord('C'), parseChord('F')]; S.sel = null; S.ghostsOpen = false; cc.render();
+      click($('#stage [data-act="append"]'));
+      const right = [...document.querySelectorAll('#stage .ghost > circle')].map(g => g.getBoundingClientRect().right);
+      ok('six suggestions, one a twist, all in view', right.length === 6 && S.ghostList.at(-1).slot === 'twist' && Math.max(...right) <= box.right + 1, `${right.length}, ${Math.round(Math.max(...right))} / ${Math.round(box.right)}`);
+      S.song = JSON.parse(was); S.si = si; S.ghostsOpen = false;
+    }
+
     S.sel = null; cc.render();
     ok('roll shows the section', document.querySelectorAll('#roll .roll-chord').length === S.viewModel.body.length);
+
+    // A note of the piano roll moved by hand.
+    {
+      const { notePlaces, voiceSong } = await import('../engine/song.js');
+      // A chord whose top note has a place above it, within the drawing.
+      const at = voiceSong(S.song)[S.si].body.findIndex((v, i) => { const k = v.upper.length - 1; return notePlaces(S.song, S.si, i, k).some(m => m > v.upper[k] && m <= Math.min(77, v.upper[k] + 5)); });
+      const chord = () => S.song.sections[S.si].chords[at], top = () => [...document.querySelectorAll(`#roll [data-idx="${at}"] [data-voice]`)].at(-1);
+      const send = (el, type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: 0, clientY: y }));
+      const was = JSON.stringify(S.song), high = $('#roll svg').getAttribute('height'), heard = [], play = cc.host.audition;
+      cc.host.audition = notes => heard.push(notes);
+      const drag = (to, type) => { const y = top().getBoundingClientRect().top; send(top(), 'pointerdown', y); send(document, 'pointermove', y + to); const d = S.noteDrag, h = $('#roll svg').getAttribute('height'); send(document, type, y + to); return { d, h }; };
+      drag(-30, 'pointercancel');
+      ok('a note let go by the system stays', JSON.stringify(S.song) === was && !S.pointerBusy && !S.noteDrag);
+      heard.length = 0;
+      const { d, h } = drag(-30, 'pointerup');
+      ok('drag a note: the chord is heard, the drawing keeps its size', d.moved && d.places.length > 1 && heard.length === 1 && h === high, `${heard.length} heard, ${high} → ${h}`);
+      ok('the chord keeps the notes given by hand', chord().voicing.locked && String(chord().voicing.up) === String(d.voicing.upper) && !!$(`#roll [data-release="${at}"]`) && !S.pointerBusy, chord().voicing.up.join(' '));
+      await sleep(5);
+      click($(`#roll [data-release="${at}"]`));
+      ok('↺ gives the choice back', !chord().voicing.locked && !$('#roll [data-release]') && S.sel === null);
+      const y = top().getBoundingClientRect().top; send(top(), 'pointerdown', y); send(document, 'pointerup', y);
+      ok('a click on a note selects its chord', S.sel?.idx === at);
+      cc.host.audition = play; await sleep(5);
+      click($('#undoBtn')); click($('#undoBtn')); S.sel = null; S.ghostsOpen = false; cc.render();
+    }
 
     // Drag a chord from the replacement row onto another chord on the stage: it replaces that chord.
     {

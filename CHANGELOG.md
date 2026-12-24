@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- A **✨ twist** at the end of the suggestions: one chord from outside the key (B♭ after C and F, for example), when
+  none is among them. Cautious styles such as Modern pop hardly ever showed one. Not in hypnotic styles, nor after a
+  chord that asks for its resolution, such as G7.
+- Rearrange a chord by hand: drag one of its upper notes up or down in the piano roll. It goes only where it fits the
+  chord, so the chord keeps its name, and you hear the chord at every step.
+- A chord you arranged is green in the piano roll and keeps its notes when you change the chords around it, press
+  **Smooth the voices**, choose another style or transpose. **↺** by its name lets Bullfinch choose the notes again.
+
 ## 0.4.0
 
 - Changing key between sections is one question now: how should the section come in? **Same key**, **Lift**,

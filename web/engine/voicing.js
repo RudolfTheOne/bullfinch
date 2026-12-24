@@ -252,7 +252,8 @@ export function voiceSequence(items, opts = {}) {
 
 /**
  * How a chord put before the chords `after` would be voiced together with them, coming from opts.prev. The cost of
- * going on after it is worked out once, so trying many chords there is cheap. opts: { prev, center, bassCenter } as
+ * going on after it is worked out once, so trying many chords there is cheap. after = [{ chord, tex, pin }] as for
+ * voiceSequence. opts: { prev, center, bassCenter } as
  * for voiceSequence. Returns (chord, tex) => voicing.
  */
 export function voicingInSlot(after, opts = {}) {
@@ -273,7 +274,7 @@ export function voicingInSlot(after, opts = {}) {
   };
   let to = null;
   for (let i = after.length - 1; i >= 0; i--)
-    to = layer(after[i].chord, after[i].tex).map(s => ({ s, c: s.cost + onward(to, s) })).sort((x, y) => x.c - y.c);
+    to = (after[i].pin ? [{ bass: after[i].pin.bass, up: after[i].pin.up, cost: 0 }] : layer(after[i].chord, after[i].tex)).map(s => ({ s, c: s.cost + onward(to, s) })).sort((x, y) => x.c - y.c);
   return (chord, tex) => {
     let best = null, bestCost = Infinity;
     for (const s of layer(chord, tex)) {
@@ -292,6 +293,29 @@ function pairCost(a, b) {
   let c = row.get(b);
   if (c === undefined) row.set(b, c = transitionCost(a, b));
   return c;
+}
+
+/**
+ * Where voice k (an index into voicing.upper) can be put by hand, rising, its own place included: on tones of the
+ * chord only, so that the chord keeps its name. A tone other than the fifth must stay somewhere in the chord; two
+ * notes a semitone apart at the top, mud at the bottom and a spread of more than two octaves are left out.
+ */
+export function placesFor(chord, voicing, k) {
+  const own = voicing.upper[k], others = voicing.upper.filter((_, i) => i !== k), tones = chordTones(chord);
+  const fifth = tones.find(t => t.deg === '5'), allowed = new Set(tones.map(pc));
+  const sounding = up => new Set([voicing.bass, ...up].map(m => mod(m, 12)));
+  const needed = [...sounding(voicing.upper)].filter(p => !fifth || p !== pc(fifth));
+  const out = [];
+  for (let m = 48; m <= 84; m++) {
+    if (m === own) { out.push(m); continue; }
+    if (!allowed.has(mod(m, 12)) || others.includes(m)) continue;
+    const up = [...others, m].sort((a, b) => a - b), at = up.indexOf(m), has = sounding(up);
+    if (!needed.every(p => has.has(p)) || up[0] - voicing.bass < 3 || up.at(-1) - up[0] > 24) continue;
+    if (up.length > 1 && up.at(-1) - up.at(-2) === 1) continue;
+    if (m < MUD_LIMIT && at + 1 < up.length && up[at + 1] - m < 5) continue;
+    out.push(m);
+  }
+  return out;
 }
 
 /** Best voicing of one chord between fixed neighbours (used by suggestions). */

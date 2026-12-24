@@ -7,6 +7,7 @@ import { acceptPlayed, applyGhost, chordKey, closeGhosts, dropPlayed, deleteSele
 import { commit } from './edits.js';
 import { cancelHover, hearOnce, hoverAudition, hoverChord, leaveHover, playSteps } from './listening.js';
 import { K } from './keys.js';
+import { noteJustMoved, releaseNotes } from './note-drag.js';
 import { justDragged } from './stage-drag.js';
 import { $, MAP_KEY, S, SIDE_KEY, host, sec } from './state.js';
 import { findNode } from './suggestions.js';
@@ -114,7 +115,12 @@ export function bindStage() {
   });
 
   // Piano roll.
-  $('#roll').addEventListener('click', e => { const a = e.target.closest('[data-act="chord"]'); if (a) selectChord(a.dataset.part, a.dataset.idx); });
+  $('#roll').addEventListener('click', e => {
+    if (noteJustMoved()) return;
+    const back = e.target.closest('[data-release]');
+    if (back) { releaseNotes(+back.dataset.release); return; }
+    const a = e.target.closest('[data-act="chord"]'); if (a) selectChord(a.dataset.part, a.dataset.idx);
+  });
   const ss = $('#stageScroll'), rs = $('#rollScroll');
   ss.addEventListener('scroll', () => { rs.scrollLeft = ss.scrollLeft; });
   rs.addEventListener('scroll', () => { ss.scrollLeft = rs.scrollLeft; });

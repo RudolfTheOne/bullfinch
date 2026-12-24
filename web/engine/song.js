@@ -8,12 +8,13 @@
 //           (null = what the pattern asks for).
 // Chord   { id, root, q, bass, beats, tex, pattern }  — beats in quarter notes; tex and pattern are the
 //           chord's own, null or missing = as the section. voicing = { bass, up, sig }: the notes the chord
-//           has been given, see keepVoicings; missing = not voiced yet.
+//           has been given, see keepVoicings; missing = not voiced yet. voicing.locked = arranged by hand: the
+//           chord keeps these notes until it becomes another chord.
 
 import { makeChord, chordSymbol, chordsEqual } from './chords.js';
 import { makeKey, keyId, keyOn, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
 import { parseNote, sameNote, interval, transpose, pc } from './pitch.js';
-import { voiceSequence } from './voicing.js';
+import { placesFor, voiceSequence } from './voicing.js';
 import { phraseState } from './phrase.js';
 import { tension, isDramatic } from './tension.js';
 import { brightness, brightnessToZ } from './brightness.js';
@@ -85,16 +86,24 @@ const voiceCache = new Map();
 /** What the notes of a chord depend on. A pinned voicing with another signature no longer counts. */
 const signature = (e, key, register) => [chordSymbol(e), e.texLevel, keyId(key), register.center, register.bassCenter].join('|');
 
+/** The notes a chord keeps, or null: its own arrangement as long as it is the same chord, others while nothing they depend on changes. */
+function pinOf(c, sig) {
+  const v = c.voicing, name = s => s.split('|')[0];
+  return v && (v.locked ? name(v.sig) === name(sig) : v.sig === sig) ? v : null;
+}
+/** A chord as voiceSequence takes it, with the notes it keeps. */
+export function voicingItem(c, section, register) {
+  const e = eff(c, section), sig = signature(e, section.key, register);
+  return { chord: e, tex: e.texLevel, sig, pin: pinOf(c, sig) };
+}
+
 /** Voicings per section: { body: [v], last: v }. Continuous across sections; pinned chords keep their notes. */
 export function voiceSong(song) {
   const prof = genreProfile(song);
   const out = [];
   let prev = null;
   for (const s of song.sections) {
-    const items = s.chords.map(c => {
-      const e = eff(c, s), sig = signature(e, s.key, prof.register);
-      return { chord: e, tex: e.texLevel, sig, pin: c.voicing?.sig === sig ? c.voicing : null };
-    });
+    const items = s.chords.map(c => voicingItem(c, s, prof.register));
     const k = JSON.stringify([items.map(it => [it.sig, it.pin && [it.pin.bass, it.pin.up]]), prev && [prev.bass, prev.upper]]);
     let res = voiceCache.get(k);
     if (!res) {
@@ -114,15 +123,16 @@ export function voiceSong(song) {
 export function pinVoicings(song) {
   const voiced = voiceSong(song), register = genreProfile(song).register;
   song.sections.forEach((s, si) => s.chords.forEach((c, i) => {
-    const v = voiced[si].body[i];
-    c.voicing = { bass: v.bass, up: [...v.upper], sig: signature(eff(c, s), s.key, register) };
+    const v = voiced[si].body[i], { sig, pin } = voicingItem(c, s, register);
+    c.voicing = { bass: v.bass, up: [...v.upper], sig, ...(pin?.locked && { locked: true }) };
   }));
 }
 
 /**
  * After an edit: in every section the chords before the first changed one keep the notes they had in `before` (the
  * song as it was, pinned), and those from it to the end of the section are voiced anew, together. A new section is
- * voiced as a whole. Lengths and playing patterns do not change notes.
+ * voiced as a whole. Lengths and playing patterns do not change notes. Chords arranged by hand keep their notes, and
+ * the others are led to and from them. Returns how many of those lost them because their own tones changed.
  */
 export function keepVoicings(song, before) {
   const byId = new Map(before.sections.map(s => [s.id, s]));
@@ -132,15 +142,35 @@ export function keepVoicings(song, before) {
     let kept = 0;
     if (was && keysEqual(was.key, s.key) && was.texture === s.texture)
       while (kept < s.chords.length && same(s.chords[kept], was.chords[kept])) kept++;
-    s.chords.forEach((c, i) => { if (i < kept) c.voicing = was.chords[i].voicing; else delete c.voicing; });
+    s.chords.forEach((c, i) => { if (i < kept) c.voicing = was.chords[i].voicing; else if (!c.voicing?.locked) delete c.voicing; });
   }
   pinVoicings(song);
+  const arranged = new Map(before.sections.flatMap(s => s.chords.filter(c => c.voicing?.locked).map(c => [c.id, c])));
+  return song.sections.flatMap(s => s.chords).filter(c => !c.voicing.locked && arranged.has(c.id) && c.q === arranged.get(c.id).q
+    && pc(c.root) === pc(arranged.get(c.id).root)).length;
 }
 
-/** Voices the whole section anew, together, whatever notes its chords have. The other sections keep theirs. */
+/** Voices the whole section anew, together, around the chords arranged by hand. The other sections keep their notes. */
 export function smoothVoicings(song, si) {
   pinVoicings(song);
-  for (const c of song.sections[si].chords) delete c.voicing;
+  for (const c of song.sections[si].chords) if (!c.voicing.locked) delete c.voicing;
+  pinVoicings(song);
+}
+/** Where voice k of a chord can be moved by hand (see placesFor). */
+export function notePlaces(song, si, idx, k) {
+  const s = song.sections[si];
+  return placesFor(eff(s.chords[idx], s), voiceSong(song)[si].body[idx], k);
+}
+/** Gives a chord notes chosen by hand; every other chord keeps its own. */
+export function arrangeChord(song, si, idx, { bass, upper }) {
+  pinVoicings(song);
+  const c = song.sections[si].chords[idx];
+  c.voicing = { ...c.voicing, bass, up: [...upper], locked: true };
+}
+/** Lets the engine choose the notes of one chord again, between its neighbours as they are. */
+export function releaseChord(song, si, idx) {
+  pinVoicings(song);
+  delete song.sections[si].chords[idx].voicing;
   pinVoicings(song);
 }
 /** How many chords of the section smoothVoicings would change. */
@@ -257,9 +287,9 @@ export function transposeSections(song, from, to) {
     const mode = s.key.mode === from.mode ? to.mode : s.key.mode, tonic = transpose(s.key.tonic, steps, semis);
     const key = keyOn(pc(tonic), mode), was = s.arrival?.original;
     // What a bridge or a modulation has put aside moves along, to fit when it comes back.
-    if (s.bridgeReplaced) { const aside = { key: s.key, chords: s.bridgeReplaced }; setSectionKey(aside, key); s.bridgeReplaced = aside.chords; }
+    if (s.bridgeReplaced) { const aside = { key: s.key, texture: s.texture, chords: s.bridgeReplaced }; setSectionKey(aside, key); s.bridgeReplaced = aside.chords; }
     const moved = k => keyOn(pc(transpose(k.tonic, steps, semis)), k.mode === from.mode ? to.mode : k.mode);
-    if (was) setSectionKey(was, moved(was.key));
+    if (was) setSectionKey(was, moved(was.key), { texture: s.texture });
     if (s.arrival) s.arrival.from = moved(s.arrival.from);
     setSectionKey(s, key);
   }
@@ -297,13 +327,26 @@ export function moveSection(song, from, to) {
   song.sections.splice(to, 0, s);
 }
 
-/** Change the key of a section; chords keep their scale degrees. */
-export function setSectionKey(section, key, { transposeChords = true } = {}) {
+/** The notes of a chord arranged by hand, moved along with it to another key; dropped if it became another kind of chord. */
+function carryArrangement(old, now, from, to, texture) {
+  if (!old.voicing?.locked) return now;
+  const a = effectiveChord(old, from, texture), b = effectiveChord(now, to, texture), v = old.voicing;
+  const { voicing, ...bare } = now, step = (x, y) => (pc(y) - pc(x) + 12) % 12;
+  const by = step(a.root, b.root);
+  if (a.q !== b.q || !a.bass !== !b.bass || (a.bass && step(a.bass, b.bass) !== by) || v.sig.split('|')[0] !== chordSymbol(a)) return bare;
+  // The nearer way, unless moving again and again has taken it out of the range chords are played in.
+  let shift = by > 6 ? by - 12 : by;
+  if (v.up.at(-1) + shift > 86) shift -= 12; else if (v.bass + shift < 28) shift += 12;
+  return { ...bare, voicing: { bass: v.bass + shift, up: v.up.map(m => m + shift), sig: chordSymbol(b), locked: true } };
+}
+
+/** Change the key of a section; chords keep their scale degrees. texture: of the section, for chords kept outside one. */
+export function setSectionKey(section, key, { transposeChords = true, texture = section.texture } = {}) {
   const from = section.key;
   // Relative keys (C ↔ Am) share every note: the chords stay, only the tonic moves.
   const same = (a, b) => { const A = scale(a).map(n => (n.l * 100 + n.a)); return scale(b).every(n => A.includes(n.l * 100 + n.a)); };
   if (transposeChords && !same(from, key)) {
-    const mv = c => ({ ...transposeChord(c, from, key), id: c.id, beats: c.beats, tex: c.tex, pattern: c.pattern });
+    const mv = c => carryArrangement(c, { ...transposeChord(c, from, key), id: c.id, beats: c.beats, tex: c.tex, pattern: c.pattern }, from, key, texture);
     section.chords = section.chords.map(mv);
   }
   section.key = { tonic: { ...key.tonic }, mode: key.mode };

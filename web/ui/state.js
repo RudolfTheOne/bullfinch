@@ -32,6 +32,7 @@ export const S = {
   // playMode and follow only matter in the plugin; transport = the last position reported by it.
   // waiting = a new instance that has not been touched: it stays silent until the first edit.
   playMode: 'section', playTarget: 0, follow: true, waiting: false, repeat: true, piano: true, transport: null, timeline: [], sequence: null, pointerBusy: false,
+  noteDrag: null,   // a note of the piano roll being moved, see note-drag.js
   play: null, playStep: -1, playBeat: null, message: '', geometry: null, viewModel: null,
 };
 export const undo = [], redo = [];
