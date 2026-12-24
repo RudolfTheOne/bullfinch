@@ -54,7 +54,7 @@ function startPlay(events, loop, mode) {
   host.play(notes, {
     tempo: S.song.tempo, loop, beats: last.startBeat + last.beats - first,
     onBeat: beat => {
-      if (!S.play) return;
+      if (!S.play || S.pointerBusy) return;   // nothing changes under a drag; the next report catches up
       const at = beat + first, i = events.findIndex(e => at >= e.startBeat && at < e.startBeat + e.beats), e = events[i];
       const stepChanged = S.playStep !== i;
       S.playStep = i;

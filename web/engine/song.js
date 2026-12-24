@@ -328,7 +328,7 @@ export function moveSection(song, from, to) {
 }
 
 /** The notes of a chord arranged by hand, moved along with it to another key; dropped if it became another kind of chord. */
-function carryArrangement(old, now, from, to, texture) {
+export function carryArrangement(old, now, from, to, texture) {
   if (!old.voicing?.locked) return now;
   const a = effectiveChord(old, from, texture), b = effectiveChord(now, to, texture), v = old.voicing;
   const { voicing, ...bare } = now, step = (x, y) => (pc(y) - pc(x) + 12) % 12;

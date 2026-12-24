@@ -463,20 +463,20 @@ function pickVaried(all, ctx, count) {
     if (picked.length >= Math.min(count, MIN_COUNT)) break;
     if (ok(r) && r.score >= 0.1 && inKeyOrStrong(r)) take(r, 'more');
   }
-  const odd = count > MIN_COUNT && !picked.some(isOutside) && twistOut(eligible, ctx);
+  const odd = count > MIN_COUNT && !picked.some(isOutside) && twistOut(eligible, ctx, picked, prevE);
   if (odd) {
     odd.slot = 'twist';
-    if (!odd.idiom) odd.tag = 'tag.twist';
+    odd.tag = 'tag.twist';
     picked.push(odd);
   }
   return picked;
 }
 
-/** A dominant seventh, the major V of a minor key, a dominant of another chord, a diminished chord or a hanging fourth. */
-function asksForAnswer(prev, key) {
+/** prevE = prev as it sounds in its texture (G is G7 when warm). A dominant seventh, the major V of a minor key, a dominant of another chord, a diminished chord or a hanging fourth. */
+function asksForAnswer(prev, prevE, key) {
   const an = analyze(prev, key);
   return HANGING.includes(prev.q) || an.kind === 'secondary' || QUALITIES[prev.q].family === 'dim' || isTritoneSub(prev, key)
-    || (an.key === 'V' && (familyOf(key) === 'minor' || prev.q !== 'maj'));
+    || (an.key === 'V' && (familyOf(key) === 'minor' || QUALITIES[prevE.q].tones.some(t => t.deg === 'b7')));
 }
 /** A move out of the key: a borrowed chord or a secondary dominant, not a shade of the chord before (F → Fm). */
 const isOutside = r => !r.turn && ['borrowed', 'secondary'].includes(r.analysis.kind);
@@ -486,12 +486,14 @@ const ODD_FLOOR = 0.12;
  * those of the key, so against the top of the list hardly any would ever show. None in hypnotic genres, which stay
  * where they are, nor after a chord that asks for its resolution. May share its root with a chord of the list (F, Fm).
  */
-function twistOut(eligible, ctx) {
+function twistOut(eligible, ctx, picked, prevE) {
   const { motion, dominantPull = 1 } = ctx.profile ?? {};
-  if (((motion?.static ?? 1) >= 1.6 && dominantPull <= 0.4) || !ctx.prev || asksForAnswer(ctx.prev, ctx.key)) return null;
+  if (((motion?.static ?? 1) >= 1.6 && dominantPull <= 0.4) || !ctx.prev || asksForAnswer(ctx.prev, prevE, ctx.key)) return null;
   // ♭II of a major key is the farthest of them: only when it is clearly the best.
   const worth = r => r.score * (r.analysis.key === 'bII' && familyOf(ctx.key) === 'major' ? 0.6 : 1);
-  return eligible.filter(r => isOutside(r) && !r.chord.bass && !isSus(r.eff.q) && QUALITIES[r.eff.q].family !== 'dim' && r.score >= ODD_FLOOR)
+  // C7 beside C, both going on with the same progression, is the same way on.
+  const repeats = r => r.idiom && picked.some(p => p.idiom && rootGroup(p) === rootGroup(r));
+  return eligible.filter(r => isOutside(r) && !repeats(r) && !r.chord.bass && !isSus(r.eff.q) && QUALITIES[r.eff.q].family !== 'dim' && r.score >= ODD_FLOOR)
     .sort((a, b) => worth(b) - worth(a))[0] ?? null;
 }
 

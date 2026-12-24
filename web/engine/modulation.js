@@ -18,7 +18,7 @@ import { pc, mod, transpose, sameNote, noteName } from './pitch.js';
 import { makeChord, chordSymbol, cloneChord, chordsEqual, chordTones } from './chords.js';
 import { familyOf, scalePcs, makeKey, keyOn, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys } from './keys.js';
 import { voiceSequence } from './voicing.js';
-import { cloneSong, setSectionKey, voiceSong, timeline } from './song.js';
+import { carryArrangement, cloneSong, setSectionKey, voiceSong, timeline } from './song.js';
 
 export function keyLift(a, b) {
   const A = new Set(scalePcs(a));
@@ -189,6 +189,10 @@ function splitLastPass(song, si) {
   return si + 1;
 }
 
+const sameNotes = (a, b) => !!a && !!b && a.bass === b.bass && String(a.up) === String(b.up);
+/** Neither chord is arranged by hand, or both are, alike. */
+const sameArrangement = (a, b) => !a.voicing?.locked === !b.voicing?.locked && (!a.voicing?.locked || sameNotes(a.voicing, b.voicing));
+
 /**
  * Remove a previous bridge from the section before si (restores what it replaced). A last pass split off
  * for that bridge merges back into its original when they are the same again. Returns the target's new index.
@@ -205,7 +209,7 @@ export function clearBridge(song, si) {
   prev.bridgeReplaced = null;
   const orig = song.sections[si - 2];
   if (prev.splitFrom && orig && orig.id === prev.splitFrom && orig.chords.length === prev.chords.length
-      && orig.chords.every((c, i) => chordsEqual(c, prev.chords[i]) && c.beats === prev.chords[i].beats)) {
+      && orig.chords.every((c, i) => chordsEqual(c, prev.chords[i]) && c.beats === prev.chords[i].beats && sameArrangement(c, prev.chords[i]))) {
     orig.repeats += prev.repeats;
     song.sections.splice(si - 1, 1);
     return si - 1;
@@ -266,10 +270,16 @@ function toOriginal(section) {
   const was = section.arrival?.original;
   if (!was) return;
   const then = { key: was.key, chords: was.chords };
-  setSectionKey(then, section.key);
+  setSectionKey(then, section.key, { texture: section.texture });
   const untouched = then.chords.length === section.chords.length && then.chords.every((c, i) => chordsEqual(c, section.chords[i]));
   if (untouched) {
-    section.chords = section.chords.map((c, i) => ({ ...c, root: was.chords[i].root, q: was.chords[i].q, bass: was.chords[i].bass }));
+    section.chords = section.chords.map((c, i) => {
+      const old = was.chords[i], moved = then.chords[i].voicing, back = { ...c, root: old.root, q: old.q, bass: old.bass };
+      const carried = carryArrangement(c, back, section.key, was.key, section.texture);
+      // An arrangement from before comes back as it was, unless it has been changed or let go since.
+      const letGo = moved?.locked && !c.voicing?.locked;
+      return old.voicing?.locked && !letGo && (!carried.voicing?.locked || sameNotes(moved, c.voicing)) ? { ...back, voicing: old.voicing } : carried;
+    });
     section.key = was.key;
   } else setSectionKey(section, was.key);
 }
@@ -304,7 +314,7 @@ export function applyModulation(song, si, toKey, path) {
     const at = clearBridge(song, si), copy = x => JSON.parse(JSON.stringify(x));
     toOriginal(target);
     const from = copy(song.sections[at - 1]?.key ?? target.key);
-    const original = { key: copy(target.key), chords: target.chords.map(c => { const { voicing, ...rest } = copy(c); return rest; }) };
+    const original = { key: copy(target.key), chords: target.chords.map(c => { const { voicing, ...rest } = copy(c); return voicing?.locked ? { ...rest, voicing } : rest; }) };
     setSectionKey(target, toKey);
     target.arrival = { path: path.id, from, original };
     putBridge(song, at, path);

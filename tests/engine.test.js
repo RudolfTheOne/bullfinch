@@ -581,6 +581,14 @@ test('one chord from outside the key ends the list, except where it would only d
     assert.ok(odd.length <= 1 && (!odd.length || (odd[0] === list.at(-1) && list.filter(outside).length === 1)), `${g.id} ${prevs}: ${syms(list)}`);
   }
   for (const g of ['techno.hypnotic', 'techno.psytrance', 'house.deep']) assert.ok(top(g, 'Am', ['Am', 'F'], null, 0).every(r => r.slot !== 'twist'), g);
+  // What counts is the chord as it sounds: G is G7 in a warm texture, but not in a simple one.
+  assert.equal(top('pop.ballad', 'C', ['C', 'G'], null, 0).at(-1).slot, 'twist');
+  assert.ok(top('pop.ballad', 'C', ['C', 'G'], null, 1).every(r => r.slot !== 'twist'));
+  // C7 beside C, both as the four-chord loop, is no twist.
+  for (const g of ['pop.ballad', 'pop.jpop', 'retro.synthpop']) for (const tex of [1, 2]) {
+    const list = top(g, 'Am', ['Am', 'F'], null, tex), odd = list.find(r => r.slot === 'twist');
+    if (odd) assert.ok(odd.tag === 'tag.twist' && !list.some(r => r !== odd && r.idiom && odd.idiom && pc(r.eff.root) === pc(odd.eff.root)), `${g}: ${syms(list)}`);
+  }
   for (const prev of ['G7', 'Gsus4', 'E7', 'Bdim']) assert.ok(top('pop.modern', 'C', ['C', prev], null, 0).every(r => r.slot !== 'twist'), 'after ' + prev + ' the answer is awaited');
 });
 
@@ -1278,6 +1286,63 @@ test('a chord arranged by hand keeps its notes while the song changes around it'
     releaseChord(third.song, 4, 5);
     assert.deepEqual(songNotes(third.song), was, 'let go: as before');
     assert.notDeepEqual(mine, was[4][5]);
+  }
+});
+
+test('every note can stay where it is, also one outside the range for moving by hand', () => {
+  let beyond = 0;
+  for (const tex of [0, 1, 2]) for (const to of ['Bm', 'C#m', 'D#m']) {
+    const song = demoSong();
+    song.genre = 'techno.brejcha';
+    for (const s of song.sections) s.texture = tex;
+    for (const i of song.sections[4].chords.keys()) if (voiceSong(song)[4].body[i].upper.some((m, k) => notePlaces(song, 4, i, k).at(-1) > m)) raise(song, 4, i);
+    transposeSections(song, K('Am'), K(to));
+    voiceSong(song)[4].body.forEach((v, i) => v.upper.forEach((m, k) => {
+      if (m > 84 || m < 48) beyond++;
+      assert.ok(notePlaces(song, 4, i, k).includes(m), `${m} in ${to}, texture ${tex}`);
+    }));
+  }
+  assert.ok(beyond > 0, 'the case is covered');
+});
+
+test('an arrangement survives a modulation put in, changed and taken back', () => {
+  const pathTo = (song, key, id) => pathsInto(song, 4, K(key)).find(p => p.available && p.id === id);
+  const notes = song => songNotes(song)[4][0], locked = song => !!song.sections[4].chords[0].voicing.locked;
+  for (const key of ['Cm', 'D#m', 'A']) {
+    const song = demoSong(), mine = raise(song, 4, 0);
+    edit(song, () => applyModulation(song, 4, K(key), pathTo(song, key, 'direct')));
+    if (key !== 'A') assert.ok(locked(song), key + ': moved along');
+    const there = notes(song), other = pathsInto(song, 4, K(key)).find(p => p.available && p.bridge.length);
+    edit(song, () => applyModulation(song, 4, K(key), other));
+    assert.deepEqual(notes(song), there, key + ': another way in');
+    const kept = fromJSON(toJSON(song));
+    for (const s of [song, kept]) { edit(s, () => removeModulation(s, 4)); assert.deepEqual(notes(s), mine, key + ': taken back'); assert.ok(locked(s)); }
+  }
+  // Arranged only after the modulation, it goes back with the chord; let go after it, it does not return.
+  const later = demoSong();
+  edit(later, () => applyModulation(later, 4, K('Cm'), pathTo(later, 'Cm', 'direct')));
+  const up = raise(later, 4, 0);
+  edit(later, () => removeModulation(later, 4));
+  assert.deepEqual(notes(later).map(n => n % 12), up.map(n => (n + 9) % 12));
+  assert.ok(locked(later));
+  const free = demoSong();
+  raise(free, 4, 0);
+  edit(free, () => applyModulation(free, 4, K('Cm'), pathTo(free, 'Cm', 'direct')));
+  releaseChord(free, 4, 0);
+  edit(free, () => removeModulation(free, 4));
+  assert.ok(!locked(free));
+});
+
+test('a last pass arranged by hand is not merged away with its bridge', () => {
+  for (const arranged of [false, true]) {
+    const song = demoSong();
+    song.sections[3].repeats = 2;
+    const at = applyModulation(song, 4, K('Cm'), pathsInto(song, 4, K('Cm')).find(p => p.available && p.bridge.length));
+    pinVoicings(song);
+    if (arranged) raise(song, at - 1, 0);
+    removeModulation(song, at);
+    assert.equal(song.sections.length, arranged ? 7 : 6);
+    assert.equal(song.sections.some(s => s.chords.some(c => c.voicing?.locked)), arranged);
   }
 });
 

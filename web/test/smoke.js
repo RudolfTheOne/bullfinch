@@ -169,12 +169,27 @@ export async function run(cc) {
       // A chord whose top note has a place above it, within the drawing.
       const at = voiceSong(S.song)[S.si].body.findIndex((v, i) => { const k = v.upper.length - 1; return notePlaces(S.song, S.si, i, k).some(m => m > v.upper[k] && m <= Math.min(77, v.upper[k] + 5)); });
       const chord = () => S.song.sections[S.si].chords[at], top = () => [...document.querySelectorAll(`#roll [data-idx="${at}"] [data-voice]`)].at(-1);
-      const send = (el, type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: 0, clientY: y }));
+      const send = (el, type, y, buttons = 1) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons, clientX: 0, clientY: y }));
       const was = JSON.stringify(S.song), high = $('#roll svg').getAttribute('height'), heard = [], play = cc.host.audition;
       cc.host.audition = notes => heard.push(notes);
       const drag = (to, type) => { const y = top().getBoundingClientRect().top; send(top(), 'pointerdown', y); send(document, 'pointermove', y + to); const d = S.noteDrag, h = $('#roll svg').getAttribute('height'); send(document, type, y + to); return { d, h }; };
       drag(-30, 'pointercancel');
       ok('a note let go by the system stays', JSON.stringify(S.song) === was && !S.pointerBusy && !S.noteDrag);
+      { const y = top().getBoundingClientRect().top, key = (k, more) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...more }));
+        send(top(), 'pointerdown', y); send(document, 'pointermove', y - 30); send(document, 'pointermove', y - 40, 0);
+        ok('a note let go outside the window is dropped', !S.noteDrag && !S.pointerBusy && JSON.stringify(S.song) === was);
+        send(top(), 'pointerdown', y); send(document, 'pointermove', y - 30); key('z', { metaKey: true });
+        ok('no undo under a note in the hand', !!S.noteDrag && JSON.stringify(S.song) === was);
+        key('Escape');
+        ok('Esc puts a note back', !S.noteDrag && JSON.stringify(S.song) === was);
+        // Playing goes on into another section while a note is held.
+        const play0 = cc.host.play; let beat; cc.host.play = (_, o) => { beat = o.onBeat; };
+        const si = S.si; S.si = 0; S.sel = null; click($('#playSong')); S.si = si; cc.render();
+        send(top(), 'pointerdown', y); send(document, 'pointermove', y - 30); beat(0);
+        ok('playing does not change the section under a note in the hand', S.si === si && !!S.noteDrag);
+        send(document, 'pointercancel', y); beat(0);
+        ok('and goes on after it', S.si === 0);
+        cc.host.play = play0; click($('#playSong')); S.si = si; S.sel = null; S.ghostsOpen = false; cc.render(); await sleep(5); }
       heard.length = 0;
       const { d, h } = drag(-30, 'pointerup');
       ok('drag a note: the chord is heard, the drawing keeps its size', d.moved && d.places.length > 1 && heard.length === 1 && h === high, `${heard.length} heard, ${high} → ${h}`);

@@ -305,17 +305,16 @@ export function placesFor(chord, voicing, k) {
   const fifth = tones.find(t => t.deg === '5'), allowed = new Set(tones.map(pc));
   const sounding = up => new Set([voicing.bass, ...up].map(m => mod(m, 12)));
   const needed = [...sounding(voicing.upper)].filter(p => !fifth || p !== pc(fifth));
-  const out = [];
+  const out = [own];   // also when it lies outside the range below: the engine and a transposition go a little further
   for (let m = 48; m <= 84; m++) {
-    if (m === own) { out.push(m); continue; }
-    if (!allowed.has(mod(m, 12)) || others.includes(m)) continue;
+    if (m === own || !allowed.has(mod(m, 12)) || others.includes(m)) continue;
     const up = [...others, m].sort((a, b) => a - b), at = up.indexOf(m), has = sounding(up);
     if (!needed.every(p => has.has(p)) || up[0] - voicing.bass < 3 || up.at(-1) - up[0] > 24) continue;
     if (up.length > 1 && up.at(-1) - up.at(-2) === 1) continue;
     if (m < MUD_LIMIT && at + 1 < up.length && up[at + 1] - m < 5) continue;
     out.push(m);
   }
-  return out;
+  return out.sort((a, b) => a - b);
 }
 
 /** Best voicing of one chord between fixed neighbours (used by suggestions). */
