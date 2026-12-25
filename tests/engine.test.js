@@ -12,12 +12,12 @@ import { phraseState } from '../web/engine/phrase.js';
 import { suggest, suggestReplace, scoreCandidates, turnsOnRoot, chromaticLine } from '../web/engine/suggest.js';
 import { modulationPaths, keyLift, applyModulation, targetKeys, seamPreview, clearBridge, plainKey, removeModulation, smoothPath, pathsInto, bridgeInto, keyMoods, nextEntry, entryOf } from '../web/engine/modulation.js';
 import { keysEqual } from '../web/engine/keys.js';
-import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, cloneSong, keepVoicings, pinVoicings, arrangeChord, notePlaces, releaseChord, smoothVoicings, roughVoicings, moveChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
+import { demoSong, makeSection, sectionExits, timeline, toJSON, fromJSON, voiceSong, emptySong, cloneSong, keepVoicings, pinVoicings, arrangeChord, notePlaces, releaseChord, smoothVoicings, roughVoicings, moveChord, copyChord, compileSequence, notesOf, replaceChord, setSectionKey, transposeSections, beatInPass } from '../web/engine/song.js';
 import { getGenre, GENRE_FAMILIES } from '../web/engine/genres.js';
 import { genreDemo, parsePhrase, seeded, seamFit } from '../web/engine/demo.js';
 import { PATTERNS, PATTERN_GROUPS, PATTERN_KINDS, getPattern, playChord, hitsPerBar, busyLevel, patternsFor, filterPatterns, swingOf, isTriplet, patternProblem, addUserPatterns } from '../web/engine/patterns.js';
 import { styleOf } from '../web/engine/progressions.js';
-import { parseRoman } from '../web/engine/idioms.js';
+import { parseRoman, idiomChords } from '../web/engine/idioms.js';
 import { readFileSync } from 'node:fs';
 import { SOUNDS, loudShare, readPack } from '../web/audio/instrument.js';
 
@@ -590,14 +590,87 @@ test('the recordings cover the keyboard, and loops have a way in', () => {
 test('the numeral of a suggestion goes with its name, texture included', () => {
   const key = parseKey('Am');
   const label = (k, s, tex = 1) => scoreCandidates({ key: parseKey(k), sectionTex: tex }).find(r => chordSymbol(r.chord) === s).analysis.label;
-  for (const [s, plain, warm] of [['E', 'V', 'V7'], ['B♭', '♭II', '♭IImaj7'], ['Dm', 'iv', 'iv7'], ['Am', 'i', 'i7'], ['G', 'VII', 'VIIadd9'], ['B7', 'V7/v', 'V7/v'], ['G♯°7', 'vii°7', 'vii°7']]) {
+  for (const [s, plain, warm] of [['E', 'V', 'V7'], ['B♭', '♭II', '♭IImaj7'], ['Dm', 'iv', 'iv7'], ['Am', 'i', 'i7'], ['G', 'VII', 'VIIadd9'], ['B7', 'V7/V', 'V7/V'], ['G♯°7', 'vii°7', 'vii°7']]) {
     assert.equal(label('Am', s, 0), plain, s);
     assert.equal(label('Am', s), warm, s);
   }
   // The same numeral as on the stage once the chord is there.
   for (const r of suggest({ key, sectionTex: 2, profile: getGenre('pop.modern').profile })) assert.equal(r.analysis.label, analyze(r.eff, key).label);
+  // In every key and texture, all the way down the list.
+  for (const m of MODES) for (const k of keysOfMode(m)) for (const sectionTex of [0, 1, 2])
+    for (const r of scoreCandidates({ key: k, sectionTex })) assert.equal(r.analysis.label, analyze(r.eff, k).label, `${keyName(k)} ${chordSymbol(r.eff)}`);
   // Its ninth must not hide where a secondary dominant leads.
   assert.equal(label('A', 'B/D♯'), 'V⁶/V');
+});
+
+test('in minor, dominants know that they lead to iv and to the major V', () => {
+  const key = K('Am');
+  assert.deepEqual(['A7', 'A', 'B7', 'E7', 'D7'].map(c => analyze(C(c), key).label), ['V7/iv', 'I', 'V7/V', 'V7', 'IV7']);
+  assert.equal(chordSymbol(passingTarget(C('D#dim7'), key)), 'E');
+  assert.equal(analyze(C('B7'), makeKey(parseNote('A'), 'dorian')).label, 'V7/v');   // no leading tone in the modes
+  assert.deepEqual([[C('Edim7'), makeKey(parseNote('G'), 'mixolydian')], [C('C/Bb'), K('C')], [C('Db7'), K('F#')]].map(([c, k]) => analyze(c, k).label), ['vii°7/♭VII', 'V⁴₂/IV', '♭♭VI7']);
+  // Hypnotic styles, where dominants hardly pull, may prefer the softer Em.
+  const ids = GENRE_FAMILIES.flatMap(f => f.subgenres.map(g => g.id)).filter(id => (getGenre(id).profile.dominantPull ?? 1) >= 1);
+  assert.ok(ids.length > 30);
+  for (const [prev, goal, wrong] of [['B7', 'E', 'Em'], ['D#dim7', 'E', 'Em']]) for (const id of ids) {
+    const history = [C('Am'), C(prev)], all = scoreCandidates({ key, sectionTex: 0, profile: getGenre(id).profile, prev: history[1], history });
+    const at = (...names) => all.findIndex(r => names.includes(chordSymbol(r.chord)));
+    assert.ok(at(goal, goal + '7') < at(wrong), `${id}: ${goal} before ${wrong} after ${prev}`);
+  }
+});
+
+test('changing between major and minor leaves the chords that fit, and nothing lands outside the key', () => {
+  const refit = (list, a, b) => list.split(' ').map(c => chordSymbol(remapMode(C(c), K(a), K(b)), undefined, { ascii: true })).join(' ');
+  assert.equal(refit('G G/B G7/B Csus4 Csus2 Gsus4 G7sus4 Fsus2 Bdim', 'C', 'Cm'), 'G G/B G7/B Csus4 Csus2 Gsus4 G7sus4 Fsus2 B°');
+  assert.equal(refit('C Am F Em/G G9 G9/B C6 Bm7b5', 'C', 'Cm'), 'Cm Ab Fm Eb/G G7♭9 G7♭9/B Cm7 B°7');
+  assert.equal(refit('G7 Csus4 G7sus4 Cm Eb6', 'Cm', 'C'), 'G7 Csus4 G7sus4 C Em7');
+  for (const [a, b] of [['C', 'Cm'], ['Cm', 'C']]) for (const q of Object.keys(QUALITIES)) for (const root of scale(K(a))) for (const bass of [null, ...scale(K(a))]) {
+    const ch = makeChord(root, q, { bass }), to = remapMode(ch, K(a), K(b));
+    if (inKey(ch, K(a))) assert.ok(inKey(to, K(b)), `${chordSymbol(ch)} → ${chordSymbol(to)}`);
+  }
+});
+
+test('taking a key change back loses no chord, whatever was done around its bridge', () => {
+  const start = (list, repeats = 1) => {
+    const song = demoSong(); song.sections = song.sections.slice(0, 2);
+    for (const s of song.sections) Object.assign(s, { key: K('C'), repeats, arrival: null, chords: list.split(' ').map(x => { const [c, beats] = x.split(':'); return { ...C(c), beats: +(beats ?? 4) }; }) });
+    return song;
+  };
+  const apply = song => applyModulation(song, 1, K('D'), pathsInto(song, 1, K('D')).find(p => p.id === 'iiV'));
+  const show = s => s.chords.map(c => chordSymbol(c, undefined, { ascii: true }) + ':' + c.beats).join(' ');
+  const was = 'C:4 Am:4 F:4 G:4';
+  for (const [edit, want] of [
+    [() => {}, was],
+    [s => moveChord(s, 3, 0), was],
+    [s => moveChord(s, 4, 0), was],
+    [s => copyChord(s, 3, 1), 'C:4 Em7:2 Am:4 F:4 G:4'],
+    [s => s.chords.splice(4, 0, C('F#7')), 'C:4 Am:4 F:4 F#7:4 G:4'],
+    [s => s.chords.push(C('Dm')), was + ' Dm:4'],
+    [s => replaceChord(s, 'body', 3, C('Bm')), was]]) {
+    const song = start(was); apply(song);
+    assert.equal(show(song.sections[0]), 'C:4 Am:4 F:4 Em7:2 A7:2');
+    edit(song.sections[0]); removeModulation(song, 1);
+    assert.equal(show(song.sections[0]), want);
+  }
+  // No section plays more often than a file can say.
+  const often = start(was, 4), at = apply(often);
+  often.sections[0].repeats = 4; removeModulation(often, at);
+  assert.deepEqual(often.sections.map(s => s.repeats), [4, 1, 4]);
+  assert.deepEqual(fromJSON(toJSON(often)).sections.map(s => s.repeats), [4, 1, 4]);
+  // Fewer beats than chords: the last ones lead in.
+  const short = start('F/E:4 F:1'); apply(short);
+  assert.equal(show(short.sections[0]), 'F/E:4 A7:1');
+});
+
+test('keys written with sharps and flats are as close as they sound', () => {
+  const offered = (a, b) => modulationPaths({ from: K(a), to: K(b) }).filter(p => p.available).map(p => p.id + p.bridge.length).join();
+  assert.equal(offered('F#', 'Db'), offered('C', 'G'));
+  assert.equal(offered('E', 'Ab'), offered('C', 'E'));
+  // The reason names chords in the spelling of the key, whichever was asked for first.
+  const loop = getGenre('pop.modern').profile.idioms.find(i => i.loop), spelled = k => idiomChords(loop, K(k)).map(c => chordSymbol(c, undefined, { ascii: true })).join(' ');
+  assert.equal(spelled('Ebm'), 'Gb Db Ebm Cb');
+  assert.equal(spelled('D#m'), 'F# C# D#m B');
+  assert.deepEqual(['Db', 'G#m'].map(k => keyName(keyMoods(K(k))[2].key)), ['C♯m', 'A♭']);
 });
 
 test('one chord from outside the key ends the list, except where it would only disturb', () => {

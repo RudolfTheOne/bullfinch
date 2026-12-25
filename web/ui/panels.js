@@ -5,10 +5,10 @@ import { atmosphere, phraseColor, colors } from './colors.js';
 import { PHRASE_ICON } from '../engine/phrase.js';
 import { sectionSummary } from './view-model.js';
 import { sectionState, sectionBeats, SECTION_KINDS } from '../engine/song.js';
-import { keyName, allKeys, keysEqual, inKey, tonicChord, keyOn, keyId, modeName, familyOf, MODES, MODE_STEPS, effectiveChord } from '../engine/keys.js';
+import { keyName, allKeys, keysEqual, tonicChord, keyOn, keyId, modeName, familyOf, MODES, MODE_STEPS, effectiveChord, keyPcSet } from '../engine/keys.js';
 import { renderKeyMenu } from './key-menu.js';
 import { noteName, midiName, pc, mod } from '../engine/pitch.js';
-import { chordSymbol } from '../engine/chords.js';
+import { chordSymbol, chordPcs } from '../engine/chords.js';
 import { GENRE_FAMILIES } from '../engine/genres.js';
 import { bridgeInto, entryOf, keyLift, keyMoods, keyRelation } from '../engine/modulation.js';
 import { familyName, genreName, sectionName } from './names.js';
@@ -215,6 +215,8 @@ function tonicDegree(from, k) {
   const rn = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][i];
   return (acc < 0 ? '♭'.repeat(-acc) : '♯'.repeat(acc)) + (familyOf(k) === 'minor' ? rn.toLowerCase() : rn);
 }
+/** In the key by sound, however it is spelled: D♭ belongs to F♯. */
+const soundsInKey = (ch, key) => chordPcs(ch).every(p => keyPcSet(key).has(p));
 /** The dominant key (same mode, a fifth up): its relative also counts as closely related. */
 function dominantKeyOf(k) { return keyOn(pc(k.tonic) + 7, k.mode); }
 /** Sharp side first, then flat side, nearest first: 1, -1, 2, -2 … steps around the circle of fifths. */
@@ -261,8 +263,8 @@ export function renderModPanel(song, si, target, paths, picking) {
   // scale notes change (▮). Relation words are in the tooltip, not on screen.
   const modes = MODES.filter(m => m !== 'major' && m !== 'minor').map(m => keyOn(pc(from.tonic), m));
   const others = [...allKeys(), ...modes].filter(k => !keysEqual(k, from));
-  const related = others.filter(k => keyRelation(from, k) !== 'parallel' && keyLift(from, k) <= 1 && inKey(tonicChord(k), from));
-  const relOrder = k => { const r = keyRelation(from, k); return r === 'relative' ? 0 : r === 'dominant' ? 1 : r === 'subdominant' ? 3 : (inKey(tonicChord(k), dominantKeyOf(from)) ? 2 : 4); };
+  const related = others.filter(k => keyRelation(from, k) !== 'parallel' && keyLift(from, k) <= 1 && soundsInKey(tonicChord(k), from));
+  const relOrder = k => { const r = keyRelation(from, k); return r === 'relative' ? 0 : r === 'dominant' ? 1 : r === 'subdominant' ? 3 : (soundsInKey(tonicChord(k), dominantKeyOf(from)) ? 2 : 4); };
   related.sort((x, y) => relOrder(x) - relOrder(y));
   const parallel = others.filter(k => keyRelation(from, k) === 'parallel');
   const rest = others.filter(k => !related.includes(k) && !parallel.includes(k))

@@ -2,8 +2,8 @@
 
 import { t } from '../i18n/strings.js';
 import { gridChord } from './palette.js';
-import { chordSymbol, newChordId } from '../engine/chords.js';
-import { MAX_SECTION_BEATS, moveChord, partList } from '../engine/song.js';
+import { chordSymbol } from '../engine/chords.js';
+import { MAX_SECTION_BEATS, copyChord, moveChord, partList } from '../engine/song.js';
 import { insertWritten, replaceSelected, totalBeats } from './commands.js';
 import { commit } from './edits.js';
 import { leaveHover } from './listening.js';
@@ -108,7 +108,7 @@ export function bindStageDrag() {
     if (m.copy) {
       const c = s.chords[from];
       if (totalBeats(s) + c.beats > MAX_SECTION_BEATS) { S.message = t('sec.full'); render(); return; }
-      commit(() => { s.chords.splice(k, 0, { ...JSON.parse(JSON.stringify(c)), id: newChordId() }); S.sel = { part: 'body', idx: k }; }, t('move.copied', { chord: S.viewModel.body[from].name }));
+      commit(() => { copyChord(s, from, k); S.sel = { part: 'body', idx: k }; }, t('move.copied', { chord: S.viewModel.body[from].name }));
       return;
     }
     if (k === from || k === from + 1) return;

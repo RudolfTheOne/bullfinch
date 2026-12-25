@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.1
+
+Fixes in how Bullfinch thinks about harmony. Songs you have saved stay as they are.
+
+- Taking back or changing how a section comes in no longer deletes chords of your own when you had moved, copied or
+  added chords around the ones that lead there.
+- Changing between major and minor leaves every chord that fits both, such as Csus4 or G7sus4, and G/B keeps its B in the
+  bass, where it used to clash.
+- In minor keys the suggestions know where more chords lead: in A minor B7 and D♯°7 lead to E, not Em, and A7 leads to
+  Dm. Their numerals say so too: B7 is V7/V, A7 is V7/iv.
+- The Roman numeral of a suggestion is the same once the chord is on the stage, in every key: Dadd9/F♯ in C is V⁶/V.
+- Changing key between sharps and flats, as from F♯ to D♭, offers the same ways in as from C to G. **Brighten** and
+  **Darken** choose the simpler name of a key: C♯ minor, not D♭ minor.
+- The reasons name chords in the spelling of your key, D♯m and not E♭m.
+- Making a chord longer no longer takes a section past 16 bars, and a key change at a very short ending no longer makes
+  the section longer.
+
 ## 0.6.0
 
 - A new **Piano**: a recorded grand piano, a Yamaha C5, takes the place of the synthesised one.

@@ -2,7 +2,7 @@
 
 import { t } from '../i18n/strings.js';
 import { bindKeyMenu } from './key-menu.js';
-import { partList, voiceSong } from '../engine/song.js';
+import { MAX_REPEATS, partList, voiceSong } from '../engine/song.js';
 import { acceptPlayed, applyGhost, chordKey, closeGhosts, dropPlayed, deleteSelected, markHover, openAppend, selectChord, setEdMode, setLength, setSectionKeyCmd, smoothSection, switchSection, transposeSong } from './commands.js';
 import { commit } from './edits.js';
 import { cancelHover, hearOnce, hoverAudition, hoverChord, leaveHover, playSteps } from './listening.js';
@@ -18,7 +18,7 @@ export function bindStage() {
   $('#stageHead').addEventListener('click', e => {
     const rep = e.target.closest('[data-rep]');
     if (e.target.closest('[data-keyscope]')) { S.keyScope = S.keyScope === 'song' ? 'section' : 'song'; renderMain(); return; }
-    if (rep) commit(() => { const s = sec(); s.repeats = Math.max(1, Math.min(4, s.repeats + +rep.dataset.rep)); });
+    if (rep) commit(() => { const s = sec(); s.repeats = Math.max(1, Math.min(MAX_REPEATS, s.repeats + +rep.dataset.rep)); });
   });
   bindKeyMenu({ S, sec, renderMain, hoverAudition, leaveHover, playSteps, setKey: k => S.keyScope === 'song' ? transposeSong(k) : setSectionKeyCmd(k) });
   $('#zoom').addEventListener('input', e => { S.zoom = +e.target.value; redrawZoom(); });

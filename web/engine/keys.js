@@ -4,7 +4,7 @@
 // colour is the one note that differs from major or minor, and a leading tone would cover it.
 
 import { note, pc, transpose, noteName, fifthsPos, mod, sameNote, interval, parseNote } from './pitch.js';
-import { makeChord, chordTones, chordPcs, QUALITIES, chordSymbol } from './chords.js';
+import { makeChord, chordTones, chordPcs, QUALITIES, chordSymbol, isSus } from './chords.js';
 
 /** From the brightest to the darkest; each has one note lower than the one before it. */
 export const MODES = ['lydian', 'major', 'mixolydian', 'dorian', 'minor', 'phrygian'];
@@ -190,16 +190,18 @@ export function analyze(ch, key) {
     kind = diatonic ? 'diatonic' : 'chromatic';
   }
   // Secondary dominants: major / dominant-7 chord a fifth above a diatonic non-tonic degree.
+  // In minor a plain A is a brighter tonic, but A7 is the V7 of iv. An added sixth or ninth is only colour.
   const major = familyOf(key) === 'major';
-  const minorColour = !major && ['V', 'IV', 'bII', 'I'].includes(vocab);
-  if (!diatonic && !minorColour && (k === 'maj') && ['maj', '7', '9', '7b9', '13', '7s9'].includes(ch.q)) {
+  const dominant = ['7', '9', '7b9', '13', '7s9'].includes(ch.q);
+  const minorColour = !major && (['V', 'IV', 'bII'].includes(vocab) || (vocab === 'I' && !dominant));
+  if (!diatonic && !minorColour && (dominant || ['maj', 'add9', '6', '69'].includes(ch.q))) {
     const target = transpose(ch.root, 3, 5); // a fifth below = a fourth up
     const sc = scale(key);
     const tIdx = sc.findIndex(n => sameNote(n, target));
     if (tIdx > 0) {
-      const tq = TRIADS[key.mode][tIdx];
-      if (tq !== 'dim') {
-        const tRoman = romanFor(target, tq, key);
+      const goal = goalOn(key, tIdx);
+      if (goal.q !== 'dim') {
+        const tRoman = romanFor(target, goal.q, key);
         vocab = 'V/' + tRoman; kind = 'secondary';
       }
     }
@@ -215,11 +217,18 @@ export function analyze(ch, key) {
   // Secondary dominants read "V7/vi": the quality goes on the V, before the slash.
   // So does a diminished chord on a step of the scale: E° in C is vii°/IV.
   const leads = /^[b#]/.test(base) ? null : passingTarget(ch, key);
-  const label = leads ? 'vii°' + (ch.q === 'dim7' ? '7/' : '/') + analyze(leads, key).key
-    : kind === 'secondary'
-    ? vocab.replace(/^V/, 'V' + withInversion(romanQualitySuffix(ch.q), ch)).replace(/\/(b|#)/, (m, a) => '/' + (a === 'b' ? '♭' : '♯'))
-    : base.replace(/^b/, '♭').replace(/^#/, '♯').replace(/°$/, ch.q === 'm7b5' ? '' : '°') + withInversion(romanQualitySuffix(ch.q), ch);   // half-diminished: "iiø7", not "ii°ø7"
+  const signs = s => s.replace(/b/g, '♭').replace(/#/g, '♯');
+  const figure = kind === 'secondary' ? secondaryFigure(ch) : null;
+  const label = leads ? 'vii°' + (ch.q === 'dim7' ? '7/' : '/') + signs(analyze(leads, key).key)
+    : figure != null
+    ? 'V' + figure + signs(vocab.slice(1))
+    : signs(base).replace(/°$/, ch.q === 'm7b5' ? '' : '°') + withInversion(romanQualitySuffix(ch.q), ch);   // half-diminished: "iiø7", not "ii°ø7"
   return { key: vocab, label, kind, diatonic };
+}
+
+/** The chord a dominant or a leading diminished chord finds on a step: the key's own, but in minor the major V. */
+export function goalOn(key, degree) {
+  return key.mode === 'minor' && degree === 4 ? dominantChord(key, { seventh: false }) : diatonicChord(key, degree);
 }
 
 /**
@@ -231,13 +240,25 @@ export function passingTarget(ch, key) {
   const up = mod(pc(ch.root) + 1, 12);
   if (up === pc(key.tonic)) return null;       // vii°7 → i is the dominant, not a passing chord
   const d = scale(key).findIndex(n => pc(n) === up);
-  return d > 0 ? diatonicChord(key, d) : null;
+  return d > 0 ? goalOn(key, d) : null;
 }
 
 function romanQualitySuffix(q) {
   return ({ '7': '7', maj7: 'maj7', m7: '7', m7b5: 'ø7', dim7: '7', mMaj7: '(maj7)', '6': '6', m6: '6', '69': '6/9',
     add9: 'add9', madd9: 'add9', '9': '9', maj9: 'maj9', m9: '9', m11: '11', '13': '13', maj7s11: 'maj7♯11', '7s11': '7♯11',
     '7b9': '7♭9', '7s9': '7♯9', sus2: 'sus2', sus4: 'sus4', '7sus4': '7sus4', '9sus4': '9sus4' })[q] || '';
+}
+/**
+ * What stands between V and the slash of a secondary dominant. An inverted one shows its inversion, not its added
+ * sixth or ninth: V⁶/V. Null when the bass is no note of the chord: then it is named by its own step.
+ */
+function secondaryFigure(ch) {
+  if (!ch.bass) return romanQualitySuffix(ch.q);
+  const plain = ['add9', '6', '69'].includes(ch.q) ? { ...ch, q: 'maj' } : ch;
+  const seventh = { ...ch, q: '7' };
+  const shown = chordTones(plain).some(t => sameNote(t, ch.bass)) ? plain
+    : plain.q === 'maj' && chordTones(seventh).some(t => sameNote(t, ch.bass)) ? seventh : null;   // C/B♭ is C7 on its seventh
+  return shown && withInversion(romanQualitySuffix(shown.q), shown);
 }
 /** Figured-bass inversion: triads ⁶ / ⁶₄, seventh chords ⁶₅ / ⁴₃ / ⁴₂ (replacing the 7). Others: /bass. */
 function withInversion(suffix, ch) {
@@ -303,12 +324,12 @@ export function transposeChord(ch, from, to) {
 
 /**
  * Same tonic, other mode: chords of the old mode move to the new mode's chord on the same degree. Those that
- * belong to both stay as they are, and so does the dominant of harmonic minor. Where a mode has a diminished
+ * belong to both stay as they are, the dominant of harmonic minor included. Where a mode has a diminished
  * chord in place of a major or minor one, the major chord a third below takes over: F in A minor becomes D in
  * A Dorian, not F♯°.
  */
 export function remapMode(ch, from, to) {
-  if (!inKey(ch, from) || (isModal(to) && inKey(ch, to))) return ch;
+  if (!inKey(ch, from) || inKey(ch, to)) return ch;
   if (from.mode === 'minor' && familyOf(to) === 'minor' && chordTones(ch).some(n => !scale(from).some(s => sameNote(s, n)))) return ch;
   const deg = mod(ch.root.l - from.tonic.l, 7);
   if (isModal(to) && TRIADS[to.mode][deg] === 'dim' && TRIADS[from.mode][deg] !== 'dim') {
@@ -329,18 +350,23 @@ export function remapMode(ch, from, to) {
     }[`${oldTri}>${newTri}`];
     q = conv?.[q] ?? (newTri === 'maj' ? 'maj' : newTri === 'min' ? 'min' : 'dim');
   }
-  // Keep the harmonic-minor dominant when moving into minor.
-  if (to.mode === 'minor' && deg === 4 && from.mode === 'major') q = ch.q === '7' ? '7' : ch.q === 'maj' ? 'maj' : q;
-  let bass = null;
-  if (ch.bass) {
-    const bDeg = mod(ch.bass.l - from.tonic.l, 7);
-    bass = scale(to)[bDeg];
+  // A bass that is a note of the chord stays one: the B of G/B, not the B♭ of C minor.
+  const as = (quality, root = newRoot) => {
+    const out = { ...ch, root, q: quality, bass: null };
+    if (ch.bass) out.bass = chordTones(out).find(n => n.l === mod(ch.bass.l + root.l - ch.root.l, 7)) ?? scale(to)[mod(ch.bass.l - from.tonic.l, 7)];
+    return out;
+  };
+  const degs = QUALITIES[ch.q].tones.map(n => n.deg), seventh = degs.length > 3;
+  const fits = list => list.map(x => as(x)).find(x => inKey(x, to));
+  // Into minor, V and vii° keep the leading tone of harmonic minor.
+  if (to.mode === 'minor' && from.mode === 'major') {
+    if (deg === 4 && degs.includes('3')) { const v = fits([...(degs.includes('b7') ? degs.length > 4 ? ['7b9', '7'] : ['7'] : []), 'maj']); if (v) return v; }
+    if (deg === 6 && ch.q === 'm7b5') { const vii = as('dim7', ch.root); if (inKey(vii, to)) return vii; }
   }
-  const out = { ...ch, root: newRoot, q, bass };
-  // A seventh or ninth that the new mode does not have gives way to its own seventh, or to the plain triad.
-  if ((isModal(from) || isModal(to)) && !inKey(out, to))
-    out.q = [SEVENTHS[to.mode][deg], newTri].find((x, i) => (i || QUALITIES[q].tones.length > 3) && inKey({ ...out, q: x }, to)) ?? q;
-  return out;
+  // A suspension stays one where the new key has it.
+  if (isSus(ch.q)) { const sus = fits([ch.q, ...(degs.includes('b7') ? ['7sus4'] : []), ...(ch.q === 'sus2' ? ['sus2', 'sus4'] : ['sus4', 'sus2'])]); if (sus) return sus; }
+  // A sixth, seventh or ninth that the new key does not have gives way to its own seventh, or to the plain triad.
+  return fits([q, ...(seventh ? [SEVENTHS[to.mode][deg]] : []), newTri]) ?? as(q);
 }
 
 /** Both spellings of the twelve tonics; the first of a pair is taken when neither is simpler. */

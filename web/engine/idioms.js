@@ -6,7 +6,7 @@
 // Functions: tonic (T), predominant (PD), dominant (D) and colour (C). The genre weights each step
 //   (D → T strong in jazz, PD → T in rock). This gives direction to chords that no idiom covers.
 
-import { pc, mod, transpose } from './pitch.js';
+import { pc, mod, transpose, noteName } from './pitch.js';
 import { makeChord, QUALITIES } from './chords.js';
 import { analyze, makeKey, familyOf, isModal, inKey, MODE_STEPS } from './keys.js';
 
@@ -93,7 +93,7 @@ function relativeOf(key) {
 const parsed = new Map();
 /** Idiom steps as chords in this key (cached). An idiom for the other mode is read in the relative key. */
 function stepsIn(idiom, key) {
-  const id = idiom.id + '|' + pc(key.tonic) + key.mode;
+  const id = idiom.id + '|' + noteName(key.tonic) + key.mode;
   if (!parsed.has(id)) {
     const k = !idiom.mode || idiom.mode === familyOf(key) ? key : relativeOf(key);
     parsed.set(id, idiom.seq.map(s => parseRoman(s, k)));

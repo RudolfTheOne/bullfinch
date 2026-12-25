@@ -16,9 +16,9 @@
 
 import { pc, mod, transpose, sameNote, noteName } from './pitch.js';
 import { makeChord, chordSymbol, cloneChord, chordsEqual, chordTones } from './chords.js';
-import { familyOf, scalePcs, makeKey, keyOn, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys } from './keys.js';
+import { familyOf, scalePcs, makeKey, keyOn, keysEqual, diatonicChord, dominantChord, inKey, analyze, keyName, tonicChord, allKeys, signature } from './keys.js';
 import { voiceSequence } from './voicing.js';
-import { carryArrangement, cloneSong, setSectionKey, voiceSong, timeline } from './song.js';
+import { MAX_REPEATS, carryArrangement, cloneSong, setSectionKey, voiceSong, timeline } from './song.js';
 
 export function keyLift(a, b) {
   const A = new Set(scalePcs(a));
@@ -75,13 +75,19 @@ function mediantRoots(tonic) {
   return [transpose(tonic, 2, 3), transpose(tonic, 2, 4), transpose(tonic, 5, 8), transpose(tonic, 5, 9)];
 }
 
+/** Key a spelled the way it is closest to key b: from F♯ to D♭ it is G♭, and the chords they share show. */
+function spelledNear(a, b) {
+  const far = k => Math.abs(signature(k) - signature(b));
+  return [a, makeKey(transpose(a.tonic, 1, 0), a.mode), makeKey(transpose(a.tonic, 6, 0), a.mode)].reduce((x, y) => far(y) < far(x) ? y : x);
+}
+
 /**
  * Paths from key a to key b.
  * ctx = { from, to, lastChord (effective, old key), lastVoicing, beats }.
  * Returns [{ id, available, bridge: [chords], score, reason: { key, params } }].
  */
 export function modulationPaths(ctx) {
-  const { from: a, to: b, beats = 4 } = ctx;
+  const { to: b, beats = 4 } = ctx, a = spelledNear(ctx.from, b);
   const B = (c) => { const x = cloneChord(c); x.beats = beats; return x; };
   const paths = [];
   const toName = keyName(b);
@@ -100,7 +106,7 @@ export function modulationPaths(ctx) {
     const p = B(piv[0]);
     const an = analyze(p, a), bn = analyze(p, b);
     paths.push({ id: 'pivot', available: true, bridge: [p, v7(b, beats)], pivot: chordSymbol(p),
-      reason: { key: 'mod.why.pivot', params: { chord: chordSymbol(p), inA: an.label, inB: bn.label, from: keyName(a), to: toName } } });
+      reason: { key: 'mod.why.pivot', params: { chord: chordSymbol(p), inA: an.label, inB: bn.label, from: keyName(ctx.from), to: toName } } });
   } else paths.push({ id: 'pivot', available: false, bridge: [], reason: { key: 'mod.none.pivot', params: { to: toName } } });
   // common tone
   const ct = commonTonePath(ctx, beats);
@@ -111,7 +117,7 @@ export function modulationPaths(ctx) {
     mix.sort((x, y) => rankPivot(y, b) - rankPivot(x, b));
     const m = B(mix[0]);
     paths.push({ id: 'mixture', available: true, bridge: [m, v7(b, beats)],
-      reason: { key: 'mod.why.mixture', params: { chord: chordSymbol(m), par: keyName(makeKey(a.tonic, familyOf(a) === 'major' ? 'minor' : 'major')), inB: analyze(m, b).label, to: toName } } });
+      reason: { key: 'mod.why.mixture', params: { chord: chordSymbol(m), par: keyName(keyOn(pc(a.tonic), familyOf(a) === 'major' ? 'minor' : 'major')), inB: analyze(m, b).label, to: toName } } });
   } else paths.push({ id: 'mixture', available: false, bridge: [], reason: { key: 'mod.none.mixture', params: { to: toName } } });
   // chromatic mediant
   const d = mod(pc(b.tonic) - pc(a.tonic), 12);
@@ -121,7 +127,7 @@ export function modulationPaths(ctx) {
     const m = roots.find(r => sameNote(r, V)) || roots.find(r => sameNote(r, IV));
     const bridge = m ? [makeChord(m, 'maj', { beats })] : [];
     paths.push({ id: 'mediant', available: true, bridge,
-      reason: { key: m ? 'mod.why.mediantVia' : 'mod.why.mediantJump', params: { chord: m ? chordSymbol(bridge[0]) : toName, from: keyName(a), to: toName } } });
+      reason: { key: m ? 'mod.why.mediantVia' : 'mod.why.mediantJump', params: { chord: m ? chordSymbol(bridge[0]) : toName, from: keyName(ctx.from), to: toName } } });
   } else paths.push({ id: 'mediant', available: false, bridge: [], reason: { key: 'mod.none.mediant', params: { to: toName } } });
 
   // Score: preparation and smoothness of the seam.
@@ -194,21 +200,22 @@ const sameNotes = (a, b) => !!a && !!b && a.bass === b.bass && String(a.up) === 
 const sameArrangement = (a, b) => !a.voicing?.locked === !b.voicing?.locked && (!a.voicing?.locked || sameNotes(a.voicing, b.voicing));
 
 /**
- * Remove a previous bridge from the section before si (restores what it replaced). A last pass split off
+ * Remove a previous bridge from the section before si and put back what it replaced, where the bridge ended.
+ * Only the chords of the bridge go, wherever they were moved to: chords added since then stay. A last pass split off
  * for that bridge merges back into its original when they are the same again. Returns the target's new index.
  */
 export function clearBridge(song, si) {
   const prev = song.sections[si - 1];
   if (!prev) return si;
   const list = prev.chords;
-  const firstBridge = list.findIndex(c => c.role === 'bridge');
-  if (firstBridge >= 0) {
-    list.splice(firstBridge);
-    if (prev.bridgeReplaced) list.push(...prev.bridgeReplaced);
+  const last = list.map(c => c.role).lastIndexOf('bridge');
+  if (last >= 0) {
+    const own = part => part.filter(c => c.role !== 'bridge');
+    list.splice(0, list.length, ...own(list.slice(0, last)), ...(prev.bridgeReplaced ?? []), ...list.slice(last + 1));
   }
   prev.bridgeReplaced = null;
   const orig = song.sections[si - 2];
-  if (prev.splitFrom && orig && orig.id === prev.splitFrom && orig.chords.length === prev.chords.length
+  if (prev.splitFrom && orig && orig.id === prev.splitFrom && orig.repeats + prev.repeats <= MAX_REPEATS && orig.chords.length === prev.chords.length
       && orig.chords.every((c, i) => chordsEqual(c, prev.chords[i]) && c.beats === prev.chords[i].beats && sameArrangement(c, prev.chords[i]))) {
     orig.repeats += prev.repeats;
     song.sections.splice(si - 1, 1);
@@ -217,10 +224,10 @@ export function clearBridge(song, si) {
   return si;
 }
 
-/** Distribute `total` beats over n chords (whole beats, at least 1 each). */
+/** Distribute `total` beats over n chords, n ≤ total (whole beats). */
 function splitBeats(total, n) {
-  const each = Math.max(1, Math.floor(total / n));
-  return Array.from({ length: n }, (_, i) => (i === n - 1 ? Math.max(1, total - each * (n - 1)) : each));
+  const each = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? total - each * (n - 1) : each));
 }
 
 /** Puts a path's chords at the end of the section before si. Returns the target's index afterwards. */
@@ -234,8 +241,9 @@ function putBridge(song, si, path) {
   while (m < list.length && (sum < 2 * nb || m === 0)) { sum += list[list.length - 1 - m].beats; m++; }
   if (m >= list.length && list.length > 1) { m = list.length - 1; sum = list.slice(1).reduce((s, c) => s + c.beats, 0); }
   prev.bridgeReplaced = list.splice(list.length - m, m);
-  const beats = splitBeats(sum, nb);
-  path.bridge.forEach((c, i) => list.push({ ...cloneChord(c), beats: beats[i], role: 'bridge', path: path.id }));
+  // Where there are fewer beats than chords, the last ones lead in: the section keeps its length.
+  const bridge = path.bridge.slice(-sum), beats = splitBeats(sum, bridge.length);
+  bridge.forEach((c, i) => list.push({ ...cloneChord(c), beats: beats[i], role: 'bridge', path: path.id }));
   return si;
 }
 
@@ -342,7 +350,7 @@ export function removeModulation(song, si) {
 export function keyMoods(from) {
   const major = familyOf(from) === 'major', at = semis => keyOn(pc(from.tonic) + semis, from.mode);
   return [{ id: 'same', key: from }, { id: 'lift', key: at(2) },
-    { id: major ? 'darker' : 'brighter', key: makeKey(from.tonic, major ? 'minor' : 'major') }, { id: 'surprise', key: at(8) }];
+    { id: major ? 'darker' : 'brighter', key: keyOn(pc(from.tonic), major ? 'minor' : 'major') }, { id: 'surprise', key: at(8) }];
 }
 
 /** Seam audition: events from 2 chords before the bridge to 2 chords into the new section. */

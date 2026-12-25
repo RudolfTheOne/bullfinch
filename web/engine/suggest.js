@@ -155,12 +155,9 @@ export function degreeWeight(cand, key, profile, an = analyze(cand, key)) {
 
 /**
  * The numeral goes with the name on screen, so it counts the notes the texture adds: E7 is V7, though E was
- * written and weighed. A secondary dominant whose added ninth hides what it leads to keeps its own: V⁶/V.
+ * written and weighed. It is the one the stage shows once the chord is there.
  */
-function shownNumeral(an, eff, key) {
-  const full = analyze(eff, key);
-  return an.kind === 'secondary' && full.kind !== 'secondary' ? an.label : full.label;
-}
+const shownNumeral = (eff, key) => analyze(eff, key).label;
 
 const COLOUR_WEIGHT = 1.3;
 function genrePrior(cand, eff, key, profile, prev, turn) {
@@ -347,7 +344,7 @@ export function scoreCandidates(ctx, pool = candidatePool(ctx.key, ctx.profile?.
     if (rough > 0.9) s *= 0.85;
     const b = brightness(e, key);
     res.push({ chord: cand, eff: e, voicing: v, raw: s, tension: t, brightness: b, z: brightnessToZ(b, key),
-      dramatic: isDramatic(e, key, e.q, t), analysis: { ...an, label: shownNumeral(an, e, key) }, att, attOut, dIn, vlIn, stepIn, stepOut, phrase: pf.role,
+      dramatic: isDramatic(e, key, e.q, t), analysis: { ...an, label: shownNumeral(e, key) }, att, attOut, dIn, vlIn, stepIn, stepOut, phrase: pf.role,
       passing: pass, tritoneSub: isTritoneSub(cand, key), idiom: isRealIdiom(idm) ? idm : null,
       turn, same, line, arrives: !!dominantGoal && dominantGoal !== home && an.key === dominantGoal && !cand.bass,
       // A cautious genre follows the line, but not into a dominant seventh of another chord (C–Cmaj7–C7).

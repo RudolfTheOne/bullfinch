@@ -130,6 +130,7 @@ export function setLength(delta) {
   if (!S.sel) return;
   const list = partList(sec(), S.sel.part);
   const c = list[S.sel.idx];
+  if (delta > 0 && totalBeats(sec()) + delta * S.snap > MAX_SECTION_BEATS) { S.message = t('sec.full'); render(); return; }
   commit(() => setBeats(sec(), S.sel.part, S.sel.idx, c.beats + delta * S.snap));
 }
 

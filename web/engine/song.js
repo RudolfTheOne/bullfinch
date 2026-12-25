@@ -11,7 +11,7 @@
 //           has been given, see keepVoicings; missing = not voiced yet. voicing.locked = arranged by hand: the
 //           chord keeps these notes until it becomes another chord.
 
-import { makeChord, chordSymbol, chordsEqual } from './chords.js';
+import { makeChord, chordSymbol, chordsEqual, newChordId } from './chords.js';
 import { makeKey, keyId, keyOn, effectiveChord, transposeChord, keysEqual, tonicChord, diatonicChord, scale } from './keys.js';
 import { parseNote, sameNote, interval, transpose, pc } from './pitch.js';
 import { placesFor, voiceSequence } from './voicing.js';
@@ -20,7 +20,8 @@ import { tension, isDramatic } from './tension.js';
 import { brightness, brightnessToZ } from './brightness.js';
 import { getGenre, DEFAULT_GENRE_ID } from './genres.js';
 import { getPattern, playChord, swingOf } from './patterns.js';
-import { readSong } from './song-file.js';
+import { readSong, MAX_REPEATS } from './song-file.js';
+export { MAX_REPEATS };
 
 export const FORMAT = 'bullfinch-song';
 export const FORMAT_VERSION = 2;
@@ -309,11 +310,17 @@ export function moveChord(section, from, to) {
   const [c] = list.splice(from, 1);
   list.splice(Math.max(0, Math.min(list.length, to)), 0, c);
 }
-/** The new chord keeps the place, length and playing pattern of the old one; its texture is its own, so it sounds as it was shown. */
+/** Puts a copy of a chord at `at`. A copy of a bridge chord is a chord of its own: it stays when the bridge goes. */
+export function copyChord(section, from, at) {
+  const { role, path, ...copy } = JSON.parse(JSON.stringify(section.chords[from]));
+  section.chords.splice(at, 0, { ...copy, id: newChordId() });
+}
+/** The new chord keeps the place, length and playing pattern of the old one, and its part in a bridge; its texture is its own, so it sounds as it was shown. */
 export function replaceChord(section, part, idx, chord) {
   const list = partList(section, part);
   const old = list[idx];
-  list[idx] = { ...chord, id: old.id, beats: old.beats, tex: chord.tex ?? null, pattern: old.pattern };
+  list[idx] = { ...chord, id: old.id, beats: old.beats, tex: chord.tex ?? null, pattern: old.pattern,
+    ...(old.role && { role: old.role, path: old.path }) };
 }
 export function setBeats(section, part, idx, beats) {
   const list = partList(section, part);

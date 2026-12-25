@@ -40,10 +40,12 @@ function readChords(list) {
   if (!Array.isArray(list) || list.length > MOST_CHORDS) bad('the chords of a section are not valid');
   return list.map(readChord);
 }
+/** Times a section can play in a row. */
+export const MAX_REPEATS = 4;
 function readSection(s, index) {
   if (!isObject(s)) bad('a section is not valid');
   return { id: word(s.id) ?? 's' + index, kind: KINDS.includes(s.kind) ? s.kind : 'verse', name: text(s.name), key: readKey(s.key),
-    repeats: Math.round(within(s.repeats, 1, 4, 1)), texture: [0, 1, 2].includes(s.texture) ? s.texture : 1,
+    repeats: Math.round(within(s.repeats, 1, MAX_REPEATS, 1)), texture: [0, 1, 2].includes(s.texture) ? s.texture : 1,
     pattern: word(s.pattern), swing: Number.isFinite(s.swing) ? within(s.swing, 0, 1) : null, chords: readChords(s.chords),
     arrival: isObject(s.arrival) && word(s.arrival.path) ? { path: s.arrival.path, from: readKey(s.arrival.from),
       ...(isObject(s.arrival.original) && { original: { key: readKey(s.arrival.original.key), chords: readChords(s.arrival.original.chords) } }) } : null,

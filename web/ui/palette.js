@@ -3,7 +3,7 @@
 // open corner = sus). Outer ring = major triad, inner = minor triad.
 
 import { makeChord, chordSymbol, QUALITIES } from '../engine/chords.js';
-import { scale, diatonicChord, analyze, effectiveChord, keyNotes, signature, familyOf, isModal, inKey, parallelKeys, passingTarget } from '../engine/keys.js';
+import { scale, diatonicChord, analyze, effectiveChord, keyNotes, signature, familyOf, isModal, inKey, parallelKeys, passingTarget, goalOn } from '../engine/keys.js';
 import { transpose, pc, mod, note } from '../engine/pitch.js';
 import { tension, isDramatic } from '../engine/tension.js';
 import { brightness, brightnessToZ } from '../engine/brightness.js';
@@ -45,7 +45,7 @@ function borrowedChords(key) {
  * are labelled by what they lead to (V7/iv), not as chords of the key (G7 in A minor is not "VII7" here).
  */
 function towardRows(key, sc, degrees) {
-  const goal = d => analyze(diatonicChord(key, d), key).key;
+  const goal = d => analyze(goalOn(key, d), key).key.replace('b', '♭');
   const below = d => makeChord(transpose(sc[d], 6, 11), 'dim');
   const led = degrees.filter(d => passingTarget(below(d), key));
   return [{ id: 'secondary', chords: degrees.map(d => makeChord(transpose(sc[d], 4, 7), '7')), labels: degrees.map(d => 'V7/' + goal(d)) },

@@ -183,7 +183,7 @@ notes that change), and seven ways to get there. [[▶ Listen]] plays one, [[App
 - [[Pivot chord]]: a chord that belongs to both keys;
 - [[Common tone]]: a note that stays while the harmony turns;
 - [[Mode mixture]]: a chord borrowed from the parallel key, a darker door;
-- [[Chromatic mediant]]: a cinematic jump of a third over a shared note;
+- [[Chromatic mediant]]: a cinematic jump of a third;
 - [[Dominant]]: the new key's V, pointing straight at its home chord;
 - [[ii–V]]: the smoothest prepared arrival.
 
