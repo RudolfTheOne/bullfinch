@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On Windows the lists (the tonic of a section, genre, style, sound and the others) stay open, so you can choose from
+  them. They used to close again at once.
+
 ## 0.6.1
 
 Fixes in how Bullfinch thinks about harmony. Songs you have saved stay as they are.

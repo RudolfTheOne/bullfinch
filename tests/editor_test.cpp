@@ -83,6 +83,10 @@ public:
         addStep ("closing without saving the project", "true", [this] { editor.reset(); createPlugin(); openEditor(); return true; });
         addStep ("a new instance brings back the last song", "window.__bullfinch?.S.song.sections.some(s => s.pattern === 'arp-up') && document.querySelector('#status').textContent.includes('worked on last')");
         addStep ("the menu shows the version and waits for a click to look for updates", "document.querySelector('#updateBox b').textContent.startsWith('Bullfinch ') && !!document.querySelector('[data-update=check]')");
+        addStep ("a click leaves the focus on a list, or Windows would close it", "(() => { const s = document.querySelector('#soundSel'); s.focus(); s.click(); return document.activeElement === s; })()");
+        addStep ("the space bar does not open a list, and takes the focus from it", "(() => { const s = document.querySelector('#soundSel'); s.focus();"
+                 " const free = s.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })); return !free && document.activeElement !== s; })()");
+        addStep ("a choice takes the focus from a list", "(() => { const s = document.querySelector('#soundSel'); s.focus(); s.dispatchEvent(new Event('change', { bubbles: true })); return document.activeElement !== s; })()");
         addStep ("preferences can be stored", "(() => { localStorage.setItem('t', '1'); return localStorage.getItem('t') === '1'; })()");
     }
 
