@@ -99,8 +99,9 @@ function bind() {
   });
 
   // The host also receives the space bar, so a button that kept the focus would be pressed by it.
-  if (host.isPlugin) for (const type of ['click', 'change']) document.addEventListener(type, () => {
-    if (document.activeElement?.matches('button, summary, select')) document.activeElement.blur();
+  // A list keeps it until something is chosen: on Windows the click that opens a list would close it again.
+  if (host.isPlugin) for (const [type, which] of [['click', 'button, summary'], ['change', 'button, summary, select']]) document.addEventListener(type, () => {
+    if (document.activeElement?.matches(which)) document.activeElement.blur();
   });
 
   // The browser's own menu offers to reload the page, which means nothing in a plugin.
@@ -108,6 +109,8 @@ function bind() {
 
   // Keyboard.
   document.addEventListener('keydown', e => {
+    // A list left without a new choice still has the focus: the space bar is the host's, and does not open it.
+    if (host.isPlugin && e.key === ' ' && e.target.matches('select')) { e.preventDefault(); e.target.blur(); return; }
     if (e.target.matches('input, select, textarea')) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
     // A chord played on the keyboard, waiting in place of the selected one (or offered as the next): Enter keeps it,
