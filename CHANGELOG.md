@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 - On Windows the lists (the tonic of a section, genre, style, sound and the others) stay open, so you can choose from
   them. They used to close again at once.

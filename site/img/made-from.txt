@@ -1,2 +1,2 @@
-e0ae5fb765a902be245f49e14ad9d267ecf5d36e6adbcb70ff49b78f7974073a
+f684900d0c294ff2ba6db38fd5c18bc7675c9a25a55a445ed447239d7f91b6b4
 # The interface these pictures were made from (scripts/screenshots.py); not served.
