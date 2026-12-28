@@ -10,7 +10,7 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Bullfinch.vst3
 ```
 
 **Windows** 10 or newer, 64-bit: unzip and move `Bullfinch.vst3` to `C:\Program Files\Common Files\VST3`.
-This version is built and tested automatically, but nobody has used it in a DAW yet. Please
+This version is built and tested automatically, but has been used in few DAWs so far. Please
 [report](https://github.com/RudolfTheOne/bullfinch/issues) how it goes.
 
 Then rescan plugins in your DAW. In Live: **Settings → Plug-Ins → Rescan**.
